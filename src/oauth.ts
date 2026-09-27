@@ -96,6 +96,15 @@ function tokenError(res: Response, status: number, error: string, description: s
   res.status(status).json({ error, error_description: description });
 }
 
+// Tom/manglende ALLOWED_EMAILS = open mode (alle Microsoft-konti må logge ind).
+function isEmailAllowed(email: string): boolean {
+  const allowed = (process.env.ALLOWED_EMAILS ?? "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  return allowed.length === 0 || allowed.includes(email.toLowerCase());
+}
+
 function isAllowedRedirectUri(value: unknown): value is string {
   if (typeof value !== "string") return false;
   try {
@@ -274,6 +283,16 @@ oauthRouter.get("/oauth/callback", async (req, res, next) => {
     const claims = result?.idTokenClaims as { email?: string } | undefined;
     const email = (claims?.email ?? result?.account?.username)?.toLowerCase();
     if (!email) throw new Error("Kunne ikke finde brugerens email i Microsoft-svaret");
+
+    if (!isEmailAllowed(email)) {
+      console.warn(`Afvist login fra: ${email}`);
+      redirectWith(res, pending.redirectUri, {
+        error: "access_denied",
+        error_description: "Email not authorized",
+        state: pending.state,
+      });
+      return;
+    }
 
     await upsertTokens(email, PROVIDER, tokens.accessToken, tokens.refreshToken, tokens.expiresAt);
 
