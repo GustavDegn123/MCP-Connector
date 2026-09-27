@@ -1,4 +1,7 @@
 import { SERVER_URL } from "./env.js";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import express from "express";
 import { McpServer } from "@modelcontextprotocol/server";
 import {
   createMcpExpressApp,
@@ -14,6 +17,8 @@ import { verifier } from "./verify.js";
 
 const PORT = Number(process.env.PORT) || 3000;
 const MCP_URL = new URL(`${SERVER_URL}/mcp`);
+// public/ ligger ved siden af både src/ (tsx) og dist/ (node).
+const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public");
 
 function createServer(): McpServer {
   const server = new McpServer({ name: "outlook-mcp", version: "0.2.0" });
@@ -27,6 +32,9 @@ const requireMcpToken = requireBearerAuth({
 });
 
 const app = createMcpExpressApp({ host: "0.0.0.0" });
+
+// Landing page på GET /.
+app.use(express.static(PUBLIC_DIR));
 
 app.get("/health", (_req, res) => {
   res.json({ status: "ok" });
