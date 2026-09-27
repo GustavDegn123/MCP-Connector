@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import express, { Router, type Request, type Response } from "express";
 import type { OAuthMetadata } from "@modelcontextprotocol/server";
-import { requireEnv, SERVER_URL } from "./env.js";
+import { isEmailAllowed, requireEnv, SERVER_URL } from "./env.js";
 import { createMsalClient, toTokenSet } from "./graph.js";
 import {
   createClient,
@@ -94,15 +94,6 @@ function redirectWith(res: Response, redirectUri: string, params: Record<string,
 
 function tokenError(res: Response, status: number, error: string, description: string): void {
   res.status(status).json({ error, error_description: description });
-}
-
-// Tom/manglende ALLOWED_EMAILS = open mode (alle Microsoft-konti må logge ind).
-function isEmailAllowed(email: string): boolean {
-  const allowed = (process.env.ALLOWED_EMAILS ?? "")
-    .split(",")
-    .map((e) => e.trim().toLowerCase())
-    .filter(Boolean);
-  return allowed.length === 0 || allowed.includes(email.toLowerCase());
 }
 
 function isAllowedRedirectUri(value: unknown): value is string {

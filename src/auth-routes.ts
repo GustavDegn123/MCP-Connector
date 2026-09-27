@@ -2,8 +2,9 @@ import { randomBytes } from "node:crypto";
 import { Router } from "express";
 import { CryptoProvider } from "@azure/msal-node";
 import { createMsalClient, SCOPES, toTokenSet } from "./graph.js";
-import { DEFAULT_USER_ID, upsertTokens } from "./supabase.js";
-import { requireEnv } from "./env.js";
+import { upsertTokens } from "./supabase.js";
+import { isEmailAllowed, requireEnv } from "./env.js";
+import { clearSessionCookie, setSessionCookie } from "./session.js";
 
 const PROVIDER = "outlook";
 const STATE_TTL_MS = 10 * 60 * 1000;
@@ -67,11 +68,27 @@ authRouter.get("/callback", async (req, res, next) => {
     });
     const tokens = toTokenSet(msal, result);
 
-    await upsertTokens(DEFAULT_USER_ID, PROVIDER, tokens.accessToken, tokens.refreshToken, tokens.expiresAt);
+    // Samme bruger-id (email) og whitelist som OAuth-flowet i oauth.ts.
+    const claims = result?.idTokenClaims as { email?: string } | undefined;
+    const userId = (claims?.email ?? result?.account?.username)?.toLowerCase();
+    if (!userId) throw new Error("Kunne ikke finde brugerens email i Microsoft-svaret");
 
-    const account = result?.account?.username ?? "din konto";
-    res.type("text").send(`Outlook er forbundet (${account}). Du kan lukke dette vindue.`);
+    if (!isEmailAllowed(userId)) {
+      console.warn(`Afvist login fra: ${userId}`);
+      res.status(403).type("text").send("Din konto har ikke adgang.");
+      return;
+    }
+
+    await upsertTokens(userId, PROVIDER, tokens.accessToken, tokens.refreshToken, tokens.expiresAt);
+
+    setSessionCookie(res, userId);
+    res.redirect("/chat");
   } catch (err) {
     next(err);
   }
+});
+
+authRouter.get("/logout", (_req, res) => {
+  clearSessionCookie(res);
+  res.redirect("/");
 });

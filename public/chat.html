@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="da">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Chat · Gustav Consulting</title>
+  <meta name="color-scheme" content="dark">
+  <style>
+    :root {
+      --bg: #09090b;
+      --surface: #18181b;
+      --text: #ffffff;
+      --muted: #a1a1aa;
+      --faint: #71717a;
+      --accent: #14b8a6;
+      --accent-hover: #2dd4bf;
+      --on-accent: #042f2e;
+      --border: rgba(255, 255, 255, 0.1);
+      --error-bg: rgba(239, 68, 68, 0.1);
+      --error-border: rgba(239, 68, 68, 0.35);
+      --error-text: #fca5a5;
+      --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body { height: 100%; }
+
+    body {
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      font-size: 15px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: inherit; }
+    a:focus-visible, button:focus-visible, textarea:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* Top bar */
+    header {
+      flex: none;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 12px;
+      height: 56px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(9, 9, 11, 0.8);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+    }
+    .logo {
+      justify-self: start;
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: -0.02em;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .user {
+      min-width: 0;
+      max-width: 40vw;
+      overflow: hidden;
+      color: var(--faint);
+      font-size: 13px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .logout {
+      justify-self: end;
+      color: var(--muted);
+      font-size: 14px;
+      text-decoration: none;
+      white-space: nowrap;
+      transition: color 0.15s;
+    }
+    .logout:hover { color: var(--text); }
+
+    /* Messages */
+    main {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+    .messages {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 24px 16px;
+    }
+    .message {
+      max-width: 85%;
+      padding: 10px 14px;
+      border-radius: 16px;
+      overflow-wrap: anywhere;
+    }
+    .message.user {
+      align-self: flex-end;
+      border-bottom-right-radius: 4px;
+      background: var(--accent);
+      color: var(--on-accent);
+      white-space: pre-wrap;
+    }
+    .message.assistant {
+      align-self: flex-start;
+      border: 1px solid var(--border);
+      border-bottom-left-radius: 4px;
+      background: var(--surface);
+    }
+    .message.error {
+      align-self: flex-start;
+      border: 1px solid var(--error-border);
+      background: var(--error-bg);
+      color: var(--error-text);
+    }
+    .message.error a { color: var(--text); }
+    .message code {
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.08);
+      font-family: var(--mono);
+      font-size: 13px;
+    }
+    .message pre {
+      margin: 8px 0;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--bg);
+      overflow-x: auto;
+    }
+    .message pre code {
+      padding: 0;
+      background: none;
+    }
+
+    .thinking {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+    }
+    .dots { display: inline-flex; gap: 4px; }
+    .dots span {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      animation: pulse 1.2s infinite ease-in-out;
+    }
+    .dots span:nth-child(2) { animation-delay: 0.15s; }
+    .dots span:nth-child(3) { animation-delay: 0.3s; }
+    @keyframes pulse {
+      0%, 80%, 100% { opacity: 0.25; transform: scale(0.8); }
+      40% { opacity: 1; transform: scale(1); }
+    }
+
+    /* Composer */
+    form {
+      flex: none;
+      border-top: 1px solid var(--border);
+      background: var(--bg);
+      padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    }
+    .composer {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 6px 6px 6px 14px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--surface);
+      transition: border-color 0.15s;
+    }
+    .composer:focus-within { border-color: rgba(20, 184, 166, 0.5); }
+    textarea {
+      flex: 1;
+      min-width: 0;
+      max-height: 160px;
+      padding: 7px 0;
+      border: 0;
+      background: transparent;
+      color: var(--text);
+      font: inherit;
+      /* 16px forhindrer auto-zoom på iOS */
+      font-size: 16px;
+      line-height: 1.4;
+      resize: none;
+    }
+    textarea:focus-visible { outline: none; }
+    textarea::placeholder { color: var(--faint); }
+    button {
+      flex: none;
+      height: 36px;
+      padding: 0 16px;
+      border: 0;
+      border-radius: 10px;
+      background: var(--accent);
+      color: var(--on-accent);
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, opacity 0.15s;
+    }
+    button:hover { background: var(--accent-hover); }
+    button:disabled { opacity: 0.4; cursor: default; }
+
+    @media (min-width: 640px) {
+      header { padding: 0 24px; }
+      .messages { padding: 32px 24px; }
+      .message { max-width: 75%; }
+      form { padding-left: 24px; padding-right: 24px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .dots span { animation: none; opacity: 0.7; }
+      * { transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="logo" href="/">Gustav Consulting</a>
+    <span class="user" id="user"></span>
+    <a class="logout" href="/auth/logout">Log ud</a>
+  </header>
+
+  <main id="scroller">
+    <div class="messages" id="messages" role="log" aria-live="polite"></div>
+  </main>
+
+  <form id="form">
+    <div class="composer">
+      <textarea id="input" rows="1" placeholder="Skriv en besked…" aria-label="Besked" autofocus></textarea>
+      <button type="submit" id="send">Send</button>
+    </div>
+  </form>
+
+  <script>
+    const conversation = [];
+    const messagesEl = document.getElementById("messages");
+    const scroller = document.getElementById("scroller");
+    const form = document.getElementById("form");
+    const input = document.getElementById("input");
+    const sendButton = document.getElementById("send");
+    let busy = false;
+
+    function escapeHtml(text) {
+      return text
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    // Minimal markdown: kodeblokke, `inline code`, **fed** og linjeskift. Escapes først.
+    function renderMarkdown(text) {
+      const blocks = [];
+      let html = escapeHtml(text).replace(/```[^\n]*\n?([\s\S]*?)```/g, (_, code) => {
+        blocks.push(`<pre><code>${code.replace(/\n$/, "")}</code></pre>`);
+        return `\u0000${blocks.length - 1}\u0000`;
+      });
+      html = html
+        .replace(/`([^`\n]+)`/g, "<code>$1</code>")
+        .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+        .replace(/\n/g, "<br>");
+      return html.replace(/\u0000(\d+)\u0000/g, (_, i) => blocks[Number(i)]);
+    }
+
+    function scrollToBottom() {
+      scroller.scrollTop = scroller.scrollHeight;
+    }
+
+    function addMessage(role, content, { html = false } = {}) {
+      const el = document.createElement("div");
+      el.className = `message ${role}`;
+      if (html) el.innerHTML = content;
+      else if (role === "assistant") el.innerHTML = renderMarkdown(content);
+      else el.textContent = content;
+      messagesEl.appendChild(el);
+      scrollToBottom();
+      return el;
+    }
+
+    function addThinking() {
+      return addMessage(
+        "assistant",
+        '<span class="thinking"><span class="dots" aria-hidden="true"><span></span><span></span><span></span></span>tænker…</span>',
+        { html: true },
+      );
+    }
+
+    function addError(text, { loginLink = false } = {}) {
+      const el = addMessage("error", text);
+      if (loginLink) {
+        el.append(" ");
+        const link = document.createElement("a");
+        link.href = "/auth/login";
+        link.textContent = "Log ind igen";
+        el.appendChild(link);
+      }
+    }
+
+    function setBusy(value) {
+      busy = value;
+      sendButton.disabled = value;
+    }
+
+    function autoresize() {
+      input.style.height = "auto";
+      input.style.height = `${input.scrollHeight}px`;
+    }
+
+    async function send() {
+      const text = input.value.trim();
+      if (!text || busy) return;
+
+      input.value = "";
+      autoresize();
+      addMessage("user", text);
+      conversation.push({ role: "user", content: text });
+
+      setBusy(true);
+      const thinking = addThinking();
+
+      try {
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ messages: conversation }),
+        });
+        const data = await res.json().catch(() => ({}));
+        thinking.remove();
+
+        if (!res.ok) {
+          // Beskeden fjernes fra historikken, så næste forsøg ikke sender den to gange.
+          conversation.pop();
+          addError(data.error || `Noget gik galt (${res.status}).`, { loginLink: res.status === 401 });
+          return;
+        }
+
+        conversation.push({ role: "assistant", content: data.content });
+        addMessage("assistant", data.content || "(tomt svar)");
+      } catch {
+        thinking.remove();
+        conversation.pop();
+        addError("Kunne ikke få forbindelse til serveren. Tjek din internetforbindelse og prøv igen.");
+      } finally {
+        setBusy(false);
+        input.focus();
+      }
+    }
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      send();
+    });
+
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+        event.preventDefault();
+        send();
+      }
+    });
+
+    input.addEventListener("input", autoresize);
+
+    fetch("/api/me")
+      .then((res) => {
+        if (res.status === 401) {
+          window.location.href = "/auth/login";
+          return null;
+        }
+        return res.json();
+      })
+      .then((data) => {
+        if (data?.email) document.getElementById("user").textContent = data.email;
+      })
+      .catch(() => {});
+
+    addMessage("assistant", "Hej! Jeg har adgang til din Outlook. Hvad kan jeg hjælpe med?");
+  </script>
+</body>
+</html>

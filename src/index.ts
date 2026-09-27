@@ -2,6 +2,7 @@ import { SERVER_URL } from "./env.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
+import cookieParser from "cookie-parser";
 import { McpServer } from "@modelcontextprotocol/server";
 import {
   createMcpExpressApp,
@@ -11,6 +12,8 @@ import {
 } from "@modelcontextprotocol/express";
 import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 import { authRouter } from "./auth-routes.js";
+import { chatRouter } from "./chat-api.js";
+import { getSessionUserId, requireSession } from "./session.js";
 import { oauthMetadata, oauthRouter } from "./oauth.js";
 import { registerTools } from "./tools.js";
 import { verifier } from "./verify.js";
@@ -31,7 +34,18 @@ const requireMcpToken = requireBearerAuth({
   resourceMetadataUrl: getOAuthProtectedResourceMetadataUrl(MCP_URL),
 });
 
-const app = createMcpExpressApp({ host: "0.0.0.0" });
+// 1mb i stedet for 100kb, så lange chat-historikker kan sendes.
+const app = createMcpExpressApp({ host: "0.0.0.0", jsonLimit: "1mb" });
+app.use(cookieParser());
+
+// Chat-UI kræver session; ellers videre til Microsoft-login.
+app.get("/chat", (req, res) => {
+  if (!getSessionUserId(req)) {
+    res.redirect("/auth/login");
+    return;
+  }
+  res.sendFile(path.join(PUBLIC_DIR, "chat.html"));
+});
 
 // Landing page på GET /.
 app.use(express.static(PUBLIC_DIR));
@@ -51,6 +65,11 @@ app.use(
 );
 app.use(oauthRouter);
 app.use("/auth", authRouter);
+app.use(chatRouter);
+
+app.get("/api/me", requireSession, (_req, res) => {
+  res.json({ email: res.locals.userId });
+});
 
 // Stateless: ny server + transport pr. request, ingen sessions.
 app.post("/mcp", requireMcpToken, async (req, res) => {
