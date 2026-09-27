@@ -72,7 +72,7 @@ export function createGraphClient(accessToken: string): Client {
 export async function refreshTokenIfNeeded(userId: string): Promise<string> {
   const tokens = await getTokens(userId, PROVIDER);
   if (!tokens) {
-    throw new Error(`Ingen Outlook-tokens for ${userId}. Log ind via /auth/login først.`);
+    throw new Error(`Ingen Outlook-tokens for ${userId}. Forbind Outlook igen i Claude (eller via /auth/login).`);
   }
 
   if (tokens.expiresAt.getTime() - Date.now() > EXPIRY_BUFFER_MS) {

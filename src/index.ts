@@ -1,18 +1,19 @@
-import "./env.js";
-import { timingSafeEqual } from "node:crypto";
-import type { RequestHandler } from "express";
+import { SERVER_URL } from "./env.js";
 import { McpServer } from "@modelcontextprotocol/server";
-import { createMcpExpressApp } from "@modelcontextprotocol/express";
+import {
+  createMcpExpressApp,
+  getOAuthProtectedResourceMetadataUrl,
+  mcpAuthMetadataRouter,
+  requireBearerAuth,
+} from "@modelcontextprotocol/express";
 import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 import { authRouter } from "./auth-routes.js";
+import { oauthMetadata, oauthRouter } from "./oauth.js";
 import { registerTools } from "./tools.js";
+import { verifier } from "./verify.js";
 
 const PORT = Number(process.env.PORT) || 3000;
-const MCP_AUTH_TOKEN = process.env.MCP_AUTH_TOKEN;
-
-if (!MCP_AUTH_TOKEN) {
-  console.warn("MCP_AUTH_TOKEN er ikke sat – /mcp afviser alle requests.");
-}
+const MCP_URL = new URL(`${SERVER_URL}/mcp`);
 
 function createServer(): McpServer {
   const server = new McpServer({ name: "outlook-mcp", version: "0.2.0" });
@@ -20,21 +21,10 @@ function createServer(): McpServer {
   return server;
 }
 
-const requireMcpToken: RequestHandler = (req, res, next) => {
-  const header = req.headers.authorization ?? "";
-  const token = header.startsWith("Bearer ") ? header.slice(7) : "";
-
-  const valid =
-    !!MCP_AUTH_TOKEN &&
-    token.length === MCP_AUTH_TOKEN.length &&
-    timingSafeEqual(Buffer.from(token), Buffer.from(MCP_AUTH_TOKEN));
-
-  if (!valid) {
-    res.status(401).set("WWW-Authenticate", "Bearer").json({ error: "unauthorized" });
-    return;
-  }
-  next();
-};
+const requireMcpToken = requireBearerAuth({
+  verifier,
+  resourceMetadataUrl: getOAuthProtectedResourceMetadataUrl(MCP_URL),
+});
 
 const app = createMcpExpressApp({ host: "0.0.0.0" });
 
@@ -42,6 +32,16 @@ app.get("/health", (_req, res) => {
   res.json({ status: "ok" });
 });
 
+// /.well-known/oauth-protected-resource/mcp + /.well-known/oauth-authorization-server
+app.use(
+  mcpAuthMetadataRouter({
+    oauthMetadata,
+    resourceServerUrl: MCP_URL,
+    scopesSupported: oauthMetadata.scopes_supported,
+    resourceName: "Outlook MCP",
+  }),
+);
+app.use(oauthRouter);
 app.use("/auth", authRouter);
 
 // Stateless: ny server + transport pr. request, ingen sessions.

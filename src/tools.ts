@@ -1,10 +1,21 @@
-import type { McpServer } from "@modelcontextprotocol/server";
+import type { AuthInfo, McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
 import { createGraphClient, refreshTokenIfNeeded } from "./graph.js";
 import { DEFAULT_USER_ID } from "./supabase.js";
 
-async function graphClient() {
-  const accessToken = await refreshTokenIfNeeded(DEFAULT_USER_ID);
+// userId (Microsoft-email) sættes af verify.ts. Fallback til DEFAULT_USER_ID kun når
+// requesten slet ikke er autentificeret (fx direkte test) – aldrig ved et token uden bruger.
+function userIdFrom(ctx: { http?: { authInfo?: AuthInfo } }): string {
+  const authInfo = ctx.http?.authInfo;
+  if (!authInfo) return DEFAULT_USER_ID;
+
+  const userId = authInfo.extra?.userId;
+  if (typeof userId !== "string" || !userId) throw new Error("Access token er ikke knyttet til en bruger");
+  return userId;
+}
+
+async function graphClient(ctx: { http?: { authInfo?: AuthInfo } }) {
+  const accessToken = await refreshTokenIfNeeded(userIdFrom(ctx));
   return createGraphClient(accessToken);
 }
 
@@ -36,8 +47,8 @@ export function registerTools(server: McpServer): void {
       }),
       annotations: { readOnlyHint: true },
     },
-    async ({ top, folder }) => {
-      const graph = await graphClient();
+    async ({ top, folder }, ctx) => {
+      const graph = await graphClient(ctx);
       const res = await graph
         .api(`/me/mailFolders/${folder}/messages`)
         .top(top)
@@ -60,8 +71,8 @@ export function registerTools(server: McpServer): void {
       }),
       annotations: { readOnlyHint: true },
     },
-    async ({ id, format }) => {
-      const graph = await graphClient();
+    async ({ id, format }, ctx) => {
+      const graph = await graphClient(ctx);
       const m = await graph
         .api(`/me/messages/${id}`)
         .header("Prefer", `outlook.body-content-type="${format}"`)
@@ -94,8 +105,8 @@ export function registerTools(server: McpServer): void {
       }),
       annotations: { readOnlyHint: true },
     },
-    async ({ query, top }) => {
-      const graph = await graphClient();
+    async ({ query, top }, ctx) => {
+      const graph = await graphClient(ctx);
       const res = await graph
         .api("/me/messages")
         .search(`"${query.replace(/"/g, '\\"')}"`)
@@ -124,8 +135,8 @@ export function registerTools(server: McpServer): void {
       }),
       annotations: { destructiveHint: false, openWorldHint: true },
     },
-    async (args) => {
-      const graph = await graphClient();
+    async (args, ctx) => {
+      const graph = await graphClient(ctx);
       const toAddr = (a: string) => ({ emailAddress: { address: a } });
 
       await graph.api("/me/sendMail").post({

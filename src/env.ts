@@ -10,3 +10,5 @@ export function requireEnv(name: string): string {
   if (!value) throw new Error(`${name} env var mangler`);
   return value;
 }
+
+export const SERVER_URL = (process.env.SERVER_URL || "http://localhost:3000").replace(/\/+$/, "");

@@ -1,7 +1,7 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createClient as createSupabaseClient, type SupabaseClient } from "@supabase/supabase-js";
 import { requireEnv } from "./env.js";
 
-// Fase 1: kun én bruger.
+// Fallback-bruger til direkte browser-login via /auth.
 export const DEFAULT_USER_ID = "gustav";
 
 export type Provider = "outlook";
@@ -14,23 +14,43 @@ export interface OAuthTokens {
   expiresAt: Date;
 }
 
-interface OAuthTokenRow {
-  user_id: string;
-  provider: string;
-  access_token: string;
-  refresh_token: string;
-  expires_at: string;
+export interface OAuthClient {
+  clientId: string;
+  clientSecret: string | null;
+  redirectUris: string[];
+  clientName: string | null;
+}
+
+export interface OAuthCode {
+  code: string;
+  clientId: string;
+  userId: string;
+  redirectUri: string;
+  codeChallenge: string | null;
+  codeChallengeMethod: string | null;
+  expiresAt: Date;
+  used: boolean;
+}
+
+export interface McpToken {
+  token: string;
+  clientId: string;
+  userId: string;
+  scopes: string[];
+  expiresAt: Date;
 }
 
 let client: SupabaseClient | undefined;
 
 // Oprettes først ved brug, så serveren kan starte (fx /health) uden Supabase-nøgle.
 function supabase(): SupabaseClient {
-  client ??= createClient(requireEnv("SUPABASE_URL"), requireEnv("SUPABASE_SERVICE_KEY"), {
+  client ??= createSupabaseClient(requireEnv("SUPABASE_URL"), requireEnv("SUPABASE_SERVICE_KEY"), {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   return client;
 }
+
+// --- Microsoft-tokens (oauth_tokens) ---
 
 export async function getTokens(userId: string, provider: string): Promise<OAuthTokens | null> {
   const { data, error } = await supabase()
@@ -38,7 +58,7 @@ export async function getTokens(userId: string, provider: string): Promise<OAuth
     .select("user_id, provider, access_token, refresh_token, expires_at")
     .eq("user_id", userId)
     .eq("provider", provider)
-    .maybeSingle<OAuthTokenRow>();
+    .maybeSingle();
 
   if (error) throw new Error(`Kunne ikke hente tokens: ${error.message}`);
   if (!data) return null;
@@ -73,4 +93,132 @@ export async function upsertTokens(
     );
 
   if (error) throw new Error(`Kunne ikke gemme tokens: ${error.message}`);
+}
+
+// --- OAuth-klienter (oauth_clients) ---
+
+export async function createClient(oauthClient: OAuthClient): Promise<void> {
+  const { error } = await supabase().from("oauth_clients").insert({
+    client_id: oauthClient.clientId,
+    client_secret: oauthClient.clientSecret,
+    redirect_uris: oauthClient.redirectUris,
+    client_name: oauthClient.clientName,
+  });
+
+  if (error) throw new Error(`Kunne ikke oprette klient: ${error.message}`);
+}
+
+export async function getClient(clientId: string): Promise<OAuthClient | null> {
+  const { data, error } = await supabase()
+    .from("oauth_clients")
+    .select("client_id, client_secret, redirect_uris, client_name")
+    .eq("client_id", clientId)
+    .maybeSingle();
+
+  if (error) throw new Error(`Kunne ikke hente klient: ${error.message}`);
+  if (!data) return null;
+
+  return {
+    clientId: data.client_id,
+    clientSecret: data.client_secret,
+    redirectUris: data.redirect_uris ?? [],
+    clientName: data.client_name,
+  };
+}
+
+// --- Authorization codes (oauth_codes) ---
+
+export async function createCode(code: Omit<OAuthCode, "used">): Promise<void> {
+  const { error } = await supabase().from("oauth_codes").insert({
+    code: code.code,
+    client_id: code.clientId,
+    user_id: code.userId,
+    redirect_uri: code.redirectUri,
+    code_challenge: code.codeChallenge,
+    code_challenge_method: code.codeChallengeMethod,
+    expires_at: code.expiresAt.toISOString(),
+    used: false,
+  });
+
+  if (error) throw new Error(`Kunne ikke gemme auth code: ${error.message}`);
+}
+
+export async function getCode(code: string): Promise<OAuthCode | null> {
+  const { data, error } = await supabase()
+    .from("oauth_codes")
+    .select("code, client_id, user_id, redirect_uri, code_challenge, code_challenge_method, expires_at, used")
+    .eq("code", code)
+    .maybeSingle();
+
+  if (error) throw new Error(`Kunne ikke hente auth code: ${error.message}`);
+  if (!data) return null;
+
+  return {
+    code: data.code,
+    clientId: data.client_id,
+    userId: data.user_id,
+    redirectUri: data.redirect_uri,
+    codeChallenge: data.code_challenge,
+    codeChallengeMethod: data.code_challenge_method,
+    expiresAt: new Date(data.expires_at),
+    used: data.used === true,
+  };
+}
+
+// Atomisk: returnerer kun true for den første, der markerer koden – beskytter mod dobbelt indløsning.
+export async function markCodeUsed(code: string): Promise<boolean> {
+  const { data, error } = await supabase()
+    .from("oauth_codes")
+    .update({ used: true })
+    .eq("code", code)
+    .not("used", "is", true)
+    .select("code");
+
+  if (error) throw new Error(`Kunne ikke markere auth code som brugt: ${error.message}`);
+  return (data ?? []).length > 0;
+}
+
+// --- Vores egne tokens (mcp_tokens) ---
+
+export async function createMcpToken(token: McpToken): Promise<void> {
+  const { error } = await supabase().from("mcp_tokens").insert({
+    token: token.token,
+    client_id: token.clientId,
+    user_id: token.userId,
+    scopes: token.scopes,
+    expires_at: token.expiresAt.toISOString(),
+  });
+
+  if (error) throw new Error(`Kunne ikke gemme MCP-token: ${error.message}`);
+}
+
+export async function getMcpToken(token: string): Promise<McpToken | null> {
+  const { data, error } = await supabase()
+    .from("mcp_tokens")
+    .select("token, client_id, user_id, scopes, expires_at")
+    .eq("token", token)
+    .maybeSingle();
+
+  if (error) throw new Error(`Kunne ikke hente MCP-token: ${error.message}`);
+  if (!data) return null;
+
+  return {
+    token: data.token,
+    clientId: data.client_id,
+    userId: data.user_id,
+    scopes: data.scopes ?? [],
+    expiresAt: new Date(data.expires_at),
+  };
+}
+
+// Returnerer true hvis tokenet fandtes – bruges til atomisk rotation af refresh tokens.
+export async function deleteMcpToken(token: string): Promise<boolean> {
+  const { data, error } = await supabase()
+    .from("mcp_tokens")
+    .delete()
+    .eq("token", token)
+    .select("token");
+
+  if (error) throw new Error(`Kunne ikke slette MCP-token: ${error.message}`);
+  return (data ?? []).length > 0;
 }

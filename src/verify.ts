@@ -1,0 +1,26 @@
+import { OAuthError, OAuthErrorCode, type AuthInfo, type OAuthTokenVerifier } from "@modelcontextprotocol/server";
+import { getMcpToken } from "./supabase.js";
+import { REFRESH_SCOPE } from "./oauth.js";
+
+// requireBearerAuth svarer kun 401 (og får Claude til at logge ind igen) på OAuthError –
+// andre fejl bliver til 500.
+export const verifier: OAuthTokenVerifier = {
+  async verifyAccessToken(token: string): Promise<AuthInfo> {
+    const record = await getMcpToken(token);
+
+    if (!record || record.scopes.includes(REFRESH_SCOPE)) {
+      throw new OAuthError(OAuthErrorCode.InvalidToken, "Ukendt access token");
+    }
+    if (record.expiresAt.getTime() <= Date.now()) {
+      throw new OAuthError(OAuthErrorCode.InvalidToken, "Access token er udløbet");
+    }
+
+    return {
+      token: record.token,
+      clientId: record.clientId,
+      scopes: record.scopes,
+      expiresAt: Math.floor(record.expiresAt.getTime() / 1000),
+      extra: { userId: record.userId },
+    };
+  },
+};
