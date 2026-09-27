@@ -5,7 +5,7 @@ import { refreshTokenIfNeeded } from "./graph.js";
 import { requireSession } from "./session.js";
 import { outlookTools } from "./tools.js";
 
-const MODEL = "claude-sonnet-4-6";
+const MODEL = "claude-haiku-4-5-20251001";
 const MAX_TOKENS = 4096;
 const MAX_ITERATIONS = 5;
 const SYSTEM_PROMPT =
