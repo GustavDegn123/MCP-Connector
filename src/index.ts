@@ -13,6 +13,7 @@ import {
 import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 import { authRouter } from "./auth-routes.js";
 import { chatRouter } from "./chat-api.js";
+import { settingsRouter } from "./settings-api.js";
 import { getSessionUserId, requireSession } from "./session.js";
 import { oauthMetadata, oauthRouter } from "./oauth.js";
 import { registerTools } from "./tools.js";
@@ -66,6 +67,7 @@ app.use(
 app.use(oauthRouter);
 app.use("/auth", authRouter);
 app.use(chatRouter);
+app.use(settingsRouter);
 
 app.get("/api/me", requireSession, (_req, res) => {
   res.json({ email: res.locals.userId });

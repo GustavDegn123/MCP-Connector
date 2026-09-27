@@ -222,3 +222,68 @@ export async function deleteMcpToken(token: string): Promise<boolean> {
   if (error) throw new Error(`Kunne ikke slette MCP-token: ${error.message}`);
   return (data ?? []).length > 0;
 }
+
+// --- SQL Server-forbindelser (sql_connections) ---
+
+// password er krypteret (se sql.ts); denne fil ser kun ciphertext.
+export interface SqlConnectionRow {
+  userId: string;
+  host: string;
+  port: number;
+  database: string;
+  username: string;
+  password: string;
+  encrypt: boolean;
+}
+
+export async function getSqlConnection(userId: string): Promise<SqlConnectionRow | null> {
+  const { data, error } = await supabase()
+    .from("sql_connections")
+    .select("user_id, host, port, database, username, password, encrypt")
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (error) throw new Error(`Kunne ikke hente SQL-forbindelse: ${error.message}`);
+  if (!data) return null;
+
+  return {
+    userId: data.user_id,
+    host: data.host,
+    port: data.port ?? 1433,
+    database: data.database,
+    username: data.username,
+    password: data.password,
+    encrypt: data.encrypt !== false,
+  };
+}
+
+export async function upsertSqlConnection(row: SqlConnectionRow): Promise<void> {
+  const { error } = await supabase()
+    .from("sql_connections")
+    .upsert(
+      {
+        user_id: row.userId,
+        host: row.host,
+        port: row.port,
+        database: row.database,
+        username: row.username,
+        password: row.password,
+        encrypt: row.encrypt,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id" },
+    );
+
+  if (error) throw new Error(`Kunne ikke gemme SQL-forbindelse: ${error.message}`);
+}
+
+export async function deleteSqlConnection(userId: string): Promise<boolean> {
+  const { data, error } = await supabase()
+    .from("sql_connections")
+    .delete()
+    .eq("user_id", userId)
+    .select("user_id");
+
+  if (error) throw new Error(`Kunne ikke slette SQL-forbindelse: ${error.message}`);
+  return (data ?? []).length > 0;
+}

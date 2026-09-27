@@ -144,6 +144,27 @@
       background: var(--bg);
       overflow-x: auto;
     }
+    .message .table-wrap {
+      margin: 8px 0;
+      overflow-x: auto;
+    }
+    .message table {
+      border-collapse: collapse;
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+    .message th, .message td {
+      padding: 5px 10px;
+      border: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+      white-space: nowrap;
+    }
+    .message th {
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      font-weight: 600;
+    }
     .message pre code {
       padding: 0;
       background: none;
@@ -329,12 +350,39 @@
         .replace(/'/g, "&#39;");
     }
 
-    // Minimal markdown: kodeblokke, `inline code`, **fed** og linjeskift. Escapes først.
+    function renderInline(html) {
+      return html
+        .replace(/`([^`\n]+)`/g, "<code>$1</code>")
+        .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    }
+
+    // Markdown-tabel: header, separator (| --- |) og rækker. Input er allerede escaped.
+    function renderTable(lines) {
+      const cells = (line) =>
+        line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "")
+          .split(/(?<!\\)\|/)
+          .map((cell) => renderInline(cell.trim().replace(/\\\|/g, "|")));
+      const [head, , ...rows] = lines;
+      const th = cells(head).map((c) => `<th>${c}</th>`).join("");
+      const tr = rows.map((row) => `<tr>${cells(row).map((c) => `<td>${c}</td>`).join("")}</tr>`).join("");
+      return `<div class="table-wrap"><table><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table></div>`;
+    }
+
+    // Minimal markdown: kodeblokke, tabeller, `inline code`, **fed** og linjeskift. Escapes først.
     function renderMarkdown(text) {
       const blocks = [];
-      let html = escapeHtml(text).replace(/```[^\n]*\n?([\s\S]*?)```/g, (_, code) => {
-        blocks.push(`<pre><code>${code.replace(/\n$/, "")}</code></pre>`);
+      const stash = (html) => {
+        blocks.push(html);
         return `\u0000${blocks.length - 1}\u0000`;
+      };
+      let html = escapeHtml(text).replace(/```[^\n]*\n?([\s\S]*?)```/g, (_, code) =>
+        stash(`<pre><code>${code.replace(/\n$/, "")}</code></pre>`),
+      );
+      html = html.replace(/(?:^|\n)((?:[ \t]*\|.*(?:\n|$)){2,})/g, (match, table) => {
+        const lines = table.replace(/\n$/, "").split("\n");
+        if (!/^\s*\|?\s*:?-{3,}/.test(lines[1] ?? "")) return match;
+        // Tabellen er selv et blok-element, så de omkringliggende linjeskift droppes.
+        return stash(renderTable(lines));
       });
       html = html
         .replace(/`([^`\n]+)`/g, "<code>$1</code>")
@@ -352,6 +400,10 @@
       get_event: "Læser begivenhed…",
       search_events: "Søger i kalender…",
       create_event: "Opretter begivenhed…",
+      list_schemas: "Henter schemas…",
+      list_tables: "Henter tabeller…",
+      describe_table: "Læser tabelstruktur…",
+      query_database: "Kører forespørgsel…",
     };
 
     // Tider uden offset vises som de står (vægurstid i kalenderens tidszone).

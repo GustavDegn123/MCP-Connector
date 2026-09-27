@@ -3,7 +3,7 @@ import { Router, type Response } from "express";
 import * as z from "zod/v4";
 import { refreshTokenIfNeeded } from "./graph.js";
 import { requireSession } from "./session.js";
-import { createEventSchema, DEFAULT_TIME_ZONE, outlookTools, sendMessageSchema } from "./tools.js";
+import { connectorTools, createEventSchema, DEFAULT_TIME_ZONE, sendMessageSchema, type ToolContext } from "./tools.js";
 
 const MODEL = "claude-haiku-4-5-20251001";
 const MAX_TOKENS = 4096;
@@ -47,7 +47,8 @@ function systemPrompt(): string {
     timeZone: DEFAULT_TIME_ZONE,
   }).format(new Date());
   return (
-    "Du er en hjælpsom AI-assistent med adgang til brugerens Outlook mail og kalender. " +
+    "Du er en hjælpsom AI-assistent med adgang til brugerens Outlook mail og kalender, samt eventuel SQL Server-database. " +
+    "Når du skriver SQL-forespørgsler, brug altid schema-kvalificerede tabelnavne (fx dbo.Tabel). Vis resultater i overskuelige tabeller. " +
     "Svar på dansk medmindre brugeren skriver på et andet sprog. " +
     `Lige nu er det ${now} (${DEFAULT_TIME_ZONE}); kalendertider er i denne tidszone. ` +
     "Når du kalder send_message eller create_event, bliver brugeren bedt om at bekræfte, før handlingen udføres."
@@ -93,7 +94,7 @@ const confirmRequestSchema = z.object({
 });
 
 // Anthropic-tooldefinitioner genereres fra de samme zod-schemas som MCP-serveren bruger.
-const tools: Anthropic.Tool[] = outlookTools.map((tool) => {
+const tools: Anthropic.Tool[] = connectorTools.map((tool) => {
   const { $schema: _ignored, ...inputSchema } = z.toJSONSchema(tool.schema, { io: "input" });
   return {
     name: tool.name,
@@ -111,14 +112,14 @@ function anthropic(): Anthropic {
   return client;
 }
 
-async function runTool(accessToken: string, block: { id: string; name: string; input: unknown }): Promise<Anthropic.ToolResultBlockParam> {
-  const tool = outlookTools.find((t) => t.name === block.name);
+async function runTool(ctx: ToolContext, block: { id: string; name: string; input: unknown }): Promise<Anthropic.ToolResultBlockParam> {
+  const tool = connectorTools.find((t) => t.name === block.name);
   if (!tool) {
     return { type: "tool_result", tool_use_id: block.id, content: `Ukendt tool: ${block.name}`, is_error: true };
   }
 
   try {
-    return { type: "tool_result", tool_use_id: block.id, content: await tool.run(accessToken, block.input) };
+    return { type: "tool_result", tool_use_id: block.id, content: await tool.run(ctx, block.input) };
   } catch (err) {
     // Fejl (ugyldigt input, Graph-fejl) sendes tilbage til Claude, så den kan rette sig selv.
     const message = err instanceof z.ZodError ? z.prettifyError(err) : err instanceof Error ? err.message : String(err);
@@ -158,7 +159,7 @@ type Send = ReturnType<typeof startStream>;
 // Tool-loopet: streamer hver runde, kører tools og pauser ved send_message indtil brugeren bekræfter.
 async function streamConversation(
   send: Send,
-  accessToken: string,
+  ctx: ToolContext,
   messages: Anthropic.MessageParam[],
   signal: AbortSignal,
 ): Promise<void> {
@@ -199,7 +200,7 @@ async function streamConversation(
           };
         }
         send({ type: "tool_start", tool: block.name });
-        const result = await runTool(accessToken, block);
+        const result = await runTool(ctx, block);
         send({ type: "tool_result", tool: block.name });
         return result;
       }),
@@ -233,7 +234,7 @@ async function handleStream(
   res: Response,
   userId: string,
   route: string,
-  run: (send: Send, accessToken: string, signal: AbortSignal) => Promise<void>,
+  run: (send: Send, ctx: ToolContext, signal: AbortSignal) => Promise<void>,
 ): Promise<void> {
   let accessToken: string;
   try {
@@ -250,7 +251,7 @@ async function handleStream(
   const send = startStream(res);
 
   try {
-    await run(send, accessToken, abort.signal);
+    await run(send, { userId, accessToken: async () => accessToken }, abort.signal);
   } catch (err) {
     if (!abort.signal.aborted) {
       console.error(`Fejl i ${route}:`, err);
@@ -271,8 +272,8 @@ chatRouter.post("/api/chat", requireSession, async (req, res) => {
   }
 
   const messages: Anthropic.MessageParam[] = [...parsed.data.messages];
-  await handleStream(res, res.locals.userId as string, "/api/chat", (send, accessToken, signal) =>
-    streamConversation(send, accessToken, messages, signal),
+  await handleStream(res, res.locals.userId as string, "/api/chat", (send, ctx, signal) =>
+    streamConversation(send, ctx, messages, signal),
   );
 });
 
@@ -286,17 +287,17 @@ chatRouter.post("/api/chat/confirm", requireSession, async (req, res) => {
   const { confirmed, pendingTool, toolResults } = parsed.data;
   const messages = parsed.data.messages as Anthropic.MessageParam[];
 
-  await handleStream(res, res.locals.userId as string, "/api/chat/confirm", async (send, accessToken, signal) => {
+  await handleStream(res, res.locals.userId as string, "/api/chat/confirm", async (send, ctx, signal) => {
     let result: Anthropic.ToolResultBlockParam;
     if (confirmed) {
       send({ type: "tool_start", tool: pendingTool.name });
-      result = await runTool(accessToken, pendingTool);
+      result = await runTool(ctx, pendingTool);
       send({ type: "tool_result", tool: pendingTool.name });
     } else {
       result = { type: "tool_result", tool_use_id: pendingTool.id, content: CONFIRM_TOOLS[pendingTool.name].cancelled };
     }
 
     messages.push({ role: "user", content: [...(toolResults as Anthropic.ToolResultBlockParam[]), result] });
-    await streamConversation(send, accessToken, messages, signal);
+    await streamConversation(send, ctx, messages, signal);
   });
 });

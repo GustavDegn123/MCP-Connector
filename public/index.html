@@ -94,6 +94,13 @@
       transition: color 0.15s;
     }
     .nav-link:hover { color: var(--text); }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+    .nav-link.accent { color: var(--accent); }
+    .nav-link.accent:hover { color: var(--accent-hover); }
 
     /* Sections */
     section { padding: 80px 0; }
@@ -241,6 +248,154 @@
       overflow-wrap: anywhere;
     }
 
+    .connector-cta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px 20px;
+      margin-top: 32px;
+    }
+    .connector-cta .note { margin-top: 0; }
+
+    /* Demo: statisk mock-up af chatten */
+    .demo-window {
+      max-width: 600px;
+      margin: 0 auto;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: #141417;
+      overflow: hidden;
+      box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.6);
+    }
+    .demo-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .demo-bar span:last-child {
+      color: var(--faint);
+      font-weight: 400;
+    }
+    .demo-messages {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 20px 16px;
+      font-size: 14px;
+      line-height: 1.55;
+    }
+    .bubble {
+      max-width: 85%;
+      padding: 9px 13px;
+      border-radius: 14px;
+      animation: bubble-in 0.45s ease-out both;
+    }
+    .bubble.user {
+      align-self: flex-end;
+      border-bottom-right-radius: 4px;
+      background: var(--accent);
+      color: #042f2e;
+    }
+    .bubble.ai {
+      align-self: flex-start;
+      border: 1px solid var(--border);
+      border-bottom-left-radius: 4px;
+      background: #1f1f23;
+      color: var(--text);
+    }
+    .bubble.status {
+      padding: 6px 12px;
+      color: var(--faint);
+      font-size: 13px;
+    }
+    .bubble ul {
+      margin: 8px 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    .bubble li strong {
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+    }
+    .bubble:nth-child(1) { animation-delay: 0.3s; }
+    .bubble:nth-child(2) { animation-delay: 0.8s; }
+    .bubble:nth-child(3) { animation-delay: 1.3s; }
+    .bubble:nth-child(4) { animation-delay: 1.8s; }
+    .bubble:nth-child(5) { animation-delay: 2.3s; }
+    @keyframes bubble-in {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: none; }
+    }
+    .demo-confirm {
+      align-self: flex-start;
+      width: min(100%, 420px);
+      padding: 14px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: #27272a;
+      color: var(--text);
+    }
+    .demo-confirm h3 {
+      margin-bottom: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0;
+    }
+    .demo-confirm dl {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 4px 12px;
+      margin: 0;
+    }
+    .demo-confirm dt { color: var(--faint); }
+    .demo-confirm dd { margin: 0; overflow-wrap: anywhere; }
+    .demo-confirm .body {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--bg);
+      color: var(--muted);
+    }
+    .demo-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .demo-actions span {
+      padding: 7px 16px;
+      border-radius: 10px;
+      font-weight: 600;
+    }
+    .demo-actions .primary {
+      background: var(--accent);
+      color: #042f2e;
+    }
+    .demo-actions .secondary { border: 1px solid rgba(255, 255, 255, 0.2); }
+    .demo-input {
+      margin: 0 16px 16px;
+      padding: 10px 14px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      color: var(--faint);
+      font-size: 14px;
+    }
+    .demo-link {
+      margin-top: 24px;
+      text-align: center;
+    }
+    .demo-link a {
+      color: var(--accent);
+      font-weight: 500;
+      text-decoration: none;
+    }
+    .demo-link a:hover { text-decoration: underline; }
+
     /* Systems */
     .systems .card { padding: 20px; }
     .systems .card p {
@@ -304,6 +459,7 @@
 
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
+      .bubble { animation: none; }
       * { transition: none !important; }
     }
   </style>
@@ -312,7 +468,10 @@
   <nav aria-label="Hovedmenu">
     <div class="container">
       <a class="logo" href="#">Gustav Consulting</a>
-      <a class="nav-link" href="#kontakt">Kontakt</a>
+      <div class="nav-links">
+        <a class="nav-link accent" href="/chat">Prøv chatten →</a>
+        <a class="nav-link" href="#kontakt">Kontakt</a>
+      </div>
     </div>
   </nav>
 
@@ -359,8 +518,8 @@
       <div class="container">
         <div class="section-head">
           <p class="label"><span class="live-dot" aria-hidden="true"></span>Live eksempel</p>
-          <h2 id="live-title">Outlook-connectoren</h2>
-          <p>Vores første connector er live. Søg, læs og send mails direkte fra Claude.</p>
+          <h2 id="live-title">Microsoft 365-connectoren</h2>
+          <p>Vores første connector er live. Søg, læs og send mails, og hold styr på kalenderen, direkte fra Claude.</p>
         </div>
         <div class="grid two">
           <div class="card capability">
@@ -391,10 +550,84 @@
               <p>Gennemse Indbakke, Sendt post, Kladder og andre mapper.</p>
             </div>
           </div>
+          <div class="card capability">
+            <span class="capability-icon" aria-hidden="true">▦</span>
+            <div>
+              <h3>Kommende møder</h3>
+              <p>Få overblik over dagens og ugens aftaler med tid, sted og arrangør.</p>
+            </div>
+          </div>
+          <div class="card capability">
+            <span class="capability-icon" aria-hidden="true">✚</span>
+            <div>
+              <h3>Opret begivenheder</h3>
+              <p>Book møder med deltagere, lokation og Teams-link. Du bekræfter altid først.</p>
+            </div>
+          </div>
+          <div class="card capability">
+            <span class="capability-icon" aria-hidden="true">⌖</span>
+            <div>
+              <h3>Søg i kalender</h3>
+              <p>Find tidligere og kommende møder ud fra emnet.</p>
+            </div>
+          </div>
+          <div class="card capability">
+            <span class="capability-icon" aria-hidden="true">⚇</span>
+            <div>
+              <h3>Mødedeltagere</h3>
+              <p>Se hvem der er inviteret, og hvem der har takket ja eller nej.</p>
+            </div>
+          </div>
         </div>
-        <p class="note">
-          Prøv den: tilføj <code>https://gustav-consulting-mcp.fly.dev/mcp</code> som custom connector i Claude.ai
-        </p>
+        <div class="connector-cta">
+          <a class="button" href="/chat">Prøv chatten</a>
+          <p class="note">
+            Eller tilføj <code>https://gustav-consulting-mcp.fly.dev/mcp</code> som custom connector i Claude.ai
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="demo-title">
+      <div class="container">
+        <div class="section-head center">
+          <p class="label">Demo</p>
+          <h2 id="demo-title">Se det i aktion</h2>
+          <p>Spørg til kalenderen og send en mail i samme samtale. Intet sendes, før du har bekræftet.</p>
+        </div>
+        <figure class="demo-window" aria-label="Eksempel på en samtale i chatten">
+          <div class="demo-bar" aria-hidden="true">
+            <span>Gustav Consulting</span>
+            <span>Chat</span>
+          </div>
+          <div class="demo-messages">
+            <div class="bubble user">Hvad har jeg i kalenderen i morgen?</div>
+            <div class="bubble ai status">🔍 Henter kalender…</div>
+            <div class="bubble ai">
+              Du har 3 møder i morgen:
+              <ul>
+                <li><strong>09:00–10:00</strong> — Projektmøde med Martin</li>
+                <li><strong>11:00–11:30</strong> — Standup</li>
+                <li><strong>14:00–15:00</strong> — Kundepræsentation</li>
+              </ul>
+            </div>
+            <div class="bubble user">Send Martin en mail om at jeg bliver 10 min forsinket til projektmødet</div>
+            <div class="bubble demo-confirm">
+              <h3>Send denne mail?</h3>
+              <dl>
+                <dt>Til</dt><dd>martin@firma.dk</dd>
+                <dt>Emne</dt><dd>Forsinket til projektmøde</dd>
+              </dl>
+              <div class="body">Hej Martin, jeg bliver ca. 10 minutter forsinket til projektmødet kl. 9. Beklager!</div>
+              <div class="demo-actions" aria-hidden="true">
+                <span class="secondary">Annullér</span>
+                <span class="primary">Send</span>
+              </div>
+            </div>
+          </div>
+          <div class="demo-input" aria-hidden="true">Skriv en besked…</div>
+        </figure>
+        <p class="demo-link"><a href="/chat">Prøv det selv →</a></p>
       </div>
     </section>
 
