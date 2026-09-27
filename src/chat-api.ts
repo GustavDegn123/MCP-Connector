@@ -1,15 +1,58 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { Router } from "express";
+import { Router, type Response } from "express";
 import * as z from "zod/v4";
 import { refreshTokenIfNeeded } from "./graph.js";
 import { requireSession } from "./session.js";
-import { outlookTools } from "./tools.js";
+import { createEventSchema, DEFAULT_TIME_ZONE, outlookTools, sendMessageSchema } from "./tools.js";
 
 const MODEL = "claude-haiku-4-5-20251001";
 const MAX_TOKENS = 4096;
 const MAX_ITERATIONS = 5;
-const SYSTEM_PROMPT =
-  "Du er en hjælpsom AI-assistent med adgang til brugerens Outlook. Svar på dansk medmindre brugeren skriver på et andet sprog.";
+
+// Tools med sideeffekter kører først, når brugeren har bekræftet i chatten.
+const CONFIRM_TOOLS = {
+  send_message: {
+    event: "confirm_send",
+    details: (input: unknown) => {
+      const parsed = sendMessageSchema.safeParse(input);
+      if (!parsed.success) return input;
+      const { to, cc, bcc, subject, body } = parsed.data;
+      return { to, cc, bcc, subject, body };
+    },
+    cancelled: "Brugeren annullerede afsendelsen.",
+  },
+  create_event: {
+    event: "confirm_create_event",
+    details: (input: unknown) => {
+      const parsed = createEventSchema.safeParse(input);
+      if (!parsed.success) return input;
+      const { subject, start, end, timeZone, location, attendees, isOnlineMeeting } = parsed.data;
+      return { subject, start, end, timeZone, location, attendees, isOnlineMeeting };
+    },
+    cancelled: "Brugeren annullerede oprettelsen af begivenheden.",
+  },
+} as const;
+type ConfirmToolName = keyof typeof CONFIRM_TOOLS;
+const CONFIRM_TOOL_NAMES = Object.keys(CONFIRM_TOOLS) as [ConfirmToolName, ...ConfirmToolName[]];
+
+function isConfirmTool(name: string): name is ConfirmToolName {
+  return Object.hasOwn(CONFIRM_TOOLS, name);
+}
+
+// Datoen skal med, ellers kan Claude ikke regne "i morgen kl. 10" om til en konkret tid.
+function systemPrompt(): string {
+  const now = new Intl.DateTimeFormat("da-DK", {
+    dateStyle: "full",
+    timeStyle: "short",
+    timeZone: DEFAULT_TIME_ZONE,
+  }).format(new Date());
+  return (
+    "Du er en hjælpsom AI-assistent med adgang til brugerens Outlook mail og kalender. " +
+    "Svar på dansk medmindre brugeren skriver på et andet sprog. " +
+    `Lige nu er det ${now} (${DEFAULT_TIME_ZONE}); kalendertider er i denne tidszone. ` +
+    "Når du kalder send_message eller create_event, bliver brugeren bedt om at bekræfte, før handlingen udføres."
+  );
+}
 
 const chatRequestSchema = z.object({
   messages: z
@@ -22,6 +65,31 @@ const chatRequestSchema = z.object({
     .min(1)
     .max(100)
     .refine((messages) => messages[0]?.role === "user", "Første besked skal være fra brugeren"),
+});
+
+// Samtalen indeholder tool_use/tool_result-blokke her; Anthropic validerer selve blokkene.
+const confirmRequestSchema = z.object({
+  confirmed: z.boolean(),
+  messages: z
+    .array(
+      z.object({
+        role: z.enum(["user", "assistant"]),
+        content: z.union([z.string(), z.array(z.looseObject({ type: z.string() }))]),
+      }),
+    )
+    .min(2)
+    .max(200)
+    .refine((messages) => messages.at(-1)?.role === "assistant", "Sidste besked skal være Claudes tool-kald"),
+  pendingTool: z.object({
+    id: z.string().min(1),
+    name: z.enum(CONFIRM_TOOL_NAMES),
+    input: z.unknown(),
+  }),
+  // Resultater af andre tools fra samme runde; de skal med i samme user-besked som det bekræftede tools resultat.
+  toolResults: z
+    .array(z.looseObject({ type: z.literal("tool_result"), tool_use_id: z.string() }))
+    .max(20)
+    .default([]),
 });
 
 // Anthropic-tooldefinitioner genereres fra de samme zod-schemas som MCP-serveren bruger.
@@ -43,7 +111,7 @@ function anthropic(): Anthropic {
   return client;
 }
 
-async function runTool(accessToken: string, block: Anthropic.ToolUseBlock): Promise<Anthropic.ToolResultBlockParam> {
+async function runTool(accessToken: string, block: { id: string; name: string; input: unknown }): Promise<Anthropic.ToolResultBlockParam> {
   const tool = outlookTools.find((t) => t.name === block.name);
   if (!tool) {
     return { type: "tool_result", tool_use_id: block.id, content: `Ukendt tool: ${block.name}`, is_error: true };
@@ -58,12 +126,139 @@ async function runTool(accessToken: string, block: Anthropic.ToolUseBlock): Prom
   }
 }
 
-function textOf(response: Anthropic.Message): string {
-  return response.content
-    .filter((b): b is Anthropic.TextBlock => b.type === "text")
-    .map((b) => b.text)
-    .join("\n\n")
-    .trim();
+function errorResponse(err: unknown): { status: number; message: string } {
+  if (err instanceof Anthropic.RateLimitError) {
+    return { status: 429, message: "AI-tjenesten er overbelastet lige nu. Prøv igen om lidt." };
+  }
+  if (err instanceof Anthropic.APIError) {
+    return { status: 502, message: `Fejl fra AI-tjenesten (${err.status ?? "ukendt"}).` };
+  }
+  if (err instanceof Error && err.message.startsWith("Ingen Outlook-tokens")) {
+    return { status: 401, message: "Din Outlook-forbindelse mangler. Log ind igen." };
+  }
+  return { status: 500, message: "Der skete en uventet fejl." };
+}
+
+function startStream(res: Response): (event: Record<string, unknown>) => void {
+  res.writeHead(200, {
+    "Content-Type": "text/event-stream",
+    "Cache-Control": "no-cache",
+    Connection: "keep-alive",
+    // Slår buffering fra i nginx-lignende proxies, så deltas når frem med det samme.
+    "X-Accel-Buffering": "no",
+  });
+  res.flushHeaders();
+  return (event) => {
+    if (!res.writableEnded) res.write(`data: ${JSON.stringify(event)}\n\n`);
+  };
+}
+
+type Send = ReturnType<typeof startStream>;
+
+// Tool-loopet: streamer hver runde, kører tools og pauser ved send_message indtil brugeren bekræfter.
+async function streamConversation(
+  send: Send,
+  accessToken: string,
+  messages: Anthropic.MessageParam[],
+  signal: AbortSignal,
+): Promise<void> {
+  for (let i = 0; i < MAX_ITERATIONS; i++) {
+    const stream = anthropic().messages.stream(
+      { model: MODEL, max_tokens: MAX_TOKENS, system: systemPrompt(), tools, messages },
+      { signal },
+    );
+    stream.on("text", (text) => send({ type: "text_delta", text }));
+    const response = await stream.finalMessage();
+
+    if (response.stop_reason === "refusal") {
+      if (!response.content.some((b) => b.type === "text" && b.text.trim())) {
+        send({ type: "text_delta", text: "Jeg kan desværre ikke hjælpe med den forespørgsel." });
+      }
+      send({ type: "done" });
+      return;
+    }
+
+    const toolUses = response.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
+    if (response.stop_reason !== "tool_use" || toolUses.length === 0) {
+      send({ type: "done" });
+      return;
+    }
+
+    messages.push({ role: "assistant", content: response.content });
+
+    const [pending, ...extraConfirms] = toolUses.filter((b) => isConfirmTool(b.name));
+    const results = await Promise.all(
+      toolUses.map(async (block): Promise<Anthropic.ToolResultBlockParam | null> => {
+        if (block === pending) return null;
+        if (extraConfirms.includes(block)) {
+          return {
+            type: "tool_result",
+            tool_use_id: block.id,
+            content: `Kun én handling kan bekræftes ad gangen. Kald ${block.name} igen, når ${pending!.name} er håndteret.`,
+            is_error: true,
+          };
+        }
+        send({ type: "tool_start", tool: block.name });
+        const result = await runTool(accessToken, block);
+        send({ type: "tool_result", tool: block.name });
+        return result;
+      }),
+    );
+    const toolResults = results.filter((r): r is Anthropic.ToolResultBlockParam => r !== null);
+
+    if (pending && isConfirmTool(pending.name)) {
+      // Klienten sender samtalen retur til /api/chat/confirm; serveren gemmer intet.
+      const confirmTool = CONFIRM_TOOLS[pending.name];
+      send({
+        type: confirmTool.event,
+        details: confirmTool.details(pending.input),
+        messages,
+        pendingTool: { id: pending.id, name: pending.name, input: pending.input },
+        toolResults,
+      });
+      return;
+    }
+
+    messages.push({ role: "user", content: toolResults });
+  }
+
+  send({
+    type: "error",
+    message: `Stoppede efter ${MAX_ITERATIONS} runder tool-kald uden et endeligt svar. Prøv at omformulere spørgsmålet.`,
+  });
+}
+
+// Fælles ramme for begge routes: token hentes før streamen, så auth-fejl stadig giver en rigtig statuskode.
+async function handleStream(
+  res: Response,
+  userId: string,
+  route: string,
+  run: (send: Send, accessToken: string, signal: AbortSignal) => Promise<void>,
+): Promise<void> {
+  let accessToken: string;
+  try {
+    accessToken = await refreshTokenIfNeeded(userId);
+  } catch (err) {
+    console.error(`Fejl i ${route}:`, err);
+    const { status, message } = errorResponse(err);
+    res.status(status).json({ error: message });
+    return;
+  }
+
+  const abort = new AbortController();
+  res.on("close", () => abort.abort());
+  const send = startStream(res);
+
+  try {
+    await run(send, accessToken, abort.signal);
+  } catch (err) {
+    if (!abort.signal.aborted) {
+      console.error(`Fejl i ${route}:`, err);
+      send({ type: "error", message: errorResponse(err).message });
+    }
+  } finally {
+    res.end();
+  }
 }
 
 export const chatRouter = Router();
@@ -75,50 +270,33 @@ chatRouter.post("/api/chat", requireSession, async (req, res) => {
     return;
   }
 
-  const userId = res.locals.userId as string;
   const messages: Anthropic.MessageParam[] = [...parsed.data.messages];
+  await handleStream(res, res.locals.userId as string, "/api/chat", (send, accessToken, signal) =>
+    streamConversation(send, accessToken, messages, signal),
+  );
+});
 
-  try {
-    const accessToken = await refreshTokenIfNeeded(userId);
-
-    for (let i = 0; i < MAX_ITERATIONS; i++) {
-      const response = await anthropic().messages.create({
-        model: MODEL,
-        max_tokens: MAX_TOKENS,
-        system: SYSTEM_PROMPT,
-        tools,
-        messages,
-      });
-
-      if (response.stop_reason === "refusal") {
-        res.json({ content: textOf(response) || "Jeg kan desværre ikke hjælpe med den forespørgsel." });
-        return;
-      }
-
-      const toolUses = response.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
-      if (response.stop_reason !== "tool_use" || toolUses.length === 0) {
-        res.json({ content: textOf(response) });
-        return;
-      }
-
-      // Alle tool_results skal tilbage i én samlet user-besked.
-      messages.push({ role: "assistant", content: response.content });
-      const results = await Promise.all(toolUses.map((block) => runTool(accessToken, block)));
-      messages.push({ role: "user", content: results });
-    }
-
-    res.status(500).json({ error: `Stoppede efter ${MAX_ITERATIONS} runder tool-kald uden et endeligt svar. Prøv at omformulere spørgsmålet.` });
-  } catch (err) {
-    console.error("Fejl i /api/chat:", err);
-
-    if (err instanceof Anthropic.RateLimitError) {
-      res.status(429).json({ error: "AI-tjenesten er overbelastet lige nu. Prøv igen om lidt." });
-    } else if (err instanceof Anthropic.APIError) {
-      res.status(502).json({ error: `Fejl fra AI-tjenesten (${err.status ?? "ukendt"}).` });
-    } else if (err instanceof Error && err.message.startsWith("Ingen Outlook-tokens")) {
-      res.status(401).json({ error: "Din Outlook-forbindelse mangler. Log ind igen." });
-    } else {
-      res.status(500).json({ error: "Der skete en uventet fejl." });
-    }
+chatRouter.post("/api/chat/confirm", requireSession, async (req, res) => {
+  const parsed = confirmRequestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: z.prettifyError(parsed.error) });
+    return;
   }
+
+  const { confirmed, pendingTool, toolResults } = parsed.data;
+  const messages = parsed.data.messages as Anthropic.MessageParam[];
+
+  await handleStream(res, res.locals.userId as string, "/api/chat/confirm", async (send, accessToken, signal) => {
+    let result: Anthropic.ToolResultBlockParam;
+    if (confirmed) {
+      send({ type: "tool_start", tool: pendingTool.name });
+      result = await runTool(accessToken, pendingTool);
+      send({ type: "tool_result", tool: pendingTool.name });
+    } else {
+      result = { type: "tool_result", tool_use_id: pendingTool.id, content: CONFIRM_TOOLS[pendingTool.name].cancelled };
+    }
+
+    messages.push({ role: "user", content: [...(toolResults as Anthropic.ToolResultBlockParam[]), result] });
+    await streamConversation(send, accessToken, messages, signal);
+  });
 });

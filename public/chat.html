@@ -9,6 +9,7 @@
     :root {
       --bg: #09090b;
       --surface: #18181b;
+      --surface-2: #27272a;
       --text: #ffffff;
       --muted: #a1a1aa;
       --faint: #71717a;
@@ -16,6 +17,7 @@
       --accent-hover: #2dd4bf;
       --on-accent: #042f2e;
       --border: rgba(255, 255, 255, 0.1);
+      --border-strong: rgba(255, 255, 255, 0.2);
       --error-bg: rgba(239, 68, 68, 0.1);
       --error-border: rgba(239, 68, 68, 0.35);
       --error-text: #fca5a5;
@@ -147,12 +149,17 @@
       background: none;
     }
 
-    .thinking {
-      display: inline-flex;
+    .message.error.inline { margin-top: 8px; padding: 6px 10px; }
+
+    .status {
+      display: flex;
       align-items: center;
       gap: 8px;
       color: var(--muted);
+      font-size: 14px;
     }
+    .content:not(:empty) + .status { margin-top: 6px; }
+    .status[hidden] { display: none; }
     .dots { display: inline-flex; gap: 4px; }
     .dots span {
       width: 6px;
@@ -167,6 +174,59 @@
       0%, 80%, 100% { opacity: 0.25; transform: scale(0.8); }
       40% { opacity: 1; transform: scale(1); }
     }
+
+    /* Send-bekræftelse */
+    .confirm {
+      align-self: flex-start;
+      width: min(100%, 520px);
+      padding: 14px;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: var(--surface-2);
+    }
+    .confirm h2 {
+      margin: 0 0 10px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .confirm dl {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 4px 12px;
+      margin: 0;
+      font-size: 14px;
+    }
+    .confirm dt { color: var(--faint); }
+    .confirm dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+    .confirm .body {
+      margin-top: 10px;
+      max-height: 180px;
+      overflow-y: auto;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--bg);
+      color: var(--muted);
+      font-size: 14px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .confirm .actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .confirm .outcome {
+      margin: 12px 0 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    button.secondary {
+      border: 1px solid var(--border-strong);
+      background: transparent;
+      color: var(--text);
+    }
+    button.secondary:hover { background: rgba(255, 255, 255, 0.06); }
 
     /* Composer */
     form {
@@ -283,31 +343,83 @@
       return html.replace(/\u0000(\d+)\u0000/g, (_, i) => blocks[Number(i)]);
     }
 
+    const TOOL_LABELS = {
+      list_messages: "Henter mails…",
+      get_message: "Læser besked…",
+      search_messages: "Søger i mails…",
+      send_message: "Sender mail…",
+      list_events: "Henter kalender…",
+      get_event: "Læser begivenhed…",
+      search_events: "Søger i kalender…",
+      create_event: "Opretter begivenhed…",
+    };
+
+    // Tider uden offset vises som de står (vægurstid i kalenderens tidszone).
+    function formatEventTime(start, end) {
+      const s = new Date(start);
+      const e = new Date(end);
+      if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())) return [start, end].filter(Boolean).join(" – ");
+      const date = new Intl.DateTimeFormat("da-DK", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+      const time = new Intl.DateTimeFormat("da-DK", { hour: "2-digit", minute: "2-digit" });
+      return s.toDateString() === e.toDateString()
+        ? `${date.format(s)}, ${time.format(s)}–${time.format(e)}`
+        : `${date.format(s)} ${time.format(s)} – ${date.format(e)} ${time.format(e)}`;
+    }
+
+    const CONFIRMATIONS = {
+      confirm_send: {
+        title: "Send denne mail?",
+        confirmLabel: "Send",
+        rows: (d) => [
+          ["Til", d.to],
+          ["Cc", d.cc],
+          ["Bcc", d.bcc],
+          ["Emne", d.subject || "(intet emne)"],
+        ],
+        body: (d) => d.body || "(tom besked)",
+        outcome: (ok) => (ok ? "Du bekræftede afsendelsen." : "Du annullerede afsendelsen."),
+        note: (ok) => (ok ? "[Brugeren bekræftede afsendelsen af mailen.]" : "[Brugeren annullerede afsendelsen af mailen.]"),
+      },
+      confirm_create_event: {
+        title: "Opret denne begivenhed?",
+        confirmLabel: "Opret",
+        rows: (d) => [
+          ["Emne", d.subject || "(intet emne)"],
+          ["Tid", formatEventTime(d.start, d.end)],
+          ["Sted", d.location],
+          ["Deltagere", d.attendees],
+          ["Online", d.isOnlineMeeting ? "Ja, onlinemøde" : ""],
+        ],
+        body: () => null,
+        outcome: (ok) => (ok ? "Du bekræftede oprettelsen." : "Du annullerede oprettelsen."),
+        note: (ok) => (ok ? "[Brugeren bekræftede oprettelsen af begivenheden.]" : "[Brugeren annullerede oprettelsen af begivenheden.]"),
+      },
+    };
+    const DOTS = '<span class="dots" aria-hidden="true"><span></span><span></span><span></span></span>';
+
+    // Følg kun med ned, hvis brugeren ikke selv har scrollet op for at læse.
+    function isNearBottom() {
+      return scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
+    }
+
     function scrollToBottom() {
       scroller.scrollTop = scroller.scrollHeight;
     }
 
-    function addMessage(role, content, { html = false } = {}) {
+    function addMessage(role, content) {
       const el = document.createElement("div");
       el.className = `message ${role}`;
-      if (html) el.innerHTML = content;
-      else if (role === "assistant") el.innerHTML = renderMarkdown(content);
+      if (role === "assistant") el.innerHTML = renderMarkdown(content);
       else el.textContent = content;
       messagesEl.appendChild(el);
       scrollToBottom();
       return el;
     }
 
-    function addThinking() {
-      return addMessage(
-        "assistant",
-        '<span class="thinking"><span class="dots" aria-hidden="true"><span></span><span></span><span></span></span>tænker…</span>',
-        { html: true },
-      );
-    }
-
-    function addError(text, { loginLink = false } = {}) {
-      const el = addMessage("error", text);
+    function addError(text, { loginLink = false, parent = messagesEl } = {}) {
+      const el = document.createElement("div");
+      el.className = parent === messagesEl ? "message error" : "message error inline";
+      el.textContent = text;
       if (loginLink) {
         el.append(" ");
         const link = document.createElement("a");
@@ -315,6 +427,8 @@
         link.textContent = "Log ind igen";
         el.appendChild(link);
       }
+      parent.appendChild(el);
+      scrollToBottom();
     }
 
     function setBusy(value) {
@@ -322,14 +436,255 @@
       sendButton.disabled = value;
     }
 
+    function setInputLocked(locked) {
+      input.disabled = locked;
+      sendButton.disabled = locked || busy;
+    }
+
     function autoresize() {
       input.style.height = "auto";
       input.style.height = `${input.scrollHeight}px`;
     }
 
+    // Ét svar fra assistenten; kan fylde flere bobler, hvis en send-bekræftelse ligger midt i.
+    function createTurn({ userIndex }) {
+      const turn = { text: "", notes: [], needsBreak: false, activeTools: 0, userIndex };
+
+      turn.newBubble = () => {
+        const el = document.createElement("div");
+        el.className = "message assistant";
+        el.setAttribute("aria-busy", "true");
+        const content = document.createElement("div");
+        content.className = "content";
+        const status = document.createElement("div");
+        status.className = "status";
+        status.innerHTML = DOTS; // venter på første token
+        el.append(content, status);
+        messagesEl.appendChild(el);
+        scrollToBottom();
+        turn.bubble = { el, content, status, text: "" };
+      };
+
+      turn.setStatus = (label) => {
+        const { status } = turn.bubble;
+        if (label === null) {
+          status.hidden = true;
+          status.textContent = "";
+        } else {
+          status.hidden = false;
+          status.innerHTML = DOTS;
+          status.append(label);
+        }
+      };
+
+      turn.appendText = (text) => {
+        if (!text) return;
+        if (turn.needsBreak && turn.text) text = `\n\n${text.replace(/^\s+/, "")}`;
+        turn.needsBreak = false;
+        const follow = isNearBottom();
+        turn.text += text;
+        turn.bubble.text += text;
+        turn.bubble.content.innerHTML = renderMarkdown(turn.bubble.text.replace(/^\s+/, ""));
+        if (turn.activeTools === 0) turn.setStatus(null);
+        if (follow) scrollToBottom();
+      };
+
+      // Lukker den aktuelle boble; en tom boble uden tekst fjernes helt.
+      turn.closeBubble = () => {
+        const { el, text } = turn.bubble;
+        if (!text.trim()) el.remove();
+        else {
+          turn.setStatus(null);
+          el.removeAttribute("aria-busy");
+        }
+      };
+
+      turn.newBubble();
+      return turn;
+    }
+
+    async function* readEvents(res) {
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let boundary;
+        while ((boundary = buffer.indexOf("\n\n")) !== -1) {
+          const raw = buffer.slice(0, boundary);
+          buffer = buffer.slice(boundary + 2);
+          const data = raw
+            .split("\n")
+            .filter((line) => line.startsWith("data:"))
+            .map((line) => line.slice(5).trimStart())
+            .join("\n");
+          if (data) yield JSON.parse(data);
+        }
+      }
+    }
+
+    // Kører én streamende request. Returnerer "done", "confirm" eller "error".
+    async function streamInto(turn, url, body) {
+      let res;
+      try {
+        res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+      } catch {
+        return failTurn(turn, "Kunne ikke få forbindelse til serveren. Tjek din internetforbindelse og prøv igen.");
+      }
+
+      if (!res.ok || !res.body) {
+        const data = await res.json().catch(() => ({}));
+        return failTurn(turn, data.error || `Noget gik galt (${res.status}).`, { loginLink: res.status === 401 });
+      }
+
+      try {
+        for await (const event of readEvents(res)) {
+          switch (event.type) {
+            case "text_delta":
+              turn.appendText(event.text);
+              break;
+            case "tool_start":
+              turn.activeTools++;
+              turn.setStatus(TOOL_LABELS[event.tool] || "Arbejder…");
+              if (isNearBottom()) scrollToBottom();
+              break;
+            case "tool_result":
+              turn.activeTools = Math.max(0, turn.activeTools - 1);
+              turn.needsBreak = true;
+              // Prikkerne bliver stående, indtil næste runde begynder at streame tekst.
+              if (turn.activeTools === 0) turn.setStatus("");
+              break;
+            case "confirm_send":
+            case "confirm_create_event":
+              turn.closeBubble();
+              showConfirmation(turn, event);
+              return "confirm";
+            case "done":
+              finishTurn(turn);
+              return "done";
+            case "error":
+              return failTurn(turn, event.message);
+          }
+        }
+      } catch {
+        return failTurn(turn, "Forbindelsen blev afbrudt. Prøv igen.");
+      }
+      return failTurn(turn, "Svaret blev afbrudt, før det var færdigt. Prøv igen.");
+    }
+
+    // Historikken er kun tekst, så en kort note om bekræftelsen giver Claude kontekst i senere beskeder.
+    function historyText(turn) {
+      return [turn.text.trim(), ...turn.notes].filter(Boolean).join("\n\n");
+    }
+
+    function finishTurn(turn) {
+      turn.closeBubble();
+      if (!turn.text.trim()) addMessage("assistant", "(tomt svar)");
+      conversation.push({ role: "assistant", content: historyText(turn) || "(tomt svar)" });
+    }
+
+    function failTurn(turn, message, options) {
+      if (turn.bubble.text.trim()) {
+        // Behold det delvise svar i historikken, så samtalen hænger sammen.
+        addError(message, { ...options, parent: turn.bubble.el });
+        turn.closeBubble();
+        conversation.push({ role: "assistant", content: historyText(turn) });
+      } else if (historyText(turn)) {
+        // Efter en bekræftelse: mailen kan være sendt, så brugerens besked må ikke fjernes.
+        turn.closeBubble();
+        conversation.push({ role: "assistant", content: historyText(turn) });
+        addError(message, options);
+      } else {
+        turn.closeBubble();
+        // Beskeden fjernes fra historikken, så næste forsøg ikke sender den to gange.
+        if (conversation.length === turn.userIndex + 1) conversation.pop();
+        addError(message, options);
+      }
+      return "error";
+    }
+
+    function showConfirmation(turn, event) {
+      const details = event.details || {};
+      const kind = CONFIRMATIONS[event.type];
+      const box = document.createElement("div");
+      box.className = "confirm";
+      box.setAttribute("role", "group");
+      box.setAttribute("aria-label", kind.title);
+
+      const title = document.createElement("h2");
+      title.textContent = kind.title;
+
+      const list = document.createElement("dl");
+      for (const [label, value] of kind.rows(details)) {
+        const text = Array.isArray(value) ? value.join(", ") : value;
+        if (!text) continue;
+        const dt = document.createElement("dt");
+        dt.textContent = label;
+        const dd = document.createElement("dd");
+        dd.textContent = text;
+        list.append(dt, dd);
+      }
+
+      box.append(title, list);
+      const bodyText = kind.body(details);
+      if (bodyText) {
+        const bodyPreview = document.createElement("div");
+        bodyPreview.className = "body";
+        bodyPreview.textContent = bodyText;
+        box.append(bodyPreview);
+      }
+
+      const actions = document.createElement("div");
+      actions.className = "actions";
+      const cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.className = "secondary";
+      cancel.textContent = "Annullér";
+      const confirm = document.createElement("button");
+      confirm.type = "button";
+      confirm.textContent = kind.confirmLabel;
+      actions.append(cancel, confirm);
+
+      box.append(actions);
+      messagesEl.appendChild(box);
+      scrollToBottom();
+      setInputLocked(true);
+      confirm.focus();
+
+      const respond = async (confirmed) => {
+        const outcome = document.createElement("p");
+        outcome.className = "outcome";
+        outcome.textContent = kind.outcome(confirmed);
+        actions.replaceWith(outcome);
+        setInputLocked(false);
+        turn.notes.push(kind.note(confirmed));
+
+        turn.needsBreak = true;
+        turn.newBubble();
+        const next = await streamInto(turn, "/api/chat/confirm", {
+          confirmed,
+          messages: event.messages,
+          pendingTool: event.pendingTool,
+          toolResults: event.toolResults,
+        });
+        if (next !== "confirm") {
+          setBusy(false);
+          input.focus();
+        }
+      };
+      confirm.addEventListener("click", () => respond(true), { once: true });
+      cancel.addEventListener("click", () => respond(false), { once: true });
+    }
+
     async function send() {
       const text = input.value.trim();
-      if (!text || busy) return;
+      if (!text || busy || input.disabled) return;
 
       input.value = "";
       autoresize();
@@ -337,31 +692,10 @@
       conversation.push({ role: "user", content: text });
 
       setBusy(true);
-      const thinking = addThinking();
-
-      try {
-        const res = await fetch("/api/chat", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ messages: conversation }),
-        });
-        const data = await res.json().catch(() => ({}));
-        thinking.remove();
-
-        if (!res.ok) {
-          // Beskeden fjernes fra historikken, så næste forsøg ikke sender den to gange.
-          conversation.pop();
-          addError(data.error || `Noget gik galt (${res.status}).`, { loginLink: res.status === 401 });
-          return;
-        }
-
-        conversation.push({ role: "assistant", content: data.content });
-        addMessage("assistant", data.content || "(tomt svar)");
-      } catch {
-        thinking.remove();
-        conversation.pop();
-        addError("Kunne ikke få forbindelse til serveren. Tjek din internetforbindelse og prøv igen.");
-      } finally {
+      const turn = createTurn({ userIndex: conversation.length - 1 });
+      const outcome = await streamInto(turn, "/api/chat", { messages: conversation });
+      // Ved bekræftelse forbliver chatten optaget, indtil brugeren har svaret.
+      if (outcome !== "confirm") {
         setBusy(false);
         input.focus();
       }

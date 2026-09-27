@@ -1,5 +1,6 @@
 import {
   ConfidentialClientApplication,
+  InteractionRequiredAuthError,
   LogLevel,
   type AuthenticationResult,
 } from "@azure/msal-node";
@@ -7,7 +8,9 @@ import { Client } from "@microsoft/microsoft-graph-client";
 import { requireEnv } from "./env.js";
 import { getTokens, upsertTokens } from "./supabase.js";
 
-export const SCOPES = ["Mail.Read", "Mail.Send", "offline_access"];
+export const SCOPES = ["Mail.Read", "Mail.Send", "Calendars.Read", "Calendars.ReadWrite", "offline_access"];
+// Brugere der loggede ind før kalender-scopes kom til, har kun givet samtykke til mail.
+const MAIL_ONLY_SCOPES = ["Mail.Read", "Mail.Send", "offline_access"];
 
 const PROVIDER = "outlook";
 // Forny lidt før udløb, så et token ikke dør midt i et Graph-kald.
@@ -80,10 +83,14 @@ export async function refreshTokenIfNeeded(userId: string): Promise<string> {
   }
 
   const msal = createMsalClient();
-  const result = await msal.acquireTokenByRefreshToken({
-    refreshToken: tokens.refreshToken,
-    scopes: SCOPES,
-  });
+  let result: AuthenticationResult | null;
+  try {
+    result = await msal.acquireTokenByRefreshToken({ refreshToken: tokens.refreshToken, scopes: SCOPES });
+  } catch (err) {
+    // Manglende kalender-samtykke må ikke slå mail ihjel; kalender-tools fejler så indtil næste login.
+    if (!(err instanceof InteractionRequiredAuthError)) throw err;
+    result = await msal.acquireTokenByRefreshToken({ refreshToken: tokens.refreshToken, scopes: MAIL_ONLY_SCOPES });
+  }
   const fresh = toTokenSet(msal, result, tokens.refreshToken);
 
   await upsertTokens(userId, PROVIDER, fresh.accessToken, fresh.refreshToken, fresh.expiresAt);

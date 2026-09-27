@@ -16,7 +16,7 @@ import {
 } from "./supabase.js";
 
 const PROVIDER = "outlook";
-const MICROSOFT_SCOPES = ["Mail.Read", "Mail.Send", "offline_access", "openid", "email"];
+const MICROSOFT_SCOPES = ["Mail.Read", "Mail.Send", "Calendars.Read", "Calendars.ReadWrite", "offline_access", "openid", "email"];
 const MICROSOFT_CALLBACK = `${SERVER_URL}/oauth/callback`;
 
 const SCOPES = ["outlook"];
