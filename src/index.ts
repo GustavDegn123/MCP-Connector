@@ -1,205 +1,83 @@
-#!/usr/bin/env node
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
-} from "@modelcontextprotocol/sdk/types.js";
-import { z } from "zod";
-import { getGraphClient } from "./auth.js";
+import "./env.js";
+import { timingSafeEqual } from "node:crypto";
+import type { RequestHandler } from "express";
+import { McpServer } from "@modelcontextprotocol/server";
+import { createMcpExpressApp } from "@modelcontextprotocol/express";
+import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
+import { authRouter } from "./auth-routes.js";
+import { registerTools } from "./tools.js";
 
-const server = new Server(
-  { name: "outlook-mcp", version: "0.1.0" },
-  { capabilities: { tools: {} } },
-);
+const PORT = Number(process.env.PORT) || 3000;
+const MCP_AUTH_TOKEN = process.env.MCP_AUTH_TOKEN;
 
-const ListMessagesInput = z.object({
-  top: z.number().int().min(1).max(50).default(10)
-    .describe("Antal beskeder der returneres (max 50)"),
-  folder: z.string().default("Inbox")
-    .describe("Mappe-navn, fx Inbox, SentItems, Drafts"),
-});
+if (!MCP_AUTH_TOKEN) {
+  console.warn("MCP_AUTH_TOKEN er ikke sat – /mcp afviser alle requests.");
+}
 
-const GetMessageInput = z.object({
-  id: z.string().min(1).describe("Message id fra list_messages"),
-  format: z.enum(["text", "html"]).default("text")
-    .describe("Body-format: text (renset) eller html (rå)"),
-});
+function createServer(): McpServer {
+  const server = new McpServer({ name: "outlook-mcp", version: "0.2.0" });
+  registerTools(server);
+  return server;
+}
 
-const SearchMessagesInput = z.object({
-  query: z.string().min(1).describe("Fritekst-søgning (emne, afsender, body)"),
-  top: z.number().int().min(1).max(50).default(10)
-    .describe("Antal resultater (max 50)"),
-});
+const requireMcpToken: RequestHandler = (req, res, next) => {
+  const header = req.headers.authorization ?? "";
+  const token = header.startsWith("Bearer ") ? header.slice(7) : "";
 
-const SendMessageInput = z.object({
-  to: z.array(z.string().email()).min(1).describe("Modtager-emails"),
-  subject: z.string().describe("Emne"),
-  body: z.string().describe("Mailens indhold"),
-  cc: z.array(z.string().email()).optional().describe("CC-modtagere"),
-  bcc: z.array(z.string().email()).optional().describe("BCC-modtagere"),
-  bodyType: z.enum(["text", "html"]).default("text")
-    .describe("Format på body"),
-  saveToSentItems: z.boolean().default(true)
-    .describe("Gem i Sent Items"),
-});
+  const valid =
+    !!MCP_AUTH_TOKEN &&
+    token.length === MCP_AUTH_TOKEN.length &&
+    timingSafeEqual(Buffer.from(token), Buffer.from(MCP_AUTH_TOKEN));
 
-server.setRequestHandler(ListToolsRequestSchema, async () => ({
-  tools: [
-    {
-      name: "list_messages",
-      description: "Henter de seneste beskeder fra en Outlook-mappe",
-      inputSchema: {
-        type: "object",
-        properties: {
-          top: { type: "number", description: "Antal beskeder (1-50, default 10)" },
-          folder: { type: "string", description: "Mappe-navn (default Inbox)" },
-        },
-      },
-    },
-    {
-      name: "get_message",
-      description: "Henter en enkelt besked med fuld body ud fra dens id",
-      inputSchema: {
-        type: "object",
-        properties: {
-          id: { type: "string", description: "Message id fra list_messages" },
-          format: {
-            type: "string",
-            enum: ["text", "html"],
-            description: "Body-format (default text)",
-          },
-        },
-        required: ["id"],
-      },
-    },
-    {
-      name: "search_messages",
-      description: "Fritekst-søgning på tværs af alle mails (emne, afsender, body). Understøtter KQL, fx from:navn eller subject:emne",
-      inputSchema: {
-        type: "object",
-        properties: {
-          query: { type: "string", description: "Søgeord" },
-          top: { type: "number", description: "Antal resultater (1-50, default 10)" },
-        },
-        required: ["query"],
-      },
-    },
-    {
-      name: "send_message",
-      description: "Sender en ny mail. Body kan være plain text eller HTML.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          to: { type: "array", items: { type: "string" }, description: "Modtager-emails" },
-          subject: { type: "string" },
-          body: { type: "string", description: "Mailens indhold" },
-          cc: { type: "array", items: { type: "string" } },
-          bcc: { type: "array", items: { type: "string" } },
-          bodyType: { type: "string", enum: ["text", "html"], description: "Default text" },
-          saveToSentItems: { type: "boolean", description: "Default true" },
-        },
-        required: ["to", "subject", "body"],
-      },
-    },
-  ],
-}));
-
-server.setRequestHandler(CallToolRequestSchema, async (req) => {
-  const graph = getGraphClient();
-
-  if (req.params.name === "list_messages") {
-    const { top, folder } = ListMessagesInput.parse(req.params.arguments ?? {});
-    const res = await graph
-      .api(`/me/mailFolders/${folder}/messages`)
-      .top(top)
-      .select("id,subject,from,receivedDateTime,bodyPreview,isRead")
-      .orderby("receivedDateTime desc")
-      .get();
-
-    const messages = (res.value ?? []).map((m: any) => ({
-      id: m.id,
-      subject: m.subject,
-      from: m.from?.emailAddress?.address,
-      received: m.receivedDateTime,
-      preview: m.bodyPreview,
-      read: m.isRead,
-    }));
-
-    return { content: [{ type: "text", text: JSON.stringify(messages, null, 2) }] };
+  if (!valid) {
+    res.status(401).set("WWW-Authenticate", "Bearer").json({ error: "unauthorized" });
+    return;
   }
+  next();
+};
 
-  if (req.params.name === "get_message") {
-    const { id, format } = GetMessageInput.parse(req.params.arguments ?? {});
-    const m = await graph
-      .api(`/me/messages/${id}`)
-      .header("Prefer", `outlook.body-content-type="${format}"`)
-      .select("id,subject,from,toRecipients,ccRecipients,receivedDateTime,body,isRead,hasAttachments")
-      .get();
+const app = createMcpExpressApp({ host: "0.0.0.0" });
 
-    const message = {
-      id: m.id,
-      subject: m.subject,
-      from: m.from?.emailAddress?.address,
-      to: (m.toRecipients ?? []).map((r: any) => r.emailAddress?.address),
-      cc: (m.ccRecipients ?? []).map((r: any) => r.emailAddress?.address),
-      received: m.receivedDateTime,
-      read: m.isRead,
-      hasAttachments: m.hasAttachments,
-      bodyType: m.body?.contentType,
-      body: m.body?.content,
-    };
-
-    return { content: [{ type: "text", text: JSON.stringify(message, null, 2) }] };
-  }
-
-  if (req.params.name === "search_messages") {
-    const { query, top } = SearchMessagesInput.parse(req.params.arguments ?? {});
-    const res = await graph
-      .api("/me/messages")
-      .search(`"${query.replace(/"/g, '\\"')}"`)
-      .top(top)
-      .select("id,subject,from,receivedDateTime,bodyPreview,isRead")
-      .get();
-
-    const messages = (res.value ?? []).map((m: any) => ({
-      id: m.id,
-      subject: m.subject,
-      from: m.from?.emailAddress?.address,
-      received: m.receivedDateTime,
-      preview: m.bodyPreview,
-      read: m.isRead,
-    }));
-
-    return { content: [{ type: "text", text: JSON.stringify(messages, null, 2) }] };
-  }
-
-  if (req.params.name === "send_message") {
-    const args = SendMessageInput.parse(req.params.arguments ?? {});
-    const toAddr = (a: string) => ({ emailAddress: { address: a } });
-
-    await graph.api("/me/sendMail").post({
-      message: {
-        subject: args.subject,
-        body: {
-          contentType: args.bodyType === "html" ? "HTML" : "Text",
-          content: args.body,
-        },
-        toRecipients: args.to.map(toAddr),
-        ccRecipients: args.cc?.map(toAddr) ?? [],
-        bccRecipients: args.bcc?.map(toAddr) ?? [],
-      },
-      saveToSentItems: args.saveToSentItems,
-    });
-
-    return {
-      content: [{ type: "text", text: `Sendt til ${args.to.join(", ")}` }],
-    };
-  }
-
-  throw new Error(`Ukendt tool: ${req.params.name}`);
+app.get("/health", (_req, res) => {
+  res.json({ status: "ok" });
 });
 
-const transport = new StdioServerTransport();
-await server.connect(transport);
-process.stderr.write("outlook-mcp kører på stdio\n");
+app.use("/auth", authRouter);
+
+// Stateless: ny server + transport pr. request, ingen sessions.
+app.post("/mcp", requireMcpToken, async (req, res) => {
+  const server = createServer();
+  const transport = new NodeStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+
+  res.on("close", () => {
+    void transport.close();
+    void server.close();
+  });
+
+  try {
+    await server.connect(transport);
+    await transport.handleRequest(req, res, req.body);
+  } catch (err) {
+    console.error("Fejl i MCP-request:", err);
+    if (!res.headersSent) {
+      res.status(500).json({
+        jsonrpc: "2.0",
+        error: { code: -32603, message: "Internal server error" },
+        id: null,
+      });
+    }
+  }
+});
+
+// Stateless server: ingen SSE-stream eller sessions at lukke.
+app.all("/mcp", requireMcpToken, (_req, res) => {
+  res.status(405).set("Allow", "POST").json({
+    jsonrpc: "2.0",
+    error: { code: -32000, message: "Method not allowed" },
+    id: null,
+  });
+});
+
+app.listen(PORT, "0.0.0.0", () => {
+  console.log(`outlook-mcp lytter på port ${PORT}`);
+});
