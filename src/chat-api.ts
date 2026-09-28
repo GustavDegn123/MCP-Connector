@@ -3,7 +3,14 @@ import { Router, type Response } from "express";
 import * as z from "zod/v4";
 import { refreshTokenIfNeeded } from "./graph.js";
 import { requireSession } from "./session.js";
-import { connectorTools, createEventSchema, DEFAULT_TIME_ZONE, sendMessageSchema, type ToolContext } from "./tools.js";
+import {
+  connectorTools,
+  createEventSchema,
+  DEFAULT_TIME_ZONE,
+  postSlackMessageSchema,
+  sendMessageSchema,
+  type ToolContext,
+} from "./tools.js";
 
 const MODEL = "claude-haiku-4-5-20251001";
 const MAX_TOKENS = 4096;
@@ -31,6 +38,14 @@ const CONFIRM_TOOLS = {
     },
     cancelled: "Brugeren annullerede oprettelsen af begivenheden.",
   },
+  post_slack_message: {
+    event: "confirm_slack_post",
+    details: (input: unknown) => {
+      const parsed = postSlackMessageSchema.safeParse(input);
+      return parsed.success ? { channel: parsed.data.channel, text: parsed.data.text } : input;
+    },
+    cancelled: "Brugeren annullerede Slack-beskeden.",
+  },
 } as const;
 type ConfirmToolName = keyof typeof CONFIRM_TOOLS;
 const CONFIRM_TOOL_NAMES = Object.keys(CONFIRM_TOOLS) as [ConfirmToolName, ...ConfirmToolName[]];
@@ -47,11 +62,11 @@ function systemPrompt(): string {
     timeZone: DEFAULT_TIME_ZONE,
   }).format(new Date());
   return (
-    "Du er en hjælpsom AI-assistent med adgang til brugerens Outlook mail og kalender, samt eventuel SQL Server-database. " +
-    "Når du skriver SQL-forespørgsler, brug altid schema-kvalificerede tabelnavne (fx dbo.Tabel). Vis resultater i overskuelige tabeller. " +
+    "Du er en hjælpsom AI-assistent med adgang til brugerens Outlook mail og kalender, eventuel SQL Server-database, og eventuel Slack-workspace. " +
     "Svar på dansk medmindre brugeren skriver på et andet sprog. " +
+    "Når du skriver SQL-forespørgsler, brug altid schema-kvalificerede tabelnavne (fx dbo.Tabel). Vis resultater i overskuelige tabeller. " +
     `Lige nu er det ${now} (${DEFAULT_TIME_ZONE}); kalendertider er i denne tidszone. ` +
-    "Når du kalder send_message eller create_event, bliver brugeren bedt om at bekræfte, før handlingen udføres."
+    "Når du kalder send_message, create_event eller post_slack_message, bliver brugeren bedt om at bekræfte, før handlingen udføres."
   );
 }
 

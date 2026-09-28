@@ -79,8 +79,95 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    .logout {
+    .header-actions {
       justify-self: end;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .connections { position: relative; }
+    .connections summary {
+      color: var(--muted);
+      font-size: 14px;
+      list-style: none;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 0.15s;
+    }
+    .connections summary::-webkit-details-marker { display: none; }
+    .connections summary::after { content: " ▾"; font-size: 11px; }
+    .connections summary:hover, .connections[open] summary { color: var(--text); }
+    .connections summary:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+      border-radius: 4px;
+    }
+    .connections-menu {
+      position: absolute;
+      top: calc(100% + 12px);
+      right: 0;
+      z-index: 20;
+      width: 260px;
+      padding: 6px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface);
+      box-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.7);
+    }
+    .connection {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      font-size: 14px;
+    }
+    .connection > span:nth-child(2) { flex: 1; min-width: 0; }
+    .connection strong { display: block; font-weight: 600; }
+    .connection small {
+      display: block;
+      overflow: hidden;
+      color: var(--faint);
+      font-size: 12px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .connection-dot {
+      flex: none;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--faint);
+    }
+    .connection-dot.on {
+      background: var(--accent);
+      box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.15);
+    }
+    .connect-link {
+      flex: none;
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: var(--accent);
+      color: var(--on-accent);
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .connect-link:hover { background: var(--accent-hover); }
+    .connect-link[hidden] { display: none; }
+    .message.info {
+      align-self: center;
+      max-width: 100%;
+      padding: 6px 12px;
+      border: 1px solid rgba(20, 184, 166, 0.3);
+      border-radius: 999px;
+      background: rgba(20, 184, 166, 0.08);
+      color: var(--accent-hover);
+      font-size: 13px;
+    }
+    @media (max-width: 480px) {
+      .user { display: none; }
+    }
+    .logout {
       color: var(--muted);
       font-size: 14px;
       text-decoration: none;
@@ -318,7 +405,23 @@
   <header>
     <a class="logo" href="/">Gustav Consulting</a>
     <span class="user" id="user"></span>
-    <a class="logout" href="/auth/logout">Log ud</a>
+    <div class="header-actions">
+      <details class="connections" id="connections">
+        <summary>Forbindelser</summary>
+        <div class="connections-menu">
+          <div class="connection">
+            <span class="connection-dot on" aria-hidden="true"></span>
+            <span><strong>Outlook</strong><small>Mail og kalender</small></span>
+          </div>
+          <div class="connection" id="slack-connection">
+            <span class="connection-dot" id="slack-dot" aria-hidden="true"></span>
+            <span><strong>Slack</strong><small id="slack-status">Tjekker…</small></span>
+            <a class="connect-link" id="slack-connect" href="/auth/slack/login" hidden>Forbind</a>
+          </div>
+        </div>
+      </details>
+      <a class="logout" href="/auth/logout">Log ud</a>
+    </div>
   </header>
 
   <main id="scroller">
@@ -404,6 +507,10 @@
       list_tables: "Henter tabeller…",
       describe_table: "Læser tabelstruktur…",
       query_database: "Kører forespørgsel…",
+      list_channels: "Henter Slack-kanaler…",
+      read_channel_messages: "Læser Slack-beskeder…",
+      search_slack: "Søger i Slack…",
+      post_slack_message: "Sender Slack-besked…",
     };
 
     // Tider uden offset vises som de står (vægurstid i kalenderens tidszone).
@@ -445,6 +552,14 @@
         body: () => null,
         outcome: (ok) => (ok ? "Du bekræftede oprettelsen." : "Du annullerede oprettelsen."),
         note: (ok) => (ok ? "[Brugeren bekræftede oprettelsen af begivenheden.]" : "[Brugeren annullerede oprettelsen af begivenheden.]"),
+      },
+      confirm_slack_post: {
+        title: "Send denne Slack-besked?",
+        confirmLabel: "Send",
+        rows: (d) => [["Kanal", d.channel && !/^[CGD][A-Z0-9]{6,}$/.test(d.channel) ? `#${d.channel.replace(/^#/, "")}` : d.channel]],
+        body: (d) => d.text || "(tom besked)",
+        outcome: (ok) => (ok ? "Du bekræftede beskeden." : "Du annullerede beskeden."),
+        note: (ok) => (ok ? "[Brugeren bekræftede Slack-beskeden.]" : "[Brugeren annullerede Slack-beskeden.]"),
       },
     };
     const DOTS = '<span class="dots" aria-hidden="true"><span></span><span></span><span></span></span>';
@@ -614,6 +729,7 @@
               break;
             case "confirm_send":
             case "confirm_create_event":
+            case "confirm_slack_post":
               turn.closeBubble();
               showConfirmation(turn, event);
               return "confirm";
@@ -777,10 +893,51 @@
       })
       .then((data) => {
         if (data?.email) document.getElementById("user").textContent = data.email;
+        renderSlackStatus(data?.slack);
       })
-      .catch(() => {});
+      .catch(() => renderSlackStatus(null));
 
-    addMessage("assistant", "Hej! Jeg har adgang til din Outlook. Hvad kan jeg hjælpe med?");
+    function renderSlackStatus(slack) {
+      const connected = Boolean(slack?.connected);
+      document.getElementById("slack-dot").classList.toggle("on", connected);
+      document.getElementById("slack-status").textContent = connected
+        ? slack.teamName || "Forbundet"
+        : slack ? "Ikke forbundet" : "Kunne ikke hente status";
+      document.getElementById("slack-connect").hidden = connected;
+    }
+
+    // Luk menuen ved klik udenfor eller Escape.
+    const connectionsEl = document.getElementById("connections");
+    document.addEventListener("click", (event) => {
+      if (connectionsEl.open && !connectionsEl.contains(event.target)) connectionsEl.open = false;
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && connectionsEl.open) {
+        connectionsEl.open = false;
+        connectionsEl.querySelector("summary").focus();
+      }
+    });
+
+    // Tilbage fra Slack-OAuth: vis resultatet én gang og ryd URL'en.
+    const slackResult = new URLSearchParams(window.location.search).get("slack");
+    if (slackResult) {
+      history.replaceState(null, "", window.location.pathname);
+      const text = {
+        connected: "Slack er forbundet. Du kan nu spørge til dine kanaler og beskeder.",
+        cancelled: "Forbindelsen til Slack blev annulleret.",
+        error: "Slack-forbindelsen fejlede. Prøv igen via Forbindelser.",
+      }[slackResult];
+      if (text) {
+        queueMicrotask(() => {
+          const el = document.createElement("div");
+          el.className = slackResult === "connected" ? "message info" : "message error";
+          el.textContent = text;
+          messagesEl.appendChild(el);
+        });
+      }
+    }
+
+    addMessage("assistant", "Hej! Jeg har adgang til din Outlook-mail og kalender, og til Slack, hvis du har forbundet den. Hvad kan jeg hjælpe med?");
   </script>
 </body>
 </html>

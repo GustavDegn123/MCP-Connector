@@ -14,6 +14,7 @@ import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 import { authRouter } from "./auth-routes.js";
 import { chatRouter } from "./chat-api.js";
 import { settingsRouter } from "./settings-api.js";
+import { getSlackConnection } from "./slack.js";
 import { getSessionUserId, requireSession } from "./session.js";
 import { oauthMetadata, oauthRouter } from "./oauth.js";
 import { registerTools } from "./tools.js";
@@ -69,8 +70,16 @@ app.use("/auth", authRouter);
 app.use(chatRouter);
 app.use(settingsRouter);
 
-app.get("/api/me", requireSession, (_req, res) => {
-  res.json({ email: res.locals.userId });
+app.get("/api/me", requireSession, async (_req, res) => {
+  const email = res.locals.userId as string;
+  try {
+    const slack = await getSlackConnection(email);
+    res.json({ email, slack: { connected: slack !== null, teamName: slack?.teamName ?? null } });
+  } catch (err) {
+    // Chatten skal stadig kunne vise brugeren, selvom Slack-opslaget fejler.
+    console.error("Kunne ikke hente Slack-status:", err);
+    res.json({ email, slack: { connected: false, teamName: null } });
+  }
 });
 
 // Stateless: ny server + transport pr. request, ingen sessions.

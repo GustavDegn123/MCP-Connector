@@ -287,3 +287,45 @@ export async function deleteSqlConnection(userId: string): Promise<boolean> {
   if (error) throw new Error(`Kunne ikke slette SQL-forbindelse: ${error.message}`);
   return (data ?? []).length > 0;
 }
+
+// --- Slack user tokens (slack_tokens) ---
+
+export interface SlackTokenRow {
+  userId: string;
+  teamId: string;
+  teamName: string | null;
+  accessToken: string;
+}
+
+// En bruger kan have flere workspaces (unik på user_id + team_id); den senest forbundne bruges.
+export async function getLatestSlackToken(userId: string): Promise<SlackTokenRow | null> {
+  const { data, error } = await supabase()
+    .from("slack_tokens")
+    .select("user_id, team_id, team_name, access_token")
+    .eq("user_id", userId)
+    .order("updated_at", { ascending: false, nullsFirst: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (error) throw new Error(`Kunne ikke hente Slack-token: ${error.message}`);
+  if (!data) return null;
+
+  return { userId: data.user_id, teamId: data.team_id, teamName: data.team_name, accessToken: data.access_token };
+}
+
+export async function upsertSlackToken(row: SlackTokenRow): Promise<void> {
+  const { error } = await supabase()
+    .from("slack_tokens")
+    .upsert(
+      {
+        user_id: row.userId,
+        team_id: row.teamId,
+        team_name: row.teamName,
+        access_token: row.accessToken,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id,team_id" },
+    );
+
+  if (error) throw new Error(`Kunne ikke gemme Slack-token: ${error.message}`);
+}

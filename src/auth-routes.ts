@@ -3,8 +3,9 @@ import { Router } from "express";
 import { CryptoProvider } from "@azure/msal-node";
 import { createMsalClient, SCOPES, toTokenSet } from "./graph.js";
 import { upsertTokens } from "./supabase.js";
-import { isEmailAllowed, requireEnv } from "./env.js";
-import { clearSessionCookie, setSessionCookie } from "./session.js";
+import { isEmailAllowed, requireEnv, SERVER_URL } from "./env.js";
+import { clearSessionCookie, getSessionUserId, setSessionCookie } from "./session.js";
+import { exchangeSlackCode, getSlackAuthUrl, saveSlackToken, SLACK_CALLBACK_PATH, verifySlackState } from "./slack.js";
 
 const PROVIDER = "outlook";
 const STATE_TTL_MS = 10 * 60 * 1000;
@@ -83,6 +84,59 @@ authRouter.get("/callback", async (req, res, next) => {
 
     setSessionCookie(res, userId);
     res.redirect("/chat");
+  } catch (err) {
+    next(err);
+  }
+});
+
+// --- Slack: kobles på den bruger, der allerede er logget ind med Microsoft ---
+
+authRouter.get("/slack/login", (req, res, next) => {
+  try {
+    const userId = getSessionUserId(req);
+    if (!userId) {
+      // Browser-route: send til login i stedet for en 401-JSON.
+      res.redirect("/auth/login");
+      return;
+    }
+    res.redirect(getSlackAuthUrl(userId, SERVER_URL));
+  } catch (err) {
+    next(err);
+  }
+});
+
+authRouter.get("/slack/callback", async (req, res, next) => {
+  try {
+    const { code, state, error } = req.query as Record<string, string | undefined>;
+    if (error) {
+      res.redirect(`/chat?slack=${error === "access_denied" ? "cancelled" : "error"}`);
+      return;
+    }
+
+    const pending = state ? verifySlackState(state) : null;
+    if (!code || !pending) {
+      res.status(400).type("text").send("Ugyldig eller udløbet Slack-anmodning. Start forfra på /auth/slack/login.");
+      return;
+    }
+
+    // Er der en session, skal den tilhøre samme bruger som startede flowet.
+    const sessionUserId = getSessionUserId(req);
+    if (sessionUserId && sessionUserId !== pending.userId) {
+      res.status(403).type("text").send("Slack-forbindelsen blev startet af en anden bruger. Start forfra på /auth/slack/login.");
+      return;
+    }
+
+    let slack: Awaited<ReturnType<typeof exchangeSlackCode>>;
+    try {
+      slack = await exchangeSlackCode(code, `${SERVER_URL}${SLACK_CALLBACK_PATH}`);
+    } catch (err) {
+      // Fx en udløbet eller genbrugt code: brugeren sendes tilbage til chatten frem for en fejlside.
+      console.error("Slack code exchange fejlede:", err);
+      res.redirect("/chat?slack=error");
+      return;
+    }
+    await saveSlackToken(pending.userId, slack.teamId, slack.teamName, slack.accessToken);
+    res.redirect("/chat?slack=connected");
   } catch (err) {
     next(err);
   }
