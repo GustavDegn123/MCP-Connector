@@ -1,34 +1,119 @@
 import { randomBytes } from "node:crypto";
-import { Router } from "express";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import express, { Router } from "express";
 import { CryptoProvider } from "@azure/msal-node";
+import * as z from "zod/v4";
 import { createMsalClient, SCOPES, toTokenSet } from "./graph.js";
+import { createMagicLink, verifyMagicLink } from "./magic-link.js";
 import { upsertTokens } from "./supabase.js";
-import { isEmailAllowed, requireEnv, SERVER_URL } from "./env.js";
-import { clearSessionCookie, getSessionUserId, setSessionCookie } from "./session.js";
+import { requireEnv, SERVER_URL } from "./env.js";
+import { clearSessionCookie, getSessionUser, setSessionCookie } from "./session.js";
 import { exchangeSlackCode, getSlackAuthUrl, saveSlackToken, SLACK_CALLBACK_PATH, verifySlackState } from "./slack.js";
+import { createUser, getUserByEmail, updateLastLogin } from "./users.js";
 
 const PROVIDER = "outlook";
 const STATE_TTL_MS = 10 * 60 * 1000;
+const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public");
 
-// state -> PKCE verifier. In-memory er nok med én instans og én bruger.
-const pendingLogins = new Map<string, { verifier: string; createdAt: number }>();
+// state -> PKCE verifier + den bruger, der startede flowet. In-memory er nok med én instans.
+const pendingConnects = new Map<string, { verifier: string; userId: string; createdAt: number }>();
 const crypto = new CryptoProvider();
 
-function prunePendingLogins(): void {
+function prunePendingConnects(): void {
   const cutoff = Date.now() - STATE_TTL_MS;
-  for (const [state, { createdAt }] of pendingLogins) {
-    if (createdAt < cutoff) pendingLogins.delete(state);
+  for (const [state, { createdAt }] of pendingConnects) {
+    if (createdAt < cutoff) pendingConnects.delete(state);
   }
 }
 
 export const authRouter = Router();
 
-authRouter.get("/login", async (_req, res, next) => {
+// --- Login med magic link ---
+
+const sendMagicLinkSchema = z.object({ email: z.email().max(320) });
+
+authRouter.post("/send-magic-link", async (req, res, next) => {
   try {
-    prunePendingLogins();
+    const parsed = sendMagicLinkSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ success: false, message: "Skriv en gyldig email." });
+      return;
+    }
+
+    const user = await getUserByEmail(parsed.data.email);
+    if (!user?.active) {
+      res.json({ success: false, message: "Ingen adgang" });
+      return;
+    }
+
+    const link = await createMagicLink(user.email, "login");
+    // Midlertidigt indtil email-afsendelse er på plads.
+    console.log("Magic link:", link);
+    res.json({ success: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET viser kun en "Log ind"-knap; tokenet bruges først ved POST. Ellers ville link-scannere i mail
+// (fx Outlook Safe Links) og Slacks link-preview bruge engangslinket, før personen selv klikker.
+authRouter.get("/magic", (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.set("Referrer-Policy", "no-referrer");
+  res.sendFile(path.join(PUBLIC_DIR, "magic.html"));
+});
+
+authRouter.post("/magic", express.urlencoded({ extended: false }), async (req, res, next) => {
+  try {
+    const token = typeof req.body?.token === "string" ? req.body.token : "";
+    const link = token ? await verifyMagicLink(token) : null;
+    if (!link) {
+      res.redirect("/login?error=invalid");
+      return;
+    }
+
+    let user = await getUserByEmail(link.email);
+    if (!user && link.type === "invite") {
+      user = await createUser(link.email, null, "user");
+    }
+    if (!user?.active) {
+      res.redirect("/login?error=noaccess");
+      return;
+    }
+
+    setSessionCookie(res, user.email);
+    await updateLastLogin(user.email);
+    res.redirect("/chat");
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Gammel login-URL (bogmærker, gamle links): login sker nu med magic link.
+authRouter.get("/login", (_req, res) => {
+  res.redirect("/login");
+});
+
+authRouter.get("/logout", (_req, res) => {
+  clearSessionCookie(res);
+  res.redirect("/");
+});
+
+// --- Connector: Outlook (Microsoft). Kræver session; tokens gemmes på den indloggede bruger ---
+
+authRouter.get("/microsoft/connect", async (req, res, next) => {
+  try {
+    const user = await getSessionUser(req);
+    if (!user) {
+      res.redirect("/login");
+      return;
+    }
+
+    prunePendingConnects();
     const { verifier, challenge } = await crypto.generatePkceCodes();
     const state = randomBytes(16).toString("hex");
-    pendingLogins.set(state, { verifier, createdAt: Date.now() });
+    pendingConnects.set(state, { verifier, userId: user.email, createdAt: Date.now() });
 
     const url = await createMsalClient().getAuthCodeUrl({
       scopes: SCOPES,
@@ -37,6 +122,7 @@ authRouter.get("/login", async (_req, res, next) => {
       codeChallenge: challenge,
       codeChallengeMethod: "S256",
       state,
+      prompt: "select_account",
     });
     res.redirect(url);
   } catch (err) {
@@ -44,62 +130,62 @@ authRouter.get("/login", async (_req, res, next) => {
   }
 });
 
+// AZURE_REDIRECT_URI peger stadig hertil (/auth/callback), så app-registreringen i Azure er uændret.
 authRouter.get("/callback", async (req, res, next) => {
   try {
-    const { code, state, error, error_description } = req.query as Record<string, string | undefined>;
+    const { code, state, error } = req.query as Record<string, string | undefined>;
+    const pending = state ? pendingConnects.get(state) : undefined;
+    if (state) pendingConnects.delete(state);
 
     if (error) {
-      res.status(400).type("text").send(`Login fejlede: ${error_description ?? error}`);
+      res.redirect(`/chat?outlook=${error === "access_denied" ? "cancelled" : "error"}`);
       return;
     }
 
-    const pending = state ? pendingLogins.get(state) : undefined;
-    if (!code || !state || !pending) {
-      res.status(400).type("text").send("Ugyldig eller udløbet login-anmodning. Start forfra på /auth/login.");
+    const user = await getSessionUser(req);
+    if (!user) {
+      res.redirect("/login");
       return;
     }
-    pendingLogins.delete(state);
+    if (!code || !pending || pending.userId !== user.email) {
+      res.redirect("/chat?outlook=error");
+      return;
+    }
 
     const msal = createMsalClient();
-    const result = await msal.acquireTokenByCode({
-      code,
-      scopes: SCOPES,
-      redirectUri: requireEnv("AZURE_REDIRECT_URI"),
-      codeVerifier: pending.verifier,
-    });
-    const tokens = toTokenSet(msal, result);
-
-    // Samme bruger-id (email) og whitelist som OAuth-flowet i oauth.ts.
-    const claims = result?.idTokenClaims as { email?: string } | undefined;
-    const userId = (claims?.email ?? result?.account?.username)?.toLowerCase();
-    if (!userId) throw new Error("Kunne ikke finde brugerens email i Microsoft-svaret");
-
-    if (!isEmailAllowed(userId)) {
-      console.warn(`Afvist login fra: ${userId}`);
-      res.status(403).type("text").send("Din konto har ikke adgang.");
+    let tokens: ReturnType<typeof toTokenSet>;
+    try {
+      const result = await msal.acquireTokenByCode({
+        code,
+        scopes: SCOPES,
+        redirectUri: requireEnv("AZURE_REDIRECT_URI"),
+        codeVerifier: pending.verifier,
+      });
+      tokens = toTokenSet(msal, result);
+    } catch (err) {
+      console.error("Microsoft code exchange fejlede:", err);
+      res.redirect("/chat?outlook=error");
       return;
     }
 
-    await upsertTokens(userId, PROVIDER, tokens.accessToken, tokens.refreshToken, tokens.expiresAt);
-
-    setSessionCookie(res, userId);
-    res.redirect("/chat");
+    await upsertTokens(user.email, PROVIDER, tokens.accessToken, tokens.refreshToken, tokens.expiresAt);
+    res.redirect("/chat?outlook=connected");
   } catch (err) {
     next(err);
   }
 });
 
-// --- Slack: kobles på den bruger, der allerede er logget ind med Microsoft ---
+// --- Connector: Slack. Kobles på den indloggede bruger ---
 
-authRouter.get("/slack/login", (req, res, next) => {
+authRouter.get("/slack/login", async (req, res, next) => {
   try {
-    const userId = getSessionUserId(req);
-    if (!userId) {
+    const user = await getSessionUser(req);
+    if (!user) {
       // Browser-route: send til login i stedet for en 401-JSON.
-      res.redirect("/auth/login");
+      res.redirect("/login");
       return;
     }
-    res.redirect(getSlackAuthUrl(userId, SERVER_URL));
+    res.redirect(getSlackAuthUrl(user.email, SERVER_URL));
   } catch (err) {
     next(err);
   }
@@ -120,8 +206,8 @@ authRouter.get("/slack/callback", async (req, res, next) => {
     }
 
     // Er der en session, skal den tilhøre samme bruger som startede flowet.
-    const sessionUserId = getSessionUserId(req);
-    if (sessionUserId && sessionUserId !== pending.userId) {
+    const sessionUser = await getSessionUser(req);
+    if (sessionUser && sessionUser.email !== pending.userId) {
       res.status(403).type("text").send("Slack-forbindelsen blev startet af en anden bruger. Start forfra på /auth/slack/login.");
       return;
     }
@@ -140,9 +226,4 @@ authRouter.get("/slack/callback", async (req, res, next) => {
   } catch (err) {
     next(err);
   }
-});
-
-authRouter.get("/logout", (_req, res) => {
-  clearSessionCookie(res);
-  res.redirect("/");
 });

@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="da">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Admin · Gustav Consulting</title>
+  <meta name="color-scheme" content="dark">
+  <meta name="robots" content="noindex">
+  <style>
+    :root {
+      --bg: #09090b;
+      --surface: #18181b;
+      --surface-2: #27272a;
+      --text: #ffffff;
+      --muted: #a1a1aa;
+      --faint: #71717a;
+      --accent: #14b8a6;
+      --accent-hover: #2dd4bf;
+      --on-accent: #042f2e;
+      --border: rgba(255, 255, 255, 0.1);
+      --border-strong: rgba(255, 255, 255, 0.2);
+      --error-bg: rgba(239, 68, 68, 0.1);
+      --error-border: rgba(239, 68, 68, 0.35);
+      --error-text: #fca5a5;
+      --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--muted);
+      font-family: var(--font);
+      font-size: 15px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: inherit; }
+    a:focus-visible, button:focus-visible, input:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      height: 56px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(9, 9, 11, 0.85);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+    }
+    .logo {
+      color: var(--text);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .logo span {
+      margin-left: 8px;
+      padding: 2px 8px;
+      border: 1px solid rgba(20, 184, 166, 0.3);
+      border-radius: 999px;
+      background: rgba(20, 184, 166, 0.1);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 500;
+    }
+    nav { display: flex; gap: 20px; font-size: 14px; }
+    nav a { color: var(--muted); text-decoration: none; transition: color 0.15s; }
+    nav a:hover { color: var(--text); }
+
+    main {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 32px 16px 64px;
+    }
+    h1 {
+      margin: 0 0 24px;
+      color: var(--text);
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+    }
+    h2 {
+      margin: 0 0 4px;
+      color: var(--text);
+      font-size: 17px;
+      font-weight: 600;
+    }
+    .card {
+      padding: 20px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--surface);
+    }
+    .card + .card { margin-top: 24px; }
+    .hint { margin: 0 0 16px; font-size: 14px; }
+
+    /* Invite */
+    .invite-form {
+      display: grid;
+      gap: 10px;
+    }
+    input {
+      width: 100%;
+      height: 40px;
+      padding: 0 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--bg);
+      color: var(--text);
+      font: inherit;
+      font-size: 16px;
+    }
+    input:focus { outline: none; border-color: rgba(20, 184, 166, 0.6); }
+    input::placeholder { color: var(--faint); }
+
+    button {
+      height: 40px;
+      padding: 0 16px;
+      border: 0;
+      border-radius: 10px;
+      background: var(--accent);
+      color: var(--on-accent);
+      font: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background 0.15s, opacity 0.15s;
+    }
+    button:hover { background: var(--accent-hover); }
+    button:disabled { opacity: 0.4; cursor: default; }
+    button.secondary {
+      border: 1px solid var(--border-strong);
+      background: transparent;
+      color: var(--text);
+    }
+    button.secondary:hover { background: rgba(255, 255, 255, 0.06); }
+    button.small { height: 32px; padding: 0 12px; font-size: 13px; }
+
+    .invite-result {
+      margin-top: 16px;
+      padding: 14px;
+      border-radius: 10px;
+      background: var(--surface-2);
+    }
+    .invite-result[hidden], .notice[hidden] { display: none; }
+    .invite-result p { margin: 0 0 8px; font-size: 14px; color: var(--text); }
+    .invite-result small { display: block; margin-top: 8px; color: var(--faint); font-size: 13px; }
+    .copy-row { display: flex; gap: 8px; }
+    .copy-row input {
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .notice {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border: 1px solid var(--error-border);
+      border-radius: 10px;
+      background: var(--error-bg);
+      color: var(--error-text);
+      font-size: 14px;
+    }
+
+    /* Users table */
+    .table-wrap {
+      margin: 0 -20px -20px;
+      overflow-x: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+    th, td {
+      padding: 12px 20px;
+      border-top: 1px solid var(--border);
+      text-align: left;
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+    th {
+      color: var(--faint);
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    td strong { color: var(--text); font-weight: 500; }
+    .muted { color: var(--faint); }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .badge.admin { background: rgba(20, 184, 166, 0.12); color: var(--accent); }
+    .badge.user { background: rgba(255, 255, 255, 0.06); color: var(--muted); }
+    .status { display: inline-flex; align-items: center; gap: 6px; }
+    .status::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--faint);
+    }
+    .status.on { color: var(--text); }
+    .status.on::before { background: var(--accent); }
+    .connectors { display: flex; gap: 6px; flex-wrap: wrap; }
+    .chip {
+      padding: 2px 8px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--faint);
+      font-size: 12px;
+    }
+    .chip.on {
+      border-color: rgba(20, 184, 166, 0.35);
+      color: var(--accent-hover);
+    }
+    .empty { padding: 20px; text-align: center; color: var(--faint); }
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+
+    @media (min-width: 640px) {
+      header { padding: 0 24px; }
+      main { padding: 40px 24px 80px; }
+      .invite-form { grid-template-columns: 1fr 1fr auto; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * { transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="logo" href="/chat">Gustav Consulting<span>Admin</span></a>
+    <nav>
+      <a href="/chat">Chat</a>
+      <a href="/auth/logout">Log ud</a>
+    </nav>
+  </header>
+
+  <main>
+    <h1>Brugere og adgang</h1>
+
+    <section class="card" aria-labelledby="invite-title">
+      <h2 id="invite-title">Inviter bruger</h2>
+      <p class="hint">Linket gælder i 24 timer. Send det selv til personen via mail eller Slack.</p>
+      <form class="invite-form" id="invite-form" novalidate>
+        <input id="invite-email" type="email" placeholder="navn@firma.dk" aria-label="Email" autocomplete="off" required>
+        <input id="invite-name" type="text" placeholder="Navn (valgfrit)" aria-label="Navn" autocomplete="off">
+        <button type="submit" id="invite-submit">Generér invite-link</button>
+      </form>
+      <p class="notice" id="invite-error" role="alert" hidden></p>
+      <div class="invite-result" id="invite-result" hidden>
+        <p id="invite-for"></p>
+        <div class="copy-row">
+          <input id="invite-link" type="text" readonly aria-label="Invite-link">
+          <button type="button" class="secondary" id="copy">Kopiér</button>
+        </div>
+        <small id="invite-note"></small>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="users-title">
+      <h2 id="users-title">Brugere</h2>
+      <p class="hint" id="users-count">Henter…</p>
+      <p class="notice" id="users-error" role="alert" hidden></p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Email</th>
+              <th scope="col">Navn</th>
+              <th scope="col">Rolle</th>
+              <th scope="col">Status</th>
+              <th scope="col">Sidst logget ind</th>
+              <th scope="col">Forbindelser</th>
+              <th scope="col"><span class="visually-hidden">Handling</span></th>
+            </tr>
+          </thead>
+          <tbody id="users"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const usersEl = document.getElementById("users");
+    const usersCount = document.getElementById("users-count");
+    const usersError = document.getElementById("users-error");
+    let myEmail = null;
+
+    const dateFormat = new Intl.DateTimeFormat("da-DK", { dateStyle: "medium", timeStyle: "short" });
+
+    function el(tag, props = {}, ...children) {
+      const node = document.createElement(tag);
+      Object.assign(node, props);
+      node.append(...children.filter((c) => c !== null && c !== undefined));
+      return node;
+    }
+
+    function showError(target, text) {
+      target.textContent = text;
+      target.hidden = !text;
+    }
+
+    async function api(path, options = {}) {
+      const res = await fetch(path, {
+        ...options,
+        headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+      });
+      if (res.status === 401) {
+        window.location.href = "/login";
+        throw new Error("Ikke logget ind");
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Noget gik galt (${res.status}).`);
+      return data;
+    }
+
+    function connectorChips(c) {
+      const chip = (label, on, title) => el("span", { className: on ? "chip on" : "chip", textContent: label, title });
+      return el(
+        "div",
+        { className: "connectors" },
+        chip("Outlook", c?.outlook, c?.outlook ? "Forbundet" : "Ikke forbundet"),
+        chip(c?.slack?.connected && c.slack.teamName ? `Slack · ${c.slack.teamName}` : "Slack", c?.slack?.connected, c?.slack?.connected ? "Forbundet" : "Ikke forbundet"),
+        chip("SQL", c?.sql, c?.sql ? "Konfigureret" : "Ikke konfigureret"),
+      );
+    }
+
+    function renderUsers(users) {
+      usersEl.replaceChildren();
+      const active = users.filter((u) => u.active).length;
+      usersCount.textContent = `${users.length} ${users.length === 1 ? "bruger" : "brugere"}, ${active} aktive.`;
+      if (users.length === 0) {
+        usersEl.append(el("tr", {}, el("td", { colSpan: 7, className: "empty", textContent: "Ingen brugere endnu." })));
+        return;
+      }
+
+      for (const user of users) {
+        const isMe = user.email === myEmail;
+        const button = el("button", {
+          type: "button",
+          className: user.active ? "secondary small" : "small",
+          textContent: user.active ? "Deaktiver" : "Aktiver",
+          disabled: isMe && user.active,
+          title: isMe && user.active ? "Du kan ikke deaktivere dig selv" : "",
+        });
+        button.addEventListener("click", () => toggleActive(user, button));
+
+        usersEl.append(
+          el(
+            "tr",
+            {},
+            el("td", {}, el("strong", { textContent: user.email }), isMe ? el("span", { className: "muted", textContent: " (dig)" }) : null),
+            el("td", { textContent: user.displayName || "–", className: user.displayName ? "" : "muted" }),
+            el("td", {}, el("span", { className: `badge ${user.role}`, textContent: user.role === "admin" ? "Admin" : "Bruger" })),
+            el("td", {}, el("span", { className: user.active ? "status on" : "status", textContent: user.active ? "Aktiv" : "Inaktiv" })),
+            el("td", {
+              textContent: user.lastLoginAt ? dateFormat.format(new Date(user.lastLoginAt)) : "Aldrig",
+              className: user.lastLoginAt ? "" : "muted",
+            }),
+            el("td", {}, connectorChips(user.connectors)),
+            el("td", {}, button),
+          ),
+        );
+      }
+    }
+
+    async function loadUsers() {
+      try {
+        const data = await api("/api/admin/users");
+        showError(usersError, "");
+        renderUsers(data.users);
+      } catch (err) {
+        usersCount.textContent = "";
+        showError(usersError, err.message);
+      }
+    }
+
+    async function toggleActive(user, button) {
+      const action = user.active ? "deactivate" : "activate";
+      if (user.active && !confirm(`Deaktiver ${user.email}? Brugeren logges ud med det samme.`)) return;
+      button.disabled = true;
+      try {
+        await api(`/api/admin/users/${encodeURIComponent(user.id)}/${action}`, { method: "POST" });
+        await loadUsers();
+      } catch (err) {
+        button.disabled = false;
+        showError(usersError, err.message);
+      }
+    }
+
+    // --- Invite ---
+    const inviteForm = document.getElementById("invite-form");
+    const inviteEmail = document.getElementById("invite-email");
+    const inviteName = document.getElementById("invite-name");
+    const inviteSubmit = document.getElementById("invite-submit");
+    const inviteError = document.getElementById("invite-error");
+    const inviteResult = document.getElementById("invite-result");
+    const inviteLink = document.getElementById("invite-link");
+    const copyButton = document.getElementById("copy");
+
+    inviteForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const email = inviteEmail.value.trim();
+      if (!email || !inviteEmail.checkValidity()) {
+        showError(inviteError, "Skriv en gyldig email.");
+        inviteEmail.focus();
+        return;
+      }
+
+      inviteSubmit.disabled = true;
+      showError(inviteError, "");
+      try {
+        const data = await api("/api/admin/invite", {
+          method: "POST",
+          body: JSON.stringify({ email, displayName: inviteName.value.trim() || undefined }),
+        });
+        document.getElementById("invite-for").textContent = `Invite-link til ${data.user.email}:`;
+        document.getElementById("invite-note").textContent = data.existing
+          ? "Brugeren fandtes allerede – der er lavet et nyt link. Gælder i 24 timer og kan bruges én gang."
+          : "Gælder i 24 timer og kan bruges én gang.";
+        inviteLink.value = data.link;
+        copyButton.textContent = "Kopiér";
+        inviteResult.hidden = false;
+        inviteLink.select();
+        inviteForm.reset();
+        loadUsers();
+      } catch (err) {
+        showError(inviteError, err.message);
+      } finally {
+        inviteSubmit.disabled = false;
+      }
+    });
+
+    copyButton.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(inviteLink.value);
+      } catch {
+        inviteLink.select();
+        document.execCommand("copy");
+      }
+      copyButton.textContent = "Kopieret ✓";
+    });
+
+    api("/api/me")
+      .then((me) => {
+        myEmail = me.email;
+      })
+      .catch(() => {})
+      .finally(loadUsers);
+  </script>
+</body>
+</html>

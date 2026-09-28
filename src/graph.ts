@@ -5,7 +5,7 @@ import {
   type AuthenticationResult,
 } from "@azure/msal-node";
 import { Client } from "@microsoft/microsoft-graph-client";
-import { requireEnv } from "./env.js";
+import { requireEnv, SERVER_URL } from "./env.js";
 import { getTokens, upsertTokens } from "./supabase.js";
 
 export const SCOPES = ["Mail.Read", "Mail.Send", "Calendars.Read", "Calendars.ReadWrite", "offline_access"];
@@ -72,11 +72,19 @@ export function createGraphClient(accessToken: string): Client {
   });
 }
 
+export const OUTLOOK_NOT_CONNECTED = `Ingen Outlook-forbindelse. Forbind Outlook via ${SERVER_URL}/auth/microsoft/connect.`;
+
+// Outlook er en valgfri connector: tools fanger denne fejl og svarer med OUTLOOK_NOT_CONNECTED.
+export class OutlookNotConnectedError extends Error {
+  constructor() {
+    super(OUTLOOK_NOT_CONNECTED);
+    this.name = "OutlookNotConnectedError";
+  }
+}
+
 export async function refreshTokenIfNeeded(userId: string): Promise<string> {
   const tokens = await getTokens(userId, PROVIDER);
-  if (!tokens) {
-    throw new Error(`Ingen Outlook-tokens for ${userId}. Forbind Outlook igen i Claude (eller via /auth/login).`);
-  }
+  if (!tokens) throw new OutlookNotConnectedError();
 
   if (tokens.expiresAt.getTime() - Date.now() > EXPIRY_BUFFER_MS) {
     return tokens.accessToken;

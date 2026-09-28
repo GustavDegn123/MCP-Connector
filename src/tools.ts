@@ -1,7 +1,7 @@
 import type { AuthInfo, McpServer, ToolAnnotations } from "@modelcontextprotocol/server";
 import { WebAPIPlatformError, type WebClient } from "@slack/web-api";
 import * as z from "zod/v4";
-import { createGraphClient, refreshTokenIfNeeded } from "./graph.js";
+import { createGraphClient, OutlookNotConnectedError, refreshTokenIfNeeded } from "./graph.js";
 import { withSlackClient } from "./slack.js";
 import { executeReadOnlyQuery, formatTable, withUserPool } from "./sql.js";
 import { DEFAULT_USER_ID } from "./supabase.js";
@@ -535,7 +535,20 @@ interface ToolSpec<S extends z.ZodObject, A> {
 }
 
 function defineTool<S extends z.ZodObject>(tool: ToolSpec<S, string>): ConnectorTool {
-  return { ...tool, run: async (ctx, input) => tool.run(await ctx.accessToken(), tool.schema.parse(input)) };
+  return {
+    ...tool,
+    run: async (ctx, input) => {
+      const args = tool.schema.parse(input);
+      let accessToken: string;
+      try {
+        accessToken = await ctx.accessToken();
+      } catch (err) {
+        if (err instanceof OutlookNotConnectedError) return err.message;
+        throw err;
+      }
+      return tool.run(accessToken, args);
+    },
+  };
 }
 
 // Tools der selv slår brugerens forbindelse op (SQL Server, Slack) ud fra userId.

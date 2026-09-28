@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { CookieOptions, Request, RequestHandler, Response } from "express";
-import { isEmailAllowed, requireEnv, SERVER_URL } from "./env.js";
+import { requireEnv, SERVER_URL } from "./env.js";
+import { getUserByEmail, type User } from "./users.js";
 
 const COOKIE_NAME = "session";
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
@@ -56,21 +57,39 @@ export function clearSessionCookie(res: Response): void {
   res.clearCookie(COOKIE_NAME, cookieOptions());
 }
 
-export function getSessionUserId(req: Request): string | null {
+// Slår brugeren op i users-tabellen ved hver request, så en deaktiveret bruger mister adgang med det samme.
+export async function getSessionUser(req: Request): Promise<User | null> {
   const token: unknown = req.cookies?.[COOKIE_NAME];
   if (typeof token !== "string") return null;
 
-  const userId = verifySessionToken(token);
-  // Tjekkes igen her, så en fjernet email ikke beholder adgang resten af døgnet.
-  return userId && isEmailAllowed(userId) ? userId : null;
+  const email = verifySessionToken(token);
+  if (!email) return null;
+
+  const user = await getUserByEmail(email);
+  return user?.active ? user : null;
 }
 
-export const requireSession: RequestHandler = (req, res, next) => {
-  const userId = getSessionUserId(req);
-  if (!userId) {
-    res.status(401).json({ error: "Ikke logget ind" });
-    return;
-  }
-  res.locals.userId = userId;
-  next();
-};
+// res.locals.userId er brugerens email – det id, som token-tabellerne og tools bruger.
+function sessionMiddleware(check: (user: User) => boolean, status: number, error: string): RequestHandler {
+  return async (req, res, next) => {
+    try {
+      const user = await getSessionUser(req);
+      if (!user) {
+        res.status(401).json({ error: "Ikke logget ind" });
+        return;
+      }
+      if (!check(user)) {
+        res.status(status).json({ error });
+        return;
+      }
+      res.locals.user = user;
+      res.locals.userId = user.email;
+      next();
+    } catch (err) {
+      next(err);
+    }
+  };
+}
+
+export const requireSession = sessionMiddleware(() => true, 401, "Ikke logget ind");
+export const requireAdmin = sessionMiddleware((user) => user.role === "admin", 403, "Kræver administrator-adgang");

@@ -1,7 +1,8 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import express, { Router, type Request, type Response } from "express";
 import type { OAuthMetadata } from "@modelcontextprotocol/server";
-import { isEmailAllowed, requireEnv, SERVER_URL } from "./env.js";
+import { requireEnv, SERVER_URL } from "./env.js";
+import { getUserByEmail } from "./users.js";
 import { createMsalClient, toTokenSet } from "./graph.js";
 import {
   createClient,
@@ -275,7 +276,9 @@ oauthRouter.get("/oauth/callback", async (req, res, next) => {
     const email = (claims?.email ?? result?.account?.username)?.toLowerCase();
     if (!email) throw new Error("Kunne ikke finde brugerens email i Microsoft-svaret");
 
-    if (!isEmailAllowed(email)) {
+    // Adgang styres af users-tabellen (invite-only); Microsoft-kontoens email skal være inviteret og aktiv.
+    const user = await getUserByEmail(email);
+    if (!user?.active) {
       console.warn(`Afvist login fra: ${email}`);
       redirectWith(res, pending.redirectUri, {
         error: "access_denied",

@@ -149,9 +149,6 @@ function errorResponse(err: unknown): { status: number; message: string } {
   if (err instanceof Anthropic.APIError) {
     return { status: 502, message: `Fejl fra AI-tjenesten (${err.status ?? "ukendt"}).` };
   }
-  if (err instanceof Error && err.message.startsWith("Ingen Outlook-tokens")) {
-    return { status: 401, message: "Din Outlook-forbindelse mangler. Log ind igen." };
-  }
   return { status: 500, message: "Der skete en uventet fejl." };
 }
 
@@ -244,29 +241,30 @@ async function streamConversation(
   });
 }
 
-// Fælles ramme for begge routes: token hentes før streamen, så auth-fejl stadig giver en rigtig statuskode.
+// Fælles ramme for begge routes: streamer svaret og sender fejl som error-events.
 async function handleStream(
   res: Response,
   userId: string,
   route: string,
   run: (send: Send, ctx: ToolContext, signal: AbortSignal) => Promise<void>,
 ): Promise<void> {
-  let accessToken: string;
-  try {
-    accessToken = await refreshTokenIfNeeded(userId);
-  } catch (err) {
-    console.error(`Fejl i ${route}:`, err);
-    const { status, message } = errorResponse(err);
-    res.status(status).json({ error: message });
-    return;
-  }
+  // Outlook er valgfri: tokenet hentes først, når et Outlook-tool faktisk kører, og genbruges resten af requesten.
+  let accessToken: Promise<string> | undefined;
+  const ctx: ToolContext = {
+    userId,
+    accessToken: () => {
+      accessToken ??= refreshTokenIfNeeded(userId);
+      accessToken.catch(() => (accessToken = undefined));
+      return accessToken;
+    },
+  };
 
   const abort = new AbortController();
   res.on("close", () => abort.abort());
   const send = startStream(res);
 
   try {
-    await run(send, { userId, accessToken: async () => accessToken }, abort.signal);
+    await run(send, ctx, abort.signal);
   } catch (err) {
     if (!abort.signal.aborted) {
       console.error(`Fejl i ${route}:`, err);

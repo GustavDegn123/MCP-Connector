@@ -43,7 +43,7 @@ export interface McpToken {
 let client: SupabaseClient | undefined;
 
 // Oprettes først ved brug, så serveren kan starte (fx /health) uden Supabase-nøgle.
-function supabase(): SupabaseClient {
+export function supabase(): SupabaseClient {
   client ??= createSupabaseClient(requireEnv("SUPABASE_URL"), requireEnv("SUPABASE_SERVICE_KEY"), {
     auth: { persistSession: false, autoRefreshToken: false },
   });

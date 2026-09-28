@@ -11,11 +11,12 @@ import {
   requireBearerAuth,
 } from "@modelcontextprotocol/express";
 import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
+import { adminRouter } from "./admin-api.js";
 import { authRouter } from "./auth-routes.js";
 import { chatRouter } from "./chat-api.js";
 import { settingsRouter } from "./settings-api.js";
-import { getSlackConnection } from "./slack.js";
-import { getSessionUserId, requireSession } from "./session.js";
+import { getSessionUser, requireSession } from "./session.js";
+import { getConnectorStatus, type User } from "./users.js";
 import { oauthMetadata, oauthRouter } from "./oauth.js";
 import { registerTools } from "./tools.js";
 import { verifier } from "./verify.js";
@@ -40,13 +41,46 @@ const requireMcpToken = requireBearerAuth({
 const app = createMcpExpressApp({ host: "0.0.0.0", jsonLimit: "1mb" });
 app.use(cookieParser());
 
-// Chat-UI kræver session; ellers videre til Microsoft-login.
-app.get("/chat", (req, res) => {
-  if (!getSessionUserId(req)) {
-    res.redirect("/auth/login");
-    return;
+// Sider der kræver login sendes videre til /login (magic link).
+app.get("/chat", async (req, res, next) => {
+  try {
+    if (!(await getSessionUser(req))) {
+      res.redirect("/login");
+      return;
+    }
+    res.sendFile(path.join(PUBLIC_DIR, "chat.html"));
+  } catch (err) {
+    next(err);
   }
-  res.sendFile(path.join(PUBLIC_DIR, "chat.html"));
+});
+
+app.get("/admin", async (req, res, next) => {
+  try {
+    const user = await getSessionUser(req);
+    if (!user) {
+      res.redirect("/login");
+      return;
+    }
+    if (user.role !== "admin") {
+      res.redirect("/chat?error=admin");
+      return;
+    }
+    res.sendFile(path.join(PUBLIC_DIR, "admin.html"));
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.get("/login", async (req, res, next) => {
+  try {
+    if (await getSessionUser(req)) {
+      res.redirect("/chat");
+      return;
+    }
+    res.sendFile(path.join(PUBLIC_DIR, "login.html"));
+  } catch (err) {
+    next(err);
+  }
 });
 
 // Landing page på GET /.
@@ -69,16 +103,18 @@ app.use(oauthRouter);
 app.use("/auth", authRouter);
 app.use(chatRouter);
 app.use(settingsRouter);
+app.use(adminRouter);
 
 app.get("/api/me", requireSession, async (_req, res) => {
-  const email = res.locals.userId as string;
+  const user = res.locals.user as User;
+  const me = { email: user.email, displayName: user.displayName, role: user.role };
   try {
-    const slack = await getSlackConnection(email);
-    res.json({ email, slack: { connected: slack !== null, teamName: slack?.teamName ?? null } });
+    const connectors = (await getConnectorStatus([user.email])).get(user.email);
+    res.json({ ...me, connectors });
   } catch (err) {
-    // Chatten skal stadig kunne vise brugeren, selvom Slack-opslaget fejler.
-    console.error("Kunne ikke hente Slack-status:", err);
-    res.json({ email, slack: { connected: false, teamName: null } });
+    // Chatten skal stadig kunne vise brugeren, selvom opslaget af forbindelser fejler.
+    console.error("Kunne ikke hente forbindelser:", err);
+    res.json({ ...me, connectors: null });
   }
 });
 

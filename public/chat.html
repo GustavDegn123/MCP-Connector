@@ -153,7 +153,14 @@
       text-decoration: none;
     }
     .connect-link:hover { background: var(--accent-hover); }
-    .connect-link[hidden] { display: none; }
+    .connect-link[hidden], .nav-link[hidden] { display: none; }
+    .nav-link {
+      color: var(--accent);
+      font-size: 14px;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .nav-link:hover { color: var(--accent-hover); }
     .message.info {
       align-self: center;
       max-width: 100%;
@@ -410,16 +417,22 @@
         <summary>Forbindelser</summary>
         <div class="connections-menu">
           <div class="connection">
-            <span class="connection-dot on" aria-hidden="true"></span>
-            <span><strong>Outlook</strong><small>Mail og kalender</small></span>
+            <span class="connection-dot" id="outlook-dot" aria-hidden="true"></span>
+            <span><strong>Outlook</strong><small id="outlook-status">Tjekker…</small></span>
+            <a class="connect-link" id="outlook-connect" href="/auth/microsoft/connect" hidden>Forbind</a>
           </div>
-          <div class="connection" id="slack-connection">
+          <div class="connection">
             <span class="connection-dot" id="slack-dot" aria-hidden="true"></span>
             <span><strong>Slack</strong><small id="slack-status">Tjekker…</small></span>
             <a class="connect-link" id="slack-connect" href="/auth/slack/login" hidden>Forbind</a>
           </div>
+          <div class="connection">
+            <span class="connection-dot" id="sql-dot" aria-hidden="true"></span>
+            <span><strong>SQL Server</strong><small id="sql-status">Tjekker…</small></span>
+          </div>
         </div>
       </details>
+      <a class="nav-link" id="admin-link" href="/admin" hidden>Admin</a>
       <a class="logout" href="/auth/logout">Log ud</a>
     </div>
   </header>
@@ -590,7 +603,7 @@
       if (loginLink) {
         el.append(" ");
         const link = document.createElement("a");
-        link.href = "/auth/login";
+        link.href = "/login";
         link.textContent = "Log ind igen";
         el.appendChild(link);
       }
@@ -886,24 +899,47 @@
     fetch("/api/me")
       .then((res) => {
         if (res.status === 401) {
-          window.location.href = "/auth/login";
+          window.location.href = "/login";
           return null;
         }
         return res.json();
       })
       .then((data) => {
-        if (data?.email) document.getElementById("user").textContent = data.email;
-        renderSlackStatus(data?.slack);
+        if (!data) return;
+        document.getElementById("user").textContent = data.displayName || data.email || "";
+        document.getElementById("admin-link").hidden = data.role !== "admin";
+        renderConnectors(data.connectors);
+        const c = data.connectors;
+        if (c && !c.outlook && !c.slack?.connected && !c.sql) {
+          addInfo("Du har ingen forbindelser endnu. Forbind Outlook eller Slack under Forbindelser for at komme i gang.");
+        }
       })
-      .catch(() => renderSlackStatus(null));
+      .catch(() => renderConnectors(null));
 
-    function renderSlackStatus(slack) {
-      const connected = Boolean(slack?.connected);
-      document.getElementById("slack-dot").classList.toggle("on", connected);
-      document.getElementById("slack-status").textContent = connected
-        ? slack.teamName || "Forbundet"
-        : slack ? "Ikke forbundet" : "Kunne ikke hente status";
-      document.getElementById("slack-connect").hidden = connected;
+    // connectors er null, hvis status ikke kunne hentes.
+    function renderConnectors(connectors) {
+      const set = (key, connected, text, canConnect) => {
+        document.getElementById(`${key}-dot`).classList.toggle("on", connected);
+        document.getElementById(`${key}-status`).textContent = text;
+        const link = document.getElementById(`${key}-connect`);
+        if (link) link.hidden = !canConnect;
+      };
+      if (!connectors) {
+        for (const key of ["outlook", "slack", "sql"]) set(key, false, "Kunne ikke hente status", false);
+        return;
+      }
+      set("outlook", connectors.outlook, connectors.outlook ? "Mail og kalender" : "Ikke forbundet", !connectors.outlook);
+      const slack = connectors.slack || {};
+      set("slack", Boolean(slack.connected), slack.connected ? slack.teamName || "Forbundet" : "Ikke forbundet", !slack.connected);
+      set("sql", connectors.sql, connectors.sql ? "Konfigureret" : "Sættes op af administrator", false);
+    }
+
+    function addInfo(text, kind = "info") {
+      const el = document.createElement("div");
+      el.className = `message ${kind}`;
+      el.textContent = text;
+      messagesEl.appendChild(el);
+      scrollToBottom();
     }
 
     // Luk menuen ved klik udenfor eller Escape.
@@ -918,26 +954,32 @@
       }
     });
 
-    // Tilbage fra Slack-OAuth: vis resultatet én gang og ryd URL'en.
-    const slackResult = new URLSearchParams(window.location.search).get("slack");
-    if (slackResult) {
-      history.replaceState(null, "", window.location.pathname);
-      const text = {
-        connected: "Slack er forbundet. Du kan nu spørge til dine kanaler og beskeder.",
-        cancelled: "Forbindelsen til Slack blev annulleret.",
-        error: "Slack-forbindelsen fejlede. Prøv igen via Forbindelser.",
-      }[slackResult];
-      if (text) {
-        queueMicrotask(() => {
-          const el = document.createElement("div");
-          el.className = slackResult === "connected" ? "message info" : "message error";
-          el.textContent = text;
-          messagesEl.appendChild(el);
-        });
-      }
-    }
+    addMessage("assistant", "Hej! Jeg kan arbejde med de tjenester, du har forbundet under Forbindelser. Hvad kan jeg hjælpe med?");
 
-    addMessage("assistant", "Hej! Jeg har adgang til din Outlook-mail og kalender, og til Slack, hvis du har forbundet den. Hvad kan jeg hjælpe med?");
+    // Tilbage fra en connector-OAuth (eller en afvist admin-side): vis resultatet én gang og ryd URL'en.
+    const RESULT_MESSAGES = {
+      outlook: {
+        connected: ["info", "Outlook er forbundet. Du kan nu spørge til din mail og kalender."],
+        cancelled: ["error", "Forbindelsen til Outlook blev annulleret."],
+        error: ["error", "Outlook-forbindelsen fejlede. Prøv igen via Forbindelser."],
+      },
+      slack: {
+        connected: ["info", "Slack er forbundet. Du kan nu spørge til dine kanaler og beskeder."],
+        cancelled: ["error", "Forbindelsen til Slack blev annulleret."],
+        error: ["error", "Slack-forbindelsen fejlede. Prøv igen via Forbindelser."],
+      },
+      error: {
+        admin: ["error", "Admin-siden kræver administrator-adgang."],
+      },
+    };
+    const params = new URLSearchParams(window.location.search);
+    let hadResult = false;
+    for (const [param, messages] of Object.entries(RESULT_MESSAGES)) {
+      const result = messages[params.get(param)];
+      if (result) addInfo(result[1], result[0]);
+      hadResult ||= params.has(param);
+    }
+    if (hadResult) history.replaceState(null, "", window.location.pathname);
   </script>
 </body>
 </html>
