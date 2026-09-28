@@ -1,7 +1,7 @@
 import { OAuthError, OAuthErrorCode, type AuthInfo, type OAuthTokenVerifier } from "@modelcontextprotocol/server";
 import { getMcpToken } from "./supabase.js";
 import { REFRESH_SCOPE } from "./oauth.js";
-import { getUserByEmail } from "./users.js";
+import { getUserByEmail, hasAccess } from "./users.js";
 
 // requireBearerAuth svarer kun 401 (og får Claude til at logge ind igen) på OAuthError –
 // andre fejl bliver til 500.
@@ -17,7 +17,7 @@ export const verifier: OAuthTokenVerifier = {
     }
     // En deaktiveret bruger mister også adgangen via Claude med det samme.
     const user = await getUserByEmail(record.userId);
-    if (!user?.active) {
+    if (!hasAccess(user)) {
       throw new OAuthError(OAuthErrorCode.InvalidToken, "Brugeren har ikke længere adgang");
     }
 

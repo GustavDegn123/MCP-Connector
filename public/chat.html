@@ -70,15 +70,32 @@
       text-decoration: none;
       white-space: nowrap;
     }
-    .user {
+    .identity {
+      display: flex;
+      align-items: center;
+      gap: 8px;
       min-width: 0;
       max-width: 40vw;
-      overflow: hidden;
-      color: var(--faint);
       font-size: 13px;
-      text-overflow: ellipsis;
       white-space: nowrap;
     }
+    .org, .user {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .org {
+      flex: none;
+      max-width: 60%;
+      padding: 2px 8px;
+      border: 1px solid rgba(20, 184, 166, 0.3);
+      border-radius: 999px;
+      background: rgba(20, 184, 166, 0.08);
+      color: var(--accent);
+      font-weight: 500;
+    }
+    .org[hidden] { display: none; }
+    .user { color: var(--faint); }
     .header-actions {
       justify-self: end;
       display: flex;
@@ -171,8 +188,9 @@
       color: var(--accent-hover);
       font-size: 13px;
     }
-    @media (max-width: 480px) {
-      .user { display: none; }
+    /* På små skærme er der kun plads til logo og knapper. */
+    @media (max-width: 520px) {
+      .identity { display: none; }
     }
     .logout {
       color: var(--muted);
@@ -411,7 +429,10 @@
 <body>
   <header>
     <a class="logo" href="/">Gustav Consulting</a>
-    <span class="user" id="user"></span>
+    <span class="identity">
+      <span class="org" id="organization" hidden></span>
+      <span class="user" id="user"></span>
+    </span>
     <div class="header-actions">
       <details class="connections" id="connections">
         <summary>Forbindelser</summary>
@@ -907,10 +928,15 @@
       .then((data) => {
         if (!data) return;
         document.getElementById("user").textContent = data.displayName || data.email || "";
-        document.getElementById("admin-link").hidden = data.role !== "admin";
+        const orgEl = document.getElementById("organization");
+        orgEl.textContent = data.organization?.name || "";
+        orgEl.hidden = !data.organization;
+        const adminLink = document.getElementById("admin-link");
+        adminLink.hidden = !["platform_admin", "org_admin"].includes(data.role);
+        adminLink.textContent = data.role === "org_admin" ? "Brugere" : "Admin";
         renderConnectors(data.connectors);
         const c = data.connectors;
-        if (c && !c.outlook && !c.slack?.connected && !c.sql) {
+        if (c && !c.outlook && !c.slack?.connected && !c.sql?.personal && !c.sql?.shared) {
           addInfo("Du har ingen forbindelser endnu. Forbind Outlook eller Slack under Forbindelser for at komme i gang.");
         }
       })
@@ -931,7 +957,9 @@
       set("outlook", connectors.outlook, connectors.outlook ? "Mail og kalender" : "Ikke forbundet", !connectors.outlook);
       const slack = connectors.slack || {};
       set("slack", Boolean(slack.connected), slack.connected ? slack.teamName || "Forbundet" : "Ikke forbundet", !slack.connected);
-      set("sql", connectors.sql, connectors.sql ? "Konfigureret" : "Sættes op af administrator", false);
+      const sql = connectors.sql || {};
+      const sqlText = sql.shared ? `${sql.sharedName || "SQL Server"} · Delt af din organisation` : sql.personal ? "Personlig forbindelse" : "Sættes op af administrator";
+      set("sql", Boolean(sql.personal || sql.shared), sqlText, false);
     }
 
     function addInfo(text, kind = "info") {

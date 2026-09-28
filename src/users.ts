@@ -1,12 +1,14 @@
 import { supabase } from "./supabase.js";
 
-export type Role = "admin" | "user";
+export type Role = "platform_admin" | "org_admin" | "user";
 
 export interface User {
   id: string;
   email: string;
   displayName: string | null;
   role: Role;
+  orgId: string | null;
+  organization: { id: string; name: string; slug: string; plan: string; active: boolean } | null;
   active: boolean;
   invitedBy: string | null;
   createdAt: Date | null;
@@ -16,22 +18,29 @@ export interface User {
 export interface ConnectorStatus {
   outlook: boolean;
   slack: { connected: boolean; teamName: string | null };
-  sql: boolean;
+  sql: { personal: boolean; shared: boolean; sharedName: string | null };
 }
 
-const USER_COLUMNS = "id, email, display_name, role, active, invited_by, created_at, last_login_at";
+const USER_COLUMNS = "id, email, display_name, role, org_id, active, invited_by, created_at, last_login_at, organizations!users_org_id_fkey(id, name, slug, plan, active)";
 
 function toUser(row: any): User {
   return {
     id: row.id,
     email: row.email,
     displayName: row.display_name,
-    role: row.role === "admin" ? "admin" : "user",
+    role: (["platform_admin", "org_admin", "user"].includes(row.role) ? row.role : "user") as Role,
+    orgId: row.org_id,
+    organization: row.organizations ?? null,
     active: row.active !== false,
     invitedBy: row.invited_by,
     createdAt: row.created_at ? new Date(row.created_at) : null,
     lastLoginAt: row.last_login_at ? new Date(row.last_login_at) : null,
   };
+}
+
+// Adgang kræver en aktiv bruger i en aktiv organisation (platform admins har ingen organisation).
+export function hasAccess(user: User | null | undefined): user is User {
+  return Boolean(user?.active && (!user.organization || user.organization.active));
 }
 
 // Emails gemmes altid med små bogstaver; user_id i token-tabellerne er emailen.
@@ -51,10 +60,10 @@ export async function getUserById(id: string): Promise<User | null> {
   return data ? toUser(data) : null;
 }
 
-export async function createUser(email: string, displayName: string | null, role: Role, invitedBy?: string): Promise<User> {
+export async function createUser(email: string, displayName: string | null, role: Role, invitedBy?: string, orgId?: string | null): Promise<User> {
   const { data, error } = await supabase()
     .from("users")
-    .insert({ email: normalizeEmail(email), display_name: displayName, role, invited_by: invitedBy ?? null, active: true })
+    .insert({ email: normalizeEmail(email), display_name: displayName, role, invited_by: invitedBy ?? null, org_id: orgId ?? null, active: true })
     .select(USER_COLUMNS)
     .single();
   if (error) throw new Error(`Kunne ikke oprette bruger: ${error.message}`);
@@ -75,6 +84,18 @@ export async function listUsers(): Promise<User[]> {
   return (data ?? []).map(toUser);
 }
 
+export async function getUsersByOrg(orgId: string): Promise<User[]> {
+  const { data, error } = await supabase().from("users").select(USER_COLUMNS).eq("org_id", orgId).order("created_at");
+  if (error) throw new Error(`Kunne ikke liste brugere: ${error.message}`);
+  return (data ?? []).map(toUser);
+}
+
+export async function updateUserRole(userId: string, role: Role): Promise<User | null> {
+  const { data, error } = await supabase().from("users").update({ role }).eq("id", userId).select(USER_COLUMNS).maybeSingle();
+  if (error) throw new Error(`Kunne ikke opdatere rolle: ${error.message}`);
+  return data ? toUser(data) : null;
+}
+
 async function setActive(userId: string, active: boolean): Promise<User | null> {
   const { data, error } = await supabase().from("users").update({ active }).eq("id", userId).select(USER_COLUMNS).maybeSingle();
   if (error) throw new Error(`Kunne ikke opdatere bruger: ${error.message}`);
@@ -92,7 +113,7 @@ export function activateUser(userId: string): Promise<User | null> {
 // Tre opslag i alt (ét pr. tabel) uanset antal brugere.
 export async function getConnectorStatus(emails: string[]): Promise<Map<string, ConnectorStatus>> {
   const status = new Map<string, ConnectorStatus>(
-    emails.map((email) => [email, { outlook: false, slack: { connected: false, teamName: null }, sql: false }]),
+    emails.map((email) => [email, { outlook: false, slack: { connected: false, teamName: null }, sql: { personal: false, shared: false, sharedName: null } }]),
   );
   if (emails.length === 0) return status;
 
@@ -108,6 +129,28 @@ export async function getConnectorStatus(emails: string[]): Promise<Map<string, 
   for (const row of outlook.data ?? []) status.get(row.user_id)!.outlook = true;
   // Sorteret stigende, så den senest forbundne Slack-workspace vinder (samme som getLatestSlackToken).
   for (const row of slack.data ?? []) status.get(row.user_id)!.slack = { connected: true, teamName: row.team_name };
-  for (const row of sql.data ?? []) status.get(row.user_id)!.sql = true;
+  for (const row of sql.data ?? []) status.get(row.user_id)!.sql.personal = true;
+
+  // Delte SQL-connectors: ét opslag for brugernes org_id og ét for orgernes connectors.
+  const orgRows = await supabase().from("users").select("email, org_id").in("email", emails).not("org_id", "is", null);
+  if (orgRows.error) throw new Error(`Kunne ikke hente organisationer: ${orgRows.error.message}`);
+  const orgIds = [...new Set((orgRows.data ?? []).map((row) => row.org_id as string))];
+  if (orgIds.length) {
+    // Nyeste først: i Map'en vinder den sidste (ældste), som er den getActiveOrgConnector faktisk bruger.
+    const shared = await supabase()
+      .from("org_connectors")
+      .select("org_id, display_name")
+      .in("org_id", orgIds)
+      .eq("connector_type", "sql_server")
+      .eq("active", true)
+      .order("created_at", { ascending: false });
+    if (shared.error) throw new Error(`Kunne ikke hente delte forbindelser: ${shared.error.message}`);
+    const byOrg = new Map((shared.data ?? []).map((row) => [row.org_id as string, row.display_name as string | null]));
+    for (const row of orgRows.data ?? []) {
+      if (!byOrg.has(row.org_id)) continue;
+      const entry = status.get(row.email)!;
+      entry.sql = { personal: entry.sql.personal, shared: true, sharedName: byOrg.get(row.org_id) ?? null };
+    }
+  }
   return status;
 }

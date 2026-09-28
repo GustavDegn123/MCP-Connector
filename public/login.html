@@ -183,6 +183,17 @@
       notice.hidden = false;
     }
 
+    function showDevelopmentLink(link) {
+      const anchor = document.createElement("a");
+      anchor.href = link;
+      anchor.textContent = "Åbn login-link";
+      anchor.style.color = "inherit";
+      anchor.style.fontWeight = "600";
+      notice.className = "notice success";
+      notice.replaceChildren(document.createTextNode("Login-link oprettet lokalt. "), anchor);
+      notice.hidden = false;
+    }
+
     // Fejl fra /auth/magic sendes hertil som ?error=…
     const error = new URLSearchParams(window.location.search).get("error");
     if (error === "invalid") show("error", "Linket er udløbet eller allerede brugt. Bed om et nyt nedenfor.");
@@ -208,7 +219,8 @@
         });
         const data = await res.json().catch(() => ({}));
         if (data.success) {
-          show("success", "Vi har sendt et login-link til din email. Tjek din indbakke.");
+          if (data.link) showDevelopmentLink(data.link);
+          else show("success", "Login-linket er oprettet og skrevet i serverloggen. Email-afsendelse er endnu ikke konfigureret.");
           form.hidden = true;
         } else if (res.ok) {
           show("error", "Denne email har ikke adgang. Kontakt din administrator.");

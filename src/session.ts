@@ -1,13 +1,14 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { CookieOptions, Request, RequestHandler, Response } from "express";
 import { requireEnv, SERVER_URL } from "./env.js";
-import { getUserByEmail, type User } from "./users.js";
+import { getUserByEmail, hasAccess, type User } from "./users.js";
 
 const COOKIE_NAME = "session";
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 
 interface SessionPayload {
   userId: string;
+  org_id: string | null;
   issuedAt: number;
 }
 
@@ -25,8 +26,8 @@ function cookieOptions(): CookieOptions {
   };
 }
 
-export function createSessionToken(userId: string): string {
-  const payload: SessionPayload = { userId, issuedAt: Date.now() };
+export function createSessionToken(userId: string, orgId: string | null = null): string {
+  const payload: SessionPayload = { userId, org_id: orgId, issuedAt: Date.now() };
   const encoded = Buffer.from(JSON.stringify(payload)).toString("base64url");
   return `${encoded}.${sign(encoded)}`;
 }
@@ -49,8 +50,16 @@ export function verifySessionToken(token: string): string | null {
   }
 }
 
-export function setSessionCookie(res: Response, userId: string): void {
-  res.cookie(COOKIE_NAME, createSessionToken(userId), { ...cookieOptions(), maxAge: SESSION_TTL_MS });
+export function setSessionCookie(res: Response, userId: string, orgId: string | null = null): void {
+  res.cookie(COOKIE_NAME, createSessionToken(userId, orgId), { ...cookieOptions(), maxAge: SESSION_TTL_MS });
+}
+
+export async function getSessionUserId(req: Request): Promise<string | null> {
+  return (await getSessionUser(req))?.email ?? null;
+}
+
+export async function getSessionOrgId(req: Request): Promise<string | null> {
+  return (await getSessionUser(req))?.orgId ?? null;
 }
 
 export function clearSessionCookie(res: Response): void {
@@ -66,7 +75,7 @@ export async function getSessionUser(req: Request): Promise<User | null> {
   if (!email) return null;
 
   const user = await getUserByEmail(email);
-  return user?.active ? user : null;
+  return hasAccess(user) ? user : null;
 }
 
 // res.locals.userId er brugerens email – det id, som token-tabellerne og tools bruger.
@@ -92,4 +101,6 @@ function sessionMiddleware(check: (user: User) => boolean, status: number, error
 }
 
 export const requireSession = sessionMiddleware(() => true, 401, "Ikke logget ind");
-export const requireAdmin = sessionMiddleware((user) => user.role === "admin", 403, "Kræver administrator-adgang");
+export const requireAdmin = sessionMiddleware((user) => user.role === "org_admin" || user.role === "platform_admin", 403, "Kræver administrator-adgang");
+export const requireOrgAdmin = requireAdmin;
+export const requirePlatformAdmin = sessionMiddleware((user) => user.role === "platform_admin", 403, "Kræver platformadministrator-adgang");

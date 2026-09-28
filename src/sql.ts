@@ -1,10 +1,12 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import sql from "mssql";
-import { requireEnv } from "./env.js";
 import { getSqlConnection } from "./supabase.js";
+import { getActiveOrgConnector } from "./organizations.js";
+import { getUserByEmail } from "./users.js";
+export { encryptSecret } from "./secrets.js";
+import { decryptSecret } from "./secrets.js";
 
 export const MAX_ROWS = 100;
-export const NOT_CONFIGURED = "Ingen SQL Server-forbindelse konfigureret. Kontakt administrator.";
+export const NOT_CONFIGURED = "Ingen SQL Server-forbindelse konfigureret for din organisation. Kontakt din administrator.";
 const REQUEST_TIMEOUT_MS = 30_000;
 const CONNECTION_TIMEOUT_MS = 15_000;
 const MAX_CELL_LENGTH = 200;
@@ -18,30 +20,14 @@ export interface SqlConnectionConfig {
   encrypt: boolean;
 }
 
-// --- Kryptering af gemte passwords (AES-256-GCM) ---
-
-function encryptionKey(): Buffer {
-  return createHash("sha256").update(requireEnv("SQL_ENCRYPTION_KEY")).digest();
-}
-
-export function encryptSecret(plain: string): string {
-  const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", encryptionKey(), iv);
-  const data = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
-  return ["v1", iv, cipher.getAuthTag(), data].map((p) => (typeof p === "string" ? p : p.toString("base64url"))).join(":");
-}
-
-function decryptSecret(stored: string): string {
-  const [version, iv, tag, data] = stored.split(":");
-  if (version !== "v1" || !iv || !tag || !data) throw new Error("Gemt SQL-password har ukendt format");
-  const decipher = createDecipheriv("aes-256-gcm", encryptionKey(), Buffer.from(iv, "base64url"));
-  decipher.setAuthTag(Buffer.from(tag, "base64url"));
-  return Buffer.concat([decipher.update(Buffer.from(data, "base64url")), decipher.final()]).toString("utf8");
-}
-
 // --- Forbindelser ---
 
 export async function getConnectionConfig(userId: string): Promise<SqlConnectionConfig | null> {
+  const user = await getUserByEmail(userId);
+  if (user?.orgId) {
+    const shared = await getActiveOrgConnector(user.orgId, "sql_server");
+    if (shared) return shared.config as unknown as SqlConnectionConfig;
+  }
   const row = await getSqlConnection(userId);
   if (!row) return null;
   return {

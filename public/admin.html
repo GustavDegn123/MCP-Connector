@@ -27,6 +27,7 @@
     }
 
     *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
 
     body {
       margin: 0;
@@ -39,11 +40,12 @@
     }
 
     a { color: inherit; }
-    a:focus-visible, button:focus-visible, input:focus-visible {
+    a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
       outline: 2px solid var(--accent);
       outline-offset: 2px;
     }
 
+    /* Top bar */
     header {
       position: sticky;
       top: 0;
@@ -76,17 +78,18 @@
       font-size: 12px;
       font-weight: 500;
     }
-    nav { display: flex; gap: 20px; font-size: 14px; }
-    nav a { color: var(--muted); text-decoration: none; transition: color 0.15s; }
-    nav a:hover { color: var(--text); }
+    header nav { display: flex; gap: 20px; font-size: 14px; }
+    header nav a { color: var(--muted); text-decoration: none; transition: color 0.15s; }
+    header nav a:hover { color: var(--text); }
 
     main {
       max-width: 1100px;
       margin: 0 auto;
-      padding: 32px 16px 64px;
+      padding: 28px 16px 64px;
     }
+
     h1 {
-      margin: 0 0 24px;
+      margin: 0;
       color: var(--text);
       font-size: 26px;
       font-weight: 700;
@@ -98,21 +101,65 @@
       font-size: 17px;
       font-weight: 600;
     }
+    .page-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px 24px;
+      margin-bottom: 24px;
+    }
+    .page-head p { margin: 4px 0 0; font-size: 14px; }
+    .back {
+      display: inline-block;
+      margin-bottom: 12px;
+      color: var(--muted);
+      font-size: 14px;
+      text-decoration: none;
+      cursor: pointer;
+      background: none;
+      border: 0;
+      padding: 0;
+      height: auto;
+    }
+    .back:hover { color: var(--text); background: none; }
+
+    /* Tabs (kun platform admin) */
+    .tabs {
+      display: inline-flex;
+      gap: 4px;
+      margin-bottom: 24px;
+      padding: 4px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface);
+    }
+    .tabs button {
+      height: 32px;
+      background: transparent;
+      color: var(--muted);
+      font-weight: 500;
+    }
+    .tabs button:hover { background: rgba(255, 255, 255, 0.06); color: var(--text); }
+    .tabs button[aria-selected="true"] { background: var(--surface-2); color: var(--text); }
+
     .card {
       padding: 20px;
       border: 1px solid var(--border);
       border-radius: 14px;
       background: var(--surface);
     }
-    .card + .card { margin-top: 24px; }
+    .card + .card, .grid + .card, .card + .grid { margin-top: 20px; }
     .hint { margin: 0 0 16px; font-size: 14px; }
+    .grid { display: grid; gap: 20px; }
 
-    /* Invite */
-    .invite-form {
+    /* Forms */
+    .form-row {
       display: grid;
       gap: 10px;
     }
-    input {
+    label.field { display: grid; gap: 4px; font-size: 13px; }
+    input, select {
       width: 100%;
       height: 40px;
       padding: 0 12px;
@@ -123,8 +170,18 @@
       font: inherit;
       font-size: 16px;
     }
-    input:focus { outline: none; border-color: rgba(20, 184, 166, 0.6); }
+    input:focus, select:focus { outline: none; border-color: rgba(20, 184, 166, 0.6); }
     input::placeholder { color: var(--faint); }
+    .check {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 40px;
+      color: var(--text);
+      font-size: 14px;
+      white-space: nowrap;
+    }
+    .check input { width: 16px; height: 16px; accent-color: var(--accent); }
 
     button {
       height: 40px;
@@ -148,26 +205,17 @@
       color: var(--text);
     }
     button.secondary:hover { background: rgba(255, 255, 255, 0.06); }
+    button.danger {
+      border: 1px solid var(--error-border);
+      background: transparent;
+      color: var(--error-text);
+    }
+    button.danger:hover { background: var(--error-bg); }
     button.small { height: 32px; padding: 0 12px; font-size: 13px; }
-
-    .invite-result {
-      margin-top: 16px;
-      padding: 14px;
-      border-radius: 10px;
-      background: var(--surface-2);
-    }
-    .invite-result[hidden], .notice[hidden] { display: none; }
-    .invite-result p { margin: 0 0 8px; font-size: 14px; color: var(--text); }
-    .invite-result small { display: block; margin-top: 8px; color: var(--faint); font-size: 13px; }
-    .copy-row { display: flex; gap: 8px; }
-    .copy-row input {
-      font-family: var(--mono);
-      font-size: 13px;
-      color: var(--muted);
-    }
+    select.small { height: 32px; padding: 0 8px; font-size: 13px; width: auto; }
 
     .notice {
-      margin-top: 12px;
+      margin: 0 0 20px;
       padding: 10px 12px;
       border: 1px solid var(--error-border);
       border-radius: 10px;
@@ -175,8 +223,24 @@
       color: var(--error-text);
       font-size: 14px;
     }
+    .notice.success {
+      border-color: rgba(20, 184, 166, 0.35);
+      background: rgba(20, 184, 166, 0.08);
+      color: var(--accent-hover);
+    }
 
-    /* Users table */
+    .invite-result {
+      margin-top: 16px;
+      padding: 14px;
+      border-radius: 10px;
+      background: var(--surface-2);
+    }
+    .invite-result p { margin: 0 0 8px; font-size: 14px; color: var(--text); }
+    .invite-result small { display: block; margin-top: 8px; color: var(--faint); font-size: 13px; }
+    .copy-row { display: flex; gap: 8px; }
+    .copy-row input { font-family: var(--mono); font-size: 13px; color: var(--muted); }
+
+    /* Tables */
     .table-wrap {
       margin: 0 -20px -20px;
       overflow-x: auto;
@@ -201,16 +265,29 @@
       text-transform: uppercase;
     }
     td strong { color: var(--text); font-weight: 500; }
+    .link-button {
+      height: auto;
+      padding: 0;
+      background: none;
+      color: var(--text);
+      font-weight: 500;
+      text-align: left;
+    }
+    .link-button:hover { background: none; color: var(--accent-hover); }
     .muted { color: var(--faint); }
+    .num { font-variant-numeric: tabular-nums; }
+    .empty { padding: 20px; text-align: center; color: var(--faint); }
+
     .badge {
       display: inline-block;
       padding: 2px 8px;
       border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--muted);
       font-size: 12px;
       font-weight: 500;
     }
-    .badge.admin { background: rgba(20, 184, 166, 0.12); color: var(--accent); }
-    .badge.user { background: rgba(255, 255, 255, 0.06); color: var(--muted); }
+    .badge.accent { background: rgba(20, 184, 166, 0.12); color: var(--accent); }
     .status { display: inline-flex; align-items: center; gap: 6px; }
     .status::before {
       content: "";
@@ -221,7 +298,7 @@
     }
     .status.on { color: var(--text); }
     .status.on::before { background: var(--accent); }
-    .connectors { display: flex; gap: 6px; flex-wrap: wrap; }
+    .connectors { display: flex; gap: 6px; }
     .chip {
       padding: 2px 8px;
       border: 1px solid var(--border);
@@ -229,11 +306,23 @@
       color: var(--faint);
       font-size: 12px;
     }
-    .chip.on {
-      border-color: rgba(20, 184, 166, 0.35);
-      color: var(--accent-hover);
+    .chip.on { border-color: rgba(20, 184, 166, 0.35); color: var(--accent-hover); }
+
+    /* Connector list */
+    .connector-list { margin: 0 -20px; }
+    .connector {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 20px;
+      border-top: 1px solid var(--border);
     }
-    .empty { padding: 20px; text-align: center; color: var(--faint); }
+    .connector strong { display: block; color: var(--text); font-weight: 500; }
+    .connector small { color: var(--faint); font-size: 13px; }
+    .connector-form { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
+    .connector-form h3 { margin: 0 0 12px; color: var(--text); font-size: 15px; font-weight: 600; }
+
     .visually-hidden {
       position: absolute;
       width: 1px;
@@ -245,8 +334,17 @@
 
     @media (min-width: 640px) {
       header { padding: 0 24px; }
-      main { padding: 40px 24px 80px; }
-      .invite-form { grid-template-columns: 1fr 1fr auto; }
+      main { padding: 36px 24px 80px; }
+      .form-row.org { grid-template-columns: 2fr 1.4fr 1fr auto; align-items: end; }
+      /* Invite-kortet er halv bredde på desktop: email på egen linje, resten under. */
+      .form-row.invite { grid-template-columns: 1fr 9rem auto; }
+      .form-row.invite input[name="email"] { grid-column: 1 / -1; }
+      .form-row.settings { grid-template-columns: 2fr 1fr auto auto; align-items: center; }
+      .form-row.sql { grid-template-columns: repeat(3, 1fr); }
+    }
+    @media (min-width: 900px) {
+      .grid.two { grid-template-columns: 1fr 1fr; align-items: start; }
+      .grid.two .card + .card { margin-top: 0; }
     }
     @media (prefers-reduced-motion: reduce) {
       * { transition: none !important; }
@@ -255,7 +353,7 @@
 </head>
 <body>
   <header>
-    <a class="logo" href="/chat">Gustav Consulting<span>Admin</span></a>
+    <a class="logo" href="/chat">Gustav Consulting<span id="area-title">Admin</span></a>
     <nav>
       <a href="/chat">Chat</a>
       <a href="/auth/logout">Log ud</a>
@@ -263,68 +361,212 @@
   </header>
 
   <main>
-    <h1>Brugere og adgang</h1>
+    <p class="notice" id="notice" role="alert" hidden></p>
 
-    <section class="card" aria-labelledby="invite-title">
-      <h2 id="invite-title">Inviter bruger</h2>
-      <p class="hint">Linket gælder i 24 timer. Send det selv til personen via mail eller Slack.</p>
-      <form class="invite-form" id="invite-form" novalidate>
-        <input id="invite-email" type="email" placeholder="navn@firma.dk" aria-label="Email" autocomplete="off" required>
-        <input id="invite-name" type="text" placeholder="Navn (valgfrit)" aria-label="Navn" autocomplete="off">
-        <button type="submit" id="invite-submit">Generér invite-link</button>
-      </form>
-      <p class="notice" id="invite-error" role="alert" hidden></p>
-      <div class="invite-result" id="invite-result" hidden>
-        <p id="invite-for"></p>
-        <div class="copy-row">
-          <input id="invite-link" type="text" readonly aria-label="Invite-link">
-          <button type="button" class="secondary" id="copy">Kopiér</button>
+    <div class="tabs" role="tablist" id="tabs" hidden>
+      <button type="button" role="tab" id="tab-orgs" aria-selected="true">Organisationer</button>
+      <button type="button" role="tab" id="tab-users" aria-selected="false">Alle brugere</button>
+    </div>
+
+    <!-- Platform admin: liste over organisationer -->
+    <section id="view-orgs" hidden>
+      <div class="page-head">
+        <div>
+          <h1>Organisationer</h1>
+          <p id="orgs-summary">Henter…</p>
         </div>
-        <small id="invite-note"></small>
+      </div>
+
+      <section class="card" aria-labelledby="create-org-title">
+        <h2 id="create-org-title">Opret organisation</h2>
+        <p class="hint">Opret orgen, tilføj delte connectors, og inviter derefter en org admin.</p>
+        <form class="form-row org" id="create-org" novalidate>
+          <label class="field">Navn<input name="name" required maxlength="200" autocomplete="off" placeholder="Firma A/S"></label>
+          <label class="field">Slug<input name="slug" required maxlength="100" autocomplete="off" placeholder="firma" pattern="[a-z0-9]+(-[a-z0-9]+)*"></label>
+          <label class="field">Plan
+            <select name="plan">
+              <option value="trial">Trial</option>
+              <option value="starter">Starter</option>
+              <option value="professional">Professional</option>
+              <option value="enterprise">Enterprise</option>
+            </select>
+          </label>
+          <button type="submit">Opret</button>
+        </form>
+      </section>
+
+      <section class="card" aria-labelledby="orgs-title">
+        <h2 id="orgs-title" class="visually-hidden">Alle organisationer</h2>
+        <div class="table-wrap" style="margin-top: -20px;">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Navn</th>
+                <th scope="col">Plan</th>
+                <th scope="col">Brugere</th>
+                <th scope="col">Connectors</th>
+                <th scope="col">Status</th>
+              </tr>
+            </thead>
+            <tbody id="orgs"></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <!-- Detaljer for én organisation (platform admin: alle; org admin: kun egen) -->
+    <section id="view-org" hidden>
+      <button type="button" class="back" id="back">← Alle organisationer</button>
+      <div class="page-head">
+        <div>
+          <h1 id="org-name"></h1>
+          <p id="org-meta"></p>
+        </div>
+        <span id="org-status"></span>
+      </div>
+
+      <section class="card" id="org-settings-card" aria-labelledby="settings-title">
+        <h2 id="settings-title">Indstillinger</h2>
+        <p class="hint">En inaktiv organisation lukker alle dens brugere ude med det samme.</p>
+        <form class="form-row settings" id="org-settings" novalidate>
+          <label class="field">Navn<input name="name" required maxlength="200" autocomplete="off"></label>
+          <label class="field">Plan
+            <select name="plan">
+              <option value="trial">Trial</option>
+              <option value="starter">Starter</option>
+              <option value="professional">Professional</option>
+              <option value="enterprise">Enterprise</option>
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" name="active"> Aktiv</label>
+          <button type="submit" class="secondary">Gem</button>
+        </form>
+      </section>
+
+      <section class="card" aria-labelledby="org-users-title">
+        <h2 id="org-users-title">Brugere</h2>
+        <p class="hint" id="org-users-summary"></p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Email</th>
+                <th scope="col">Navn</th>
+                <th scope="col">Rolle</th>
+                <th scope="col">Status</th>
+                <th scope="col">Sidst logget ind</th>
+                <th scope="col">Forbindelser</th>
+                <th scope="col"><span class="visually-hidden">Handling</span></th>
+              </tr>
+            </thead>
+            <tbody id="org-users"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <div class="grid two">
+        <section class="card" aria-labelledby="invite-title">
+          <h2 id="invite-title">Inviter bruger</h2>
+          <p class="hint">Linket gælder i 24 timer og kan bruges én gang. Send det selv til personen.</p>
+          <form class="form-row invite" id="invite" novalidate>
+            <input name="email" type="email" required placeholder="navn@firma.dk" aria-label="Email" autocomplete="off">
+            <input name="displayName" placeholder="Navn (valgfrit)" aria-label="Navn" autocomplete="off">
+            <select name="role" aria-label="Rolle">
+              <option value="user">Bruger</option>
+              <option value="org_admin">Org admin</option>
+            </select>
+            <button type="submit">Generér link</button>
+          </form>
+          <div class="invite-result" id="invite-result" hidden>
+            <p id="invite-for"></p>
+            <div class="copy-row">
+              <input id="invite-link" type="text" readonly aria-label="Invite-link">
+              <button type="button" class="secondary" id="copy">Kopiér</button>
+            </div>
+            <small id="invite-note"></small>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="connectors-title">
+          <h2 id="connectors-title">Delte connectors</h2>
+          <p class="hint" id="connectors-hint">Bruges af alle i organisationen og går forud for personlige forbindelser.</p>
+          <div class="connector-list" id="connectors"></div>
+          <form class="connector-form" id="connector-form" novalidate>
+            <h3>Tilføj SQL Server</h3>
+            <div class="form-row sql">
+              <input name="displayName" required placeholder="Visningsnavn, fx ERP" aria-label="Visningsnavn" autocomplete="off">
+              <input name="host" required placeholder="Host" aria-label="Host" autocomplete="off">
+              <input name="port" type="number" value="1433" min="1" max="65535" aria-label="Port">
+              <input name="database" required placeholder="Database" aria-label="Database" autocomplete="off">
+              <input name="username" required placeholder="Brugernavn" aria-label="Brugernavn" autocomplete="off">
+              <input name="password" type="password" required placeholder="Password" aria-label="Password" autocomplete="new-password">
+            </div>
+            <div class="form-row" style="margin-top: 10px; grid-template-columns: 1fr auto; align-items: center;">
+              <label class="check"><input type="checkbox" name="encrypt" checked> Krypteret forbindelse (TLS)</label>
+              <button type="submit">Test og tilføj</button>
+            </div>
+            <p class="hint" style="margin: 10px 0 0;">Forbindelsen testes, før den gemmes. Passwordet krypteres og vises aldrig igen.</p>
+          </form>
+        </section>
       </div>
     </section>
 
-    <section class="card" aria-labelledby="users-title">
-      <h2 id="users-title">Brugere</h2>
-      <p class="hint" id="users-count">Henter…</p>
-      <p class="notice" id="users-error" role="alert" hidden></p>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Email</th>
-              <th scope="col">Navn</th>
-              <th scope="col">Rolle</th>
-              <th scope="col">Status</th>
-              <th scope="col">Sidst logget ind</th>
-              <th scope="col">Forbindelser</th>
-              <th scope="col"><span class="visually-hidden">Handling</span></th>
-            </tr>
-          </thead>
-          <tbody id="users"></tbody>
-        </table>
+    <!-- Platform admin: global brugerliste -->
+    <section id="view-users" hidden>
+      <div class="page-head">
+        <div>
+          <h1>Alle brugere</h1>
+          <p id="users-summary">Henter…</p>
+        </div>
       </div>
+      <section class="card">
+        <div class="table-wrap" style="margin-top: -20px;">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Email</th>
+                <th scope="col">Navn</th>
+                <th scope="col">Organisation</th>
+                <th scope="col">Rolle</th>
+                <th scope="col">Status</th>
+                <th scope="col">Sidst logget ind</th>
+                <th scope="col">Forbindelser</th>
+                <th scope="col"><span class="visually-hidden">Handling</span></th>
+              </tr>
+            </thead>
+            <tbody id="all-users"></tbody>
+          </table>
+        </div>
+      </section>
     </section>
   </main>
 
   <script>
-    const usersEl = document.getElementById("users");
-    const usersCount = document.getElementById("users-count");
-    const usersError = document.getElementById("users-error");
-    let myEmail = null;
-
+    const $ = (id) => document.getElementById(id);
+    const ROLE_NAMES = { platform_admin: "Platform admin", org_admin: "Org admin", user: "Bruger" };
+    const PLAN_NAMES = { trial: "Trial", starter: "Starter", professional: "Professional", enterprise: "Enterprise" };
+    const CONNECTOR_NAMES = { sql_server: "SQL Server", outlook_shared: "Delt Outlook", slack_shared: "Delt Slack", custom_api: "Custom API" };
     const dateFormat = new Intl.DateTimeFormat("da-DK", { dateStyle: "medium", timeStyle: "short" });
+
+    let me = null;
+    let currentOrgId = null;
+    const isPlatformAdmin = () => me?.role === "platform_admin";
+
+    // --- Hjælpere (alt indhold sættes som tekst, aldrig som HTML) ---
 
     function el(tag, props = {}, ...children) {
       const node = document.createElement(tag);
       Object.assign(node, props);
-      node.append(...children.filter((c) => c !== null && c !== undefined));
+      node.append(...children.filter((c) => c !== null && c !== undefined && c !== false));
       return node;
     }
 
-    function showError(target, text) {
-      target.textContent = text;
-      target.hidden = !text;
+    function notify(text, kind = "error") {
+      const notice = $("notice");
+      notice.className = kind === "success" ? "notice success" : "notice";
+      notice.textContent = text || "";
+      notice.hidden = !text;
+      if (text) notice.scrollIntoView({ block: "nearest" });
     }
 
     async function api(path, options = {}) {
@@ -341,139 +583,378 @@
       return data;
     }
 
+    // Kører en handling med knappen deaktiveret og viser fejl i stedet for at sluge dem.
+    async function run(button, action) {
+      if (button) button.disabled = true;
+      try {
+        await action();
+      } catch (err) {
+        notify(err.message);
+      } finally {
+        if (button && button.isConnected) button.disabled = false;
+      }
+    }
+
+    function show(view) {
+      for (const id of ["view-orgs", "view-org", "view-users"]) $(id).hidden = id !== view;
+      $("tab-orgs").setAttribute("aria-selected", String(view !== "view-users"));
+      $("tab-users").setAttribute("aria-selected", String(view === "view-users"));
+    }
+
+    function statusEl(active, on = "Aktiv", off = "Inaktiv") {
+      return el("span", { className: active ? "status on" : "status", textContent: active ? on : off });
+    }
+
+    function lastLoginCell(user) {
+      return el("td", {
+        textContent: user.lastLoginAt ? dateFormat.format(new Date(user.lastLoginAt)) : "Aldrig",
+        className: user.lastLoginAt ? "" : "muted",
+      });
+    }
+
     function connectorChips(c) {
       const chip = (label, on, title) => el("span", { className: on ? "chip on" : "chip", textContent: label, title });
+      const sql = c?.sql || {};
       return el(
         "div",
         { className: "connectors" },
         chip("Outlook", c?.outlook, c?.outlook ? "Forbundet" : "Ikke forbundet"),
-        chip(c?.slack?.connected && c.slack.teamName ? `Slack · ${c.slack.teamName}` : "Slack", c?.slack?.connected, c?.slack?.connected ? "Forbundet" : "Ikke forbundet"),
-        chip("SQL", c?.sql, c?.sql ? "Konfigureret" : "Ikke konfigureret"),
+        chip("Slack", c?.slack?.connected, c?.slack?.connected ? `Forbundet: ${c.slack.teamName || "workspace"}` : "Ikke forbundet"),
+        chip(sql.shared ? "SQL · delt" : "SQL", sql.shared || sql.personal, sql.shared ? `Delt: ${sql.sharedName || "SQL Server"}` : sql.personal ? "Personlig forbindelse" : "Ingen"),
       );
     }
 
-    function renderUsers(users) {
-      usersEl.replaceChildren();
-      const active = users.filter((u) => u.active).length;
-      usersCount.textContent = `${users.length} ${users.length === 1 ? "bruger" : "brugere"}, ${active} aktive.`;
-      if (users.length === 0) {
-        usersEl.append(el("tr", {}, el("td", { colSpan: 7, className: "empty", textContent: "Ingen brugere endnu." })));
-        return;
-      }
-
-      for (const user of users) {
-        const isMe = user.email === myEmail;
-        const button = el("button", {
-          type: "button",
-          className: user.active ? "secondary small" : "small",
-          textContent: user.active ? "Deaktiver" : "Aktiver",
-          disabled: isMe && user.active,
-          title: isMe && user.active ? "Du kan ikke deaktivere dig selv" : "",
+    function toggleButton(user, onDone) {
+      const isMe = user.id === me.id || user.email === me.email;
+      const button = el("button", {
+        type: "button",
+        className: user.active ? "secondary small" : "small",
+        textContent: user.active ? "Deaktiver" : "Aktiver",
+        disabled: isMe && user.active,
+        title: isMe && user.active ? "Du kan ikke deaktivere dig selv" : "",
+      });
+      button.addEventListener("click", () => {
+        if (user.active && !confirm(`Deaktiver ${user.email}? Brugeren logges ud med det samme.`)) return;
+        run(button, async () => {
+          await api(`/api/admin/users/${encodeURIComponent(user.id)}/${user.active ? "deactivate" : "activate"}`, { method: "POST" });
+          notify("");
+          await onDone();
         });
-        button.addEventListener("click", () => toggleActive(user, button));
+      });
+      return button;
+    }
 
-        usersEl.append(
-          el(
-            "tr",
-            {},
-            el("td", {}, el("strong", { textContent: user.email }), isMe ? el("span", { className: "muted", textContent: " (dig)" }) : null),
-            el("td", { textContent: user.displayName || "–", className: user.displayName ? "" : "muted" }),
-            el("td", {}, el("span", { className: `badge ${user.role}`, textContent: user.role === "admin" ? "Admin" : "Bruger" })),
-            el("td", {}, el("span", { className: user.active ? "status on" : "status", textContent: user.active ? "Aktiv" : "Inaktiv" })),
-            el("td", {
-              textContent: user.lastLoginAt ? dateFormat.format(new Date(user.lastLoginAt)) : "Aldrig",
-              className: user.lastLoginAt ? "" : "muted",
-            }),
-            el("td", {}, connectorChips(user.connectors)),
-            el("td", {}, button),
-          ),
+    function emailCell(user) {
+      const isMe = user.email === me.email;
+      return el("td", {}, el("strong", { textContent: user.email }), isMe ? el("span", { className: "muted", textContent: " (dig)" }) : null);
+    }
+
+    // --- Organisationer (platform admin) ---
+
+    async function loadOrganizations() {
+      const { organizations } = await api("/api/admin/organizations");
+      const active = organizations.filter((o) => o.active).length;
+      $("orgs-summary").textContent = `${organizations.length} ${organizations.length === 1 ? "organisation" : "organisationer"}, ${active} aktive.`;
+      const rows = organizations.map((org) => {
+        const open = el("button", { type: "button", className: "link-button", textContent: org.name });
+        open.addEventListener("click", () => openOrg(org.id));
+        return el(
+          "tr",
+          {},
+          el("td", {}, open, el("div", { className: "muted", textContent: org.slug })),
+          el("td", {}, el("span", { className: "badge", textContent: PLAN_NAMES[org.plan] || org.plan })),
+          el("td", { className: "num", textContent: String(org.userCount ?? 0) }),
+          el("td", { className: "num", textContent: String(org.connectorCount ?? 0) }),
+          el("td", {}, statusEl(org.active)),
         );
-      }
+      });
+      $("orgs").replaceChildren(
+        ...(rows.length ? rows : [el("tr", {}, el("td", { colSpan: 5, className: "empty", textContent: "Ingen organisationer endnu." }))]),
+      );
     }
 
-    async function loadUsers() {
-      try {
-        const data = await api("/api/admin/users");
-        showError(usersError, "");
-        renderUsers(data.users);
-      } catch (err) {
-        usersCount.textContent = "";
-        showError(usersError, err.message);
-      }
-    }
+    // Slug foreslås ud fra navnet, indtil admin selv retter i feltet.
+    const createOrg = $("create-org");
+    let slugEdited = false;
+    createOrg.elements.slug.addEventListener("input", () => (slugEdited = true));
+    createOrg.elements.name.addEventListener("input", () => {
+      if (slugEdited) return;
+      createOrg.elements.slug.value = createOrg.elements.name.value
+        .toLowerCase()
+        .replace(/æ/g, "ae").replace(/ø/g, "oe").replace(/å/g, "aa")
+        .normalize("NFKD").replace(/[̀-ͯ]/g, "")
+        .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")
+        .slice(0, 100);
+    });
 
-    async function toggleActive(user, button) {
-      const action = user.active ? "deactivate" : "activate";
-      if (user.active && !confirm(`Deaktiver ${user.email}? Brugeren logges ud med det samme.`)) return;
-      button.disabled = true;
-      try {
-        await api(`/api/admin/users/${encodeURIComponent(user.id)}/${action}`, { method: "POST" });
-        await loadUsers();
-      } catch (err) {
-        button.disabled = false;
-        showError(usersError, err.message);
-      }
-    }
-
-    // --- Invite ---
-    const inviteForm = document.getElementById("invite-form");
-    const inviteEmail = document.getElementById("invite-email");
-    const inviteName = document.getElementById("invite-name");
-    const inviteSubmit = document.getElementById("invite-submit");
-    const inviteError = document.getElementById("invite-error");
-    const inviteResult = document.getElementById("invite-result");
-    const inviteLink = document.getElementById("invite-link");
-    const copyButton = document.getElementById("copy");
-
-    inviteForm.addEventListener("submit", async (event) => {
+    createOrg.addEventListener("submit", (event) => {
       event.preventDefault();
-      const email = inviteEmail.value.trim();
-      if (!email || !inviteEmail.checkValidity()) {
-        showError(inviteError, "Skriv en gyldig email.");
-        inviteEmail.focus();
+      const f = createOrg.elements;
+      if (!f.name.value.trim() || !f.slug.checkValidity() || !f.slug.value) {
+        notify("Skriv et navn og en slug med små bogstaver, tal og bindestreger.");
         return;
       }
-
-      inviteSubmit.disabled = true;
-      showError(inviteError, "");
-      try {
-        const data = await api("/api/admin/invite", {
+      run(event.submitter, async () => {
+        const { organization } = await api("/api/admin/organizations", {
           method: "POST",
-          body: JSON.stringify({ email, displayName: inviteName.value.trim() || undefined }),
+          body: JSON.stringify({ name: f.name.value.trim(), slug: f.slug.value.trim(), plan: f.plan.value }),
         });
-        document.getElementById("invite-for").textContent = `Invite-link til ${data.user.email}:`;
-        document.getElementById("invite-note").textContent = data.existing
+        createOrg.reset();
+        slugEdited = false;
+        notify("");
+        await openOrg(organization.id);
+      });
+    });
+
+    // --- Én organisation ---
+
+    async function openOrg(id) {
+      const data = await api(`/api/admin/organizations/${encodeURIComponent(id)}`).catch((err) => {
+        notify(err.message);
+        return null;
+      });
+      if (!data) return;
+      currentOrgId = id;
+      notify("");
+      $("invite-result").hidden = true;
+      renderOrg(data);
+      show("view-org");
+      window.scrollTo({ top: 0 });
+    }
+
+    function renderOrg({ organization: org, users, connectors }) {
+      $("org-name").textContent = org.name;
+      $("org-meta").textContent = `${org.slug} · ${PLAN_NAMES[org.plan] || org.plan}`;
+      $("org-status").replaceChildren(statusEl(org.active));
+
+      const settings = $("org-settings").elements;
+      settings.name.value = org.name;
+      settings.plan.value = org.plan;
+      settings.active.checked = org.active;
+
+      const admins = users.filter((u) => u.role === "org_admin").length;
+      $("org-users-summary").textContent = `${users.length} ${users.length === 1 ? "bruger" : "brugere"}, heraf ${admins} org ${admins === 1 ? "admin" : "admins"}.`;
+      const rows = users.map((user) =>
+        el(
+          "tr",
+          {},
+          emailCell(user),
+          el("td", { textContent: user.displayName || "–", className: user.displayName ? "" : "muted" }),
+          el("td", {}, el("span", { className: user.role === "user" ? "badge" : "badge accent", textContent: ROLE_NAMES[user.role] || user.role })),
+          el("td", {}, statusEl(user.active)),
+          lastLoginCell(user),
+          el("td", {}, connectorChips(user.connectors)),
+          el("td", {}, toggleButton(user, () => openOrg(currentOrgId))),
+        ),
+      );
+      $("org-users").replaceChildren(
+        ...(rows.length ? rows : [el("tr", {}, el("td", { colSpan: 7, className: "empty", textContent: "Ingen brugere endnu. Inviter den første nedenfor." }))]),
+      );
+
+      const items = connectors.map((c) => {
+        const remove = isPlatformAdmin() ? el("button", { type: "button", className: "danger small", textContent: "Fjern" }) : null;
+        remove?.addEventListener("click", () => {
+          if (!confirm(`Fjern ${c.displayName || CONNECTOR_NAMES[c.connectorType]}? Brugerne mister adgangen med det samme.`)) return;
+          run(remove, async () => {
+            await api(`/api/admin/organizations/${encodeURIComponent(org.id)}/connectors/${encodeURIComponent(c.id)}`, { method: "DELETE" });
+            await openOrg(org.id);
+          });
+        });
+        return el(
+          "div",
+          { className: "connector" },
+          el("div", {}, el("strong", { textContent: c.displayName || CONNECTOR_NAMES[c.connectorType] || c.connectorType }),
+            el("small", { textContent: `${CONNECTOR_NAMES[c.connectorType] || c.connectorType} · ${c.active ? "Aktiv" : "Inaktiv"}` })),
+          remove,
+        );
+      });
+      $("connectors").replaceChildren(...(items.length ? items : [el("p", { className: "empty", textContent: "Ingen delte connectors endnu." })]));
+    }
+
+    $("org-settings").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const f = event.target.elements;
+      if (!f.active.checked && !confirm("Deaktiver organisationen? Alle dens brugere lukkes ude med det samme.")) return;
+      run(event.submitter, async () => {
+        await api(`/api/admin/organizations/${encodeURIComponent(currentOrgId)}`, {
+          method: "PUT",
+          body: JSON.stringify({ name: f.name.value.trim(), plan: f.plan.value, active: f.active.checked }),
+        });
+        await openOrg(currentOrgId);
+        notify("Organisationen er gemt.", "success");
+      });
+    });
+
+    $("invite").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const f = event.target.elements;
+      const email = f.email.value.trim();
+      if (!email || !f.email.checkValidity()) {
+        notify("Skriv en gyldig email.");
+        f.email.focus();
+        return;
+      }
+      run(event.submitter, async () => {
+        const data = await api(`/api/admin/organizations/${encodeURIComponent(currentOrgId)}/invite`, {
+          method: "POST",
+          body: JSON.stringify({ email, displayName: f.displayName.value.trim() || undefined, role: f.role.value }),
+        });
+        event.target.reset();
+        await openOrg(currentOrgId);
+        $("invite-for").textContent = `Invite-link til ${data.user.email} (${ROLE_NAMES[data.user.role] || data.user.role}):`;
+        $("invite-note").textContent = data.existing
           ? "Brugeren fandtes allerede – der er lavet et nyt link. Gælder i 24 timer og kan bruges én gang."
           : "Gælder i 24 timer og kan bruges én gang.";
-        inviteLink.value = data.link;
-        copyButton.textContent = "Kopiér";
-        inviteResult.hidden = false;
-        inviteLink.select();
-        inviteForm.reset();
-        loadUsers();
-      } catch (err) {
-        showError(inviteError, err.message);
-      } finally {
-        inviteSubmit.disabled = false;
-      }
+        $("invite-link").value = data.link;
+        $("copy").textContent = "Kopiér";
+        $("invite-result").hidden = false;
+        $("invite-link").select();
+      });
     });
 
-    copyButton.addEventListener("click", async () => {
+    $("copy").addEventListener("click", async () => {
       try {
-        await navigator.clipboard.writeText(inviteLink.value);
+        await navigator.clipboard.writeText($("invite-link").value);
       } catch {
-        inviteLink.select();
+        $("invite-link").select();
         document.execCommand("copy");
       }
-      copyButton.textContent = "Kopieret ✓";
+      $("copy").textContent = "Kopieret ✓";
     });
 
+    $("connector-form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const form = event.target;
+      const f = form.elements;
+      const missing = ["displayName", "host", "database", "username", "password"].find((name) => !f[name].value.trim());
+      if (missing) {
+        notify("Udfyld alle felter for SQL Server-forbindelsen.");
+        f[missing].focus();
+        return;
+      }
+      run(event.submitter, async () => {
+        event.submitter.textContent = "Tester forbindelsen…";
+        try {
+          await api(`/api/admin/organizations/${encodeURIComponent(currentOrgId)}/connectors`, {
+            method: "POST",
+            body: JSON.stringify({
+              connectorType: "sql_server",
+              displayName: f.displayName.value.trim(),
+              config: {
+                host: f.host.value.trim(),
+                port: Number(f.port.value) || 1433,
+                database: f.database.value.trim(),
+                username: f.username.value.trim(),
+                password: f.password.value,
+                encrypt: f.encrypt.checked,
+              },
+            }),
+          });
+          form.reset();
+          await openOrg(currentOrgId);
+          notify("Forbindelsen virker og er gemt.", "success");
+        } finally {
+          event.submitter.textContent = "Test og tilføj";
+        }
+      });
+    });
+
+    $("back").addEventListener("click", () => {
+      notify("");
+      show("view-orgs");
+      loadOrganizations().catch((err) => notify(err.message));
+    });
+
+    // --- Alle brugere (platform admin) ---
+
+    async function loadAllUsers() {
+      const { users } = await api("/api/admin/users");
+      const active = users.filter((u) => u.active).length;
+      $("users-summary").textContent = `${users.length} ${users.length === 1 ? "bruger" : "brugere"}, ${active} aktive.`;
+      $("all-users").replaceChildren(
+        ...users.map((user) => {
+          const isMe = user.email === me.email;
+          const role = el(
+            "select",
+            { className: "small", disabled: isMe, title: isMe ? "Du kan ikke ændre din egen rolle" : "", ariaLabel: `Rolle for ${user.email}` },
+            ...Object.entries(ROLE_NAMES).map(([value, label]) => el("option", { value, textContent: label, selected: value === user.role })),
+          );
+          role.addEventListener("change", () => {
+            const previous = user.role;
+            run(role, async () => {
+              try {
+                await api(`/api/admin/users/${encodeURIComponent(user.id)}/role`, { method: "PUT", body: JSON.stringify({ role: role.value }) });
+                notify(`${user.email} er nu ${ROLE_NAMES[role.value]}.`, "success");
+                await loadAllUsers();
+              } catch (err) {
+                role.value = previous;
+                throw err;
+              }
+            });
+          });
+
+          const orgCell = user.organization
+            ? el("td", {}, (() => {
+                const open = el("button", { type: "button", className: "link-button", textContent: user.organization.name });
+                open.addEventListener("click", () => openOrg(user.organization.id));
+                return open;
+              })())
+            : el("td", { className: "muted", textContent: "Ingen" });
+
+          return el(
+            "tr",
+            {},
+            emailCell(user),
+            el("td", { textContent: user.displayName || "–", className: user.displayName ? "" : "muted" }),
+            orgCell,
+            el("td", {}, role),
+            el("td", {}, statusEl(user.active)),
+            lastLoginCell(user),
+            el("td", {}, connectorChips(user.connectors)),
+            el("td", {}, toggleButton(user, loadAllUsers)),
+          );
+        }),
+      );
+    }
+
+    $("tab-orgs").addEventListener("click", () => {
+      notify("");
+      show("view-orgs");
+      loadOrganizations().catch((err) => notify(err.message));
+    });
+    $("tab-users").addEventListener("click", () => {
+      notify("");
+      show("view-users");
+      loadAllUsers().catch((err) => notify(err.message));
+    });
+
+    // --- Start: visning efter rolle ---
+
     api("/api/me")
-      .then((me) => {
-        myEmail = me.email;
+      .then(async (data) => {
+        me = data;
+        // /api/me giver ikke id; emailen er unik og bruges til "dig"-markering.
+        if (isPlatformAdmin()) {
+          $("tabs").hidden = false;
+          show("view-orgs");
+          await loadOrganizations();
+          return;
+        }
+
+        // Org admin: kun egen organisation, ingen redigering af org eller credentials.
+        $("area-title").textContent = "Brugere";
+        document.title = "Brugere · Gustav Consulting";
+        $("back").hidden = true;
+        $("org-settings-card").hidden = true;
+        $("connector-form").hidden = true;
+        $("connectors-hint").textContent = "Delte forbindelser administreres af Gustav Consulting. Kontakt os for ændringer.";
+        if (!me.organization) {
+          notify("Din bruger er ikke tilknyttet en organisation.");
+          return;
+        }
+        await openOrg(me.organization.id);
       })
-      .catch(() => {})
-      .finally(loadUsers);
+      .catch((err) => notify(err.message));
   </script>
 </body>
 </html>

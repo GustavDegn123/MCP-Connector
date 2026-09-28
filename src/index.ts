@@ -61,7 +61,7 @@ app.get("/admin", async (req, res, next) => {
       res.redirect("/login");
       return;
     }
-    if (user.role !== "admin") {
+    if (user.role !== "platform_admin" && user.role !== "org_admin") {
       res.redirect("/chat?error=admin");
       return;
     }
@@ -107,7 +107,7 @@ app.use(adminRouter);
 
 app.get("/api/me", requireSession, async (_req, res) => {
   const user = res.locals.user as User;
-  const me = { email: user.email, displayName: user.displayName, role: user.role };
+  const me = { email: user.email, displayName: user.displayName, role: user.role, organization: user.organization };
   try {
     const connectors = (await getConnectorStatus([user.email])).get(user.email);
     res.json({ ...me, connectors });

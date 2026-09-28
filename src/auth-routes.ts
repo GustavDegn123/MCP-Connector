@@ -10,7 +10,7 @@ import { upsertTokens } from "./supabase.js";
 import { requireEnv, SERVER_URL } from "./env.js";
 import { clearSessionCookie, getSessionUser, setSessionCookie } from "./session.js";
 import { exchangeSlackCode, getSlackAuthUrl, saveSlackToken, SLACK_CALLBACK_PATH, verifySlackState } from "./slack.js";
-import { createUser, getUserByEmail, updateLastLogin } from "./users.js";
+import { createUser, getUserByEmail, hasAccess, updateLastLogin } from "./users.js";
 
 const PROVIDER = "outlook";
 const STATE_TTL_MS = 10 * 60 * 1000;
@@ -42,7 +42,7 @@ authRouter.post("/send-magic-link", async (req, res, next) => {
     }
 
     const user = await getUserByEmail(parsed.data.email);
-    if (!user?.active) {
+    if (!hasAccess(user)) {
       res.json({ success: false, message: "Ingen adgang" });
       return;
     }
@@ -50,7 +50,8 @@ authRouter.post("/send-magic-link", async (req, res, next) => {
     const link = await createMagicLink(user.email, "login");
     // Midlertidigt indtil email-afsendelse er på plads.
     console.log("Magic link:", link);
-    res.json({ success: true });
+    const localDevelopment = /^http:\/\/(localhost|127\.0\.0\.1)(?::\d+)?$/i.test(SERVER_URL);
+    res.json({ success: true, ...(localDevelopment ? { link } : {}) });
   } catch (err) {
     next(err);
   }
@@ -77,12 +78,12 @@ authRouter.post("/magic", express.urlencoded({ extended: false }), async (req, r
     if (!user && link.type === "invite") {
       user = await createUser(link.email, null, "user");
     }
-    if (!user?.active) {
+    if (!hasAccess(user)) {
       res.redirect("/login?error=noaccess");
       return;
     }
 
-    setSessionCookie(res, user.email);
+    setSessionCookie(res, user.email, user.orgId);
     await updateLastLogin(user.email);
     res.redirect("/chat");
   } catch (err) {
