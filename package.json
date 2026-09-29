@@ -16,10 +16,12 @@
     "@modelcontextprotocol/server": "^2.1.0",
     "@slack/web-api": "^8.1.1",
     "@supabase/supabase-js": "^2.117.2",
+    "cheerio": "^1.2.0",
     "cookie-parser": "^1.4.7",
     "express": "^5.2.1",
     "mssql": "^12.7.2",
     "resend": "^6.31.0",
+    "undici": "^7.30.0",
     "zod": "^4.6.5"
   },
   "devDependencies": {
