@@ -862,10 +862,18 @@
         });
         event.target.reset();
         await openOrg(currentOrgId);
-        $("invite-for").textContent = `Invite-link til ${data.user.email} (${ROLE_NAMES[data.user.role] || data.user.role}):`;
-        $("invite-note").textContent = data.existing
-          ? "Brugeren fandtes allerede – der er lavet et nyt link. Gælder i 24 timer og kan bruges én gang."
-          : "Gælder i 24 timer og kan bruges én gang.";
+        const role = ROLE_NAMES[data.user.role] || data.user.role;
+        const validity = "Gælder i 24 timer og kan bruges én gang.";
+        const existingNote = data.existing ? "Brugeren fandtes allerede – der er lavet et nyt link. " : "";
+        if (data.emailSent) {
+          notify(`Invitation sendt til ${data.user.email}.`, "success");
+          $("invite-for").textContent = `Invite-link til ${data.user.email} (${role}):`;
+          $("invite-note").textContent = `${existingNote}Linket er også sendt på email. ${validity}`;
+        } else {
+          notify(`Email kunne ikke sendes til ${data.user.email}. Kopiér linket herunder og send det manuelt.`);
+          $("invite-for").textContent = `Send dette link manuelt til ${data.user.email} (${role}):`;
+          $("invite-note").textContent = `${existingNote}${validity}`;
+        }
         $("invite-link").value = data.link;
         $("copy").textContent = "Kopiér";
         $("invite-result").hidden = false;

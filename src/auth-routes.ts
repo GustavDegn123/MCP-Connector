@@ -5,6 +5,7 @@ import express, { Router } from "express";
 import { CryptoProvider } from "@azure/msal-node";
 import * as z from "zod/v4";
 import { createMsalClient, SCOPES, toTokenSet } from "./graph.js";
+import { sendMagicLinkEmail } from "./email.js";
 import { createMagicLink, verifyMagicLink } from "./magic-link.js";
 import { upsertTokens } from "./supabase.js";
 import { requireEnv, SERVER_URL } from "./env.js";
@@ -61,10 +62,11 @@ authRouter.post("/send-magic-link", async (req, res, next) => {
     }
 
     const link = await createMagicLink(user.email, "login");
-    // Midlertidigt indtil email-afsendelse er på plads.
+    // Fallback hvis emailen ikke når frem: linket står i serverloggen.
     console.log("Magic link:", link);
+    const { sent } = await sendMagicLinkEmail(user.email, link, "login");
     const localDevelopment = /^http:\/\/(localhost|127\.0\.0\.1)(?::\d+)?$/i.test(SERVER_URL);
-    res.json({ success: true, ...(localDevelopment ? { link } : {}) });
+    res.json({ success: true, emailSent: sent, ...(localDevelopment ? { link } : {}) });
   } catch (err) {
     next(err);
   }

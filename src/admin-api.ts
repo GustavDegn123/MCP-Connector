@@ -1,5 +1,6 @@
 import { Router, type Response } from "express";
 import * as z from "zod/v4";
+import { sendMagicLinkEmail } from "./email.js";
 import { createMagicLink } from "./magic-link.js";
 import { requireAdmin, requirePlatformAdmin } from "./session.js";
 import { addOrgConnector, createOrganization, PERSONAL_CONNECTORS, setEnabledPersonalConnectors, getOrgConnector, getOrgConnectors, getOrganization, getOrganizationBySlug, listOrganizations, removeOrgConnector, updateOrganization } from "./organizations.js";
@@ -132,8 +133,11 @@ adminRouter.post("/api/admin/organizations/:orgId/invite", async (req, res, next
     if (existing && !existing.active) return void res.status(409).json({ error: "Brugeren findes, men er deaktiveret." });
     const user = existing ?? await createUser(parsed.data.email, parsed.data.displayName || null, parsed.data.role, admin.id, req.params.orgId);
     const link = await createMagicLink(user.email, "invite");
+    // Fallback hvis emailen ikke når frem: linket står i serverloggen og returneres til admin.
     console.log(`Invite link til ${user.email}: ${link}`);
-    res.json({ link, existing: Boolean(existing), user: publicUser(user) });
+    const organization = await getOrganization(param(req.params.orgId));
+    const { sent, error } = await sendMagicLinkEmail(user.email, link, "invite", organization?.name);
+    res.json({ link, emailSent: sent, emailError: error, existing: Boolean(existing), user: publicUser(user) });
   } catch (err) { next(err); }
 });
 

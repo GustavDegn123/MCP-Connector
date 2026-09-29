@@ -19,6 +19,7 @@
     "cookie-parser": "^1.4.7",
     "express": "^5.2.1",
     "mssql": "^12.7.2",
+    "resend": "^6.31.0",
     "zod": "^4.6.5"
   },
   "devDependencies": {
