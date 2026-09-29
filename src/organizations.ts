@@ -4,6 +4,14 @@ import { decryptSecret, encryptSecret } from "./secrets.js";
 export type Plan = "trial" | "starter" | "professional" | "enterprise";
 export type ConnectorType = "sql_server" | "outlook_shared" | "slack_shared" | "custom_api";
 
+// Connectors som brugerne selv forbinder med deres egen konto; org admin bestemmer hvilke der er tilladt.
+export const PERSONAL_CONNECTORS = ["outlook", "slack"] as const;
+export type PersonalConnector = (typeof PERSONAL_CONNECTORS)[number];
+
+export function isPersonalConnector(value: unknown): value is PersonalConnector {
+  return PERSONAL_CONNECTORS.includes(value as PersonalConnector);
+}
+
 export interface Organization {
   id: string;
   name: string;
@@ -12,6 +20,7 @@ export interface Organization {
   active: boolean;
   createdBy: string | null;
   createdAt: Date | null;
+  enabledPersonalConnectors: PersonalConnector[];
   userCount?: number;
   connectorCount?: number;
 }
@@ -25,10 +34,19 @@ export interface OrgConnector {
   active: boolean;
 }
 
-const ORG_COLUMNS = "id, name, slug, plan, active, created_by, created_at";
+const ORG_COLUMNS = "id, name, slug, plan, active, created_by, created_at, enabled_personal_connectors";
 
 function toOrganization(row: any): Organization {
-  return { id: row.id, name: row.name, slug: row.slug, plan: row.plan, active: row.active !== false, createdBy: row.created_by, createdAt: row.created_at ? new Date(row.created_at) : null };
+  return {
+    id: row.id,
+    name: row.name,
+    slug: row.slug,
+    plan: row.plan,
+    active: row.active !== false,
+    createdBy: row.created_by,
+    createdAt: row.created_at ? new Date(row.created_at) : null,
+    enabledPersonalConnectors: (row.enabled_personal_connectors ?? []).filter(isPersonalConnector),
+  };
 }
 
 function decryptConfig(config: Record<string, unknown>): Record<string, unknown> {
@@ -63,6 +81,26 @@ export async function updateOrganization(orgId: string, updates: Partial<Pick<Or
   const { data, error } = await supabase().from("organizations").update(updates).eq("id", orgId).select(ORG_COLUMNS).maybeSingle();
   if (error) throw new Error(`Kunne ikke opdatere organisation: ${error.message}`);
   return data ? toOrganization(data) : null;
+}
+
+export async function getEnabledPersonalConnectors(orgId: string): Promise<PersonalConnector[]> {
+  return (await getOrganization(orgId))?.enabledPersonalConnectors ?? [];
+}
+
+export async function setEnabledPersonalConnectors(orgId: string, connectors: string[]): Promise<PersonalConnector[] | null> {
+  const invalid = connectors.filter((c) => !isPersonalConnector(c));
+  if (invalid.length) throw new Error(`Ukendte connectors: ${invalid.join(", ")}`);
+  // Fast rækkefølge og ingen dubletter, uanset hvad klienten sender.
+  const value = PERSONAL_CONNECTORS.filter((c) => connectors.includes(c));
+
+  const { data, error } = await supabase()
+    .from("organizations")
+    .update({ enabled_personal_connectors: value })
+    .eq("id", orgId)
+    .select("enabled_personal_connectors")
+    .maybeSingle();
+  if (error) throw new Error(`Kunne ikke opdatere connectors: ${error.message}`);
+  return data ? (data.enabled_personal_connectors ?? []).filter(isPersonalConnector) : null;
 }
 
 export async function addOrgConnector(orgId: string, connectorType: ConnectorType, displayName: string | null, config: Record<string, unknown>): Promise<OrgConnector> {

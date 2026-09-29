@@ -16,7 +16,7 @@ import { authRouter } from "./auth-routes.js";
 import { chatRouter } from "./chat-api.js";
 import { settingsRouter } from "./settings-api.js";
 import { getSessionUser, requireSession } from "./session.js";
-import { getConnectorStatus, type User } from "./users.js";
+import { enabledPersonalConnectors, getConnectorStatus, type User } from "./users.js";
 import { oauthMetadata, oauthRouter } from "./oauth.js";
 import { registerTools } from "./tools.js";
 import { verifier } from "./verify.js";
@@ -107,7 +107,13 @@ app.use(adminRouter);
 
 app.get("/api/me", requireSession, async (_req, res) => {
   const user = res.locals.user as User;
-  const me = { email: user.email, displayName: user.displayName, role: user.role, organization: user.organization };
+  const me = {
+    email: user.email,
+    displayName: user.displayName,
+    role: user.role,
+    organization: user.organization,
+    enabledPersonalConnectors: enabledPersonalConnectors(user),
+  };
   try {
     const connectors = (await getConnectorStatus([user.email])).get(user.email);
     res.json({ ...me, connectors });

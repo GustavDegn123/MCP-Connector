@@ -2,7 +2,7 @@ import { Router, type Response } from "express";
 import * as z from "zod/v4";
 import { createMagicLink } from "./magic-link.js";
 import { requireAdmin, requirePlatformAdmin } from "./session.js";
-import { addOrgConnector, createOrganization, getOrgConnector, getOrgConnectors, getOrganization, getOrganizationBySlug, listOrganizations, removeOrgConnector, updateOrganization } from "./organizations.js";
+import { addOrgConnector, createOrganization, PERSONAL_CONNECTORS, setEnabledPersonalConnectors, getOrgConnector, getOrgConnectors, getOrganization, getOrganizationBySlug, listOrganizations, removeOrgConnector, updateOrganization } from "./organizations.js";
 import { testConnectionConfig } from "./sql.js";
 import { activateUser, createUser, deactivateUser, getConnectorStatus, getUserByEmail, getUserById, getUsersByOrg, listUsers, updateUserRole, type User } from "./users.js";
 
@@ -58,6 +58,21 @@ adminRouter.get("/api/admin/organizations/:id", async (req, res, next) => {
     const details = await orgDetails(req.params.id);
     if (!details) return void res.status(404).json({ error: "Organisationen findes ikke." });
     res.json(details);
+  } catch (err) { next(err); }
+});
+
+// Org admin (egen org) eller platform admin bestemmer, hvilke personlige connectors orgens brugere må forbinde.
+adminRouter.put("/api/admin/organizations/:id/personal-connectors", async (req, res, next) => {
+  try {
+    const admin = res.locals.user as User;
+    const id = param(req.params.id);
+    if (!idSchema.safeParse(id).success) return void res.status(400).json({ error: "Ugyldigt organisations-id." });
+    if (!canAccessOrg(admin, id)) return void res.status(403).json({ error: "Ingen adgang til organisationen." });
+    const parsed = z.object({ connectors: z.array(z.enum(PERSONAL_CONNECTORS)).max(10) }).safeParse(req.body);
+    if (!parsed.success) return void res.status(400).json({ error: `connectors skal være en liste med: ${PERSONAL_CONNECTORS.join(", ")}.` });
+    const connectors = await setEnabledPersonalConnectors(id, parsed.data.connectors);
+    if (!connectors) return void res.status(404).json({ error: "Organisationen findes ikke." });
+    res.json({ connectors });
   } catch (err) { next(err); }
 });
 

@@ -3,6 +3,7 @@ import { WebAPIPlatformError, type WebClient } from "@slack/web-api";
 import * as z from "zod/v4";
 import { createGraphClient, OutlookNotConnectedError, refreshTokenIfNeeded } from "./graph.js";
 import { withSlackClient } from "./slack.js";
+import { personalConnectorBlocked } from "./users.js";
 import { executeReadOnlyQuery, formatTable, withUserPool } from "./sql.js";
 import { DEFAULT_USER_ID } from "./supabase.js";
 
@@ -539,6 +540,9 @@ function defineTool<S extends z.ZodObject>(tool: ToolSpec<S, string>): Connector
     ...tool,
     run: async (ctx, input) => {
       const args = tool.schema.parse(input);
+      // Også allerede forbundne brugere stoppes, når org admin slår Outlook fra.
+      const blocked = await personalConnectorBlocked(ctx.userId, "outlook");
+      if (blocked) return blocked;
       let accessToken: string;
       try {
         accessToken = await ctx.accessToken();
@@ -554,6 +558,18 @@ function defineTool<S extends z.ZodObject>(tool: ToolSpec<S, string>): Connector
 // Tools der selv slår brugerens forbindelse op (SQL Server, Slack) ud fra userId.
 function defineUserTool<S extends z.ZodObject>(tool: ToolSpec<S, string>): ConnectorTool {
   return { ...tool, run: (ctx, input) => tool.run(ctx.userId, tool.schema.parse(input)) };
+}
+
+// Slack er en personlig connector: kræver at brugerens organisation har slået den til.
+function defineSlackTool<S extends z.ZodObject>(tool: ToolSpec<S, string>): ConnectorTool {
+  return {
+    ...tool,
+    run: async (ctx, input) => {
+      const args = tool.schema.parse(input);
+      const blocked = await personalConnectorBlocked(ctx.userId, "slack");
+      return blocked ?? tool.run(ctx.userId, args);
+    },
+  };
 }
 
 export const connectorTools: ConnectorTool[] = [
@@ -641,28 +657,28 @@ export const connectorTools: ConnectorTool[] = [
     annotations: { readOnlyHint: true },
     run: queryDatabase,
   }),
-  defineUserTool({
+  defineSlackTool({
     name: "list_channels",
     description: "Viser Slack-kanaler brugeren har adgang til",
     schema: listChannelsSchema,
     annotations: { readOnlyHint: true },
     run: listChannels,
   }),
-  defineUserTool({
+  defineSlackTool({
     name: "read_channel_messages",
     description: "Læser de seneste beskeder i en Slack-kanal",
     schema: readChannelMessagesSchema,
     annotations: { readOnlyHint: true },
     run: readChannelMessages,
   }),
-  defineUserTool({
+  defineSlackTool({
     name: "search_slack",
     description: "Fritekst-søgning i Slack-beskeder",
     schema: searchSlackSchema,
     annotations: { readOnlyHint: true },
     run: searchSlack,
   }),
-  defineUserTool({
+  defineSlackTool({
     name: "post_slack_message",
     description: "Sender en besked i en Slack-kanal som brugeren selv",
     schema: postSlackMessageSchema,

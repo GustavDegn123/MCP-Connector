@@ -10,7 +10,20 @@ import { upsertTokens } from "./supabase.js";
 import { requireEnv, SERVER_URL } from "./env.js";
 import { clearSessionCookie, getSessionUser, setSessionCookie } from "./session.js";
 import { exchangeSlackCode, getSlackAuthUrl, saveSlackToken, SLACK_CALLBACK_PATH, verifySlackState } from "./slack.js";
-import { createUser, getUserByEmail, hasAccess, updateLastLogin } from "./users.js";
+import {
+  createUser,
+  enabledPersonalConnectors,
+  getUserByEmail,
+  hasAccess,
+  personalConnectorDisabledMessage,
+  updateLastLogin,
+  type User,
+} from "./users.js";
+import type { PersonalConnector } from "./organizations.js";
+
+function connectorAllowed(user: User, connector: PersonalConnector): boolean {
+  return enabledPersonalConnectors(user).includes(connector);
+}
 
 const PROVIDER = "outlook";
 const STATE_TTL_MS = 10 * 60 * 1000;
@@ -110,6 +123,10 @@ authRouter.get("/microsoft/connect", async (req, res, next) => {
       res.redirect("/login");
       return;
     }
+    if (!connectorAllowed(user, "outlook")) {
+      res.status(403).type("text").send(personalConnectorDisabledMessage("outlook"));
+      return;
+    }
 
     prunePendingConnects();
     const { verifier, challenge } = await crypto.generatePkceCodes();
@@ -152,6 +169,11 @@ authRouter.get("/callback", async (req, res, next) => {
       res.redirect("/chat?outlook=error");
       return;
     }
+    // Kan være slået fra, mens brugeren var hos Microsoft.
+    if (!connectorAllowed(user, "outlook")) {
+      res.status(403).type("text").send(personalConnectorDisabledMessage("outlook"));
+      return;
+    }
 
     const msal = createMsalClient();
     let tokens: ReturnType<typeof toTokenSet>;
@@ -186,6 +208,10 @@ authRouter.get("/slack/login", async (req, res, next) => {
       res.redirect("/login");
       return;
     }
+    if (!connectorAllowed(user, "slack")) {
+      res.status(403).type("text").send(personalConnectorDisabledMessage("slack"));
+      return;
+    }
     res.redirect(getSlackAuthUrl(user.email, SERVER_URL));
   } catch (err) {
     next(err);
@@ -210,6 +236,13 @@ authRouter.get("/slack/callback", async (req, res, next) => {
     const sessionUser = await getSessionUser(req);
     if (sessionUser && sessionUser.email !== pending.userId) {
       res.status(403).type("text").send("Slack-forbindelsen blev startet af en anden bruger. Start forfra på /auth/slack/login.");
+      return;
+    }
+
+    // Kan være slået fra (eller brugeren deaktiveret), mens brugeren var hos Slack.
+    const owner = await getUserByEmail(pending.userId);
+    if (!hasAccess(owner) || !connectorAllowed(owner, "slack")) {
+      res.status(403).type("text").send(personalConnectorDisabledMessage("slack"));
       return;
     }
 

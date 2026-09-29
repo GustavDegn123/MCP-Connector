@@ -1,3 +1,4 @@
+import { isPersonalConnector, PERSONAL_CONNECTORS, type PersonalConnector } from "./organizations.js";
 import { supabase } from "./supabase.js";
 
 export type Role = "platform_admin" | "org_admin" | "user";
@@ -8,7 +9,14 @@ export interface User {
   displayName: string | null;
   role: Role;
   orgId: string | null;
-  organization: { id: string; name: string; slug: string; plan: string; active: boolean } | null;
+  organization: {
+    id: string;
+    name: string;
+    slug: string;
+    plan: string;
+    active: boolean;
+    enabledPersonalConnectors: PersonalConnector[];
+  } | null;
   active: boolean;
   invitedBy: string | null;
   createdAt: Date | null;
@@ -21,7 +29,7 @@ export interface ConnectorStatus {
   sql: { personal: boolean; shared: boolean; sharedName: string | null };
 }
 
-const USER_COLUMNS = "id, email, display_name, role, org_id, active, invited_by, created_at, last_login_at, organizations!users_org_id_fkey(id, name, slug, plan, active)";
+const USER_COLUMNS = "id, email, display_name, role, org_id, active, invited_by, created_at, last_login_at, organizations!users_org_id_fkey(id, name, slug, plan, active, enabled_personal_connectors)";
 
 function toUser(row: any): User {
   return {
@@ -30,7 +38,16 @@ function toUser(row: any): User {
     displayName: row.display_name,
     role: (["platform_admin", "org_admin", "user"].includes(row.role) ? row.role : "user") as Role,
     orgId: row.org_id,
-    organization: row.organizations ?? null,
+    organization: row.organizations
+      ? {
+          id: row.organizations.id,
+          name: row.organizations.name,
+          slug: row.organizations.slug,
+          plan: row.organizations.plan,
+          active: row.organizations.active !== false,
+          enabledPersonalConnectors: (row.organizations.enabled_personal_connectors ?? []).filter(isPersonalConnector),
+        }
+      : null,
     active: row.active !== false,
     invitedBy: row.invited_by,
     createdAt: row.created_at ? new Date(row.created_at) : null,
@@ -41,6 +58,28 @@ function toUser(row: any): User {
 // Adgang kræver en aktiv bruger i en aktiv organisation (platform admins har ingen organisation).
 export function hasAccess(user: User | null | undefined): user is User {
   return Boolean(user?.active && (!user.organization || user.organization.active));
+}
+
+// Platform admin må alt; brugere uden organisation må ingen personlige connectors.
+export function enabledPersonalConnectors(user: User): PersonalConnector[] {
+  if (user.role === "platform_admin") return [...PERSONAL_CONNECTORS];
+  return user.organization?.enabledPersonalConnectors ?? [];
+}
+
+const DISABLED_MESSAGES: Record<PersonalConnector, string> = {
+  outlook: "Din organisation har ikke aktiveret Outlook-integration.",
+  slack: "Din organisation har ikke aktiveret Slack-integration.",
+};
+
+// Returnerer en forklaring, hvis connectoren ikke er tilladt for brugeren, ellers null.
+export async function personalConnectorBlocked(email: string, connector: PersonalConnector): Promise<string | null> {
+  const user = await getUserByEmail(email);
+  if (!user) return DISABLED_MESSAGES[connector];
+  return enabledPersonalConnectors(user).includes(connector) ? null : DISABLED_MESSAGES[connector];
+}
+
+export function personalConnectorDisabledMessage(connector: PersonalConnector): string {
+  return DISABLED_MESSAGES[connector];
 }
 
 // Emails gemmes altid med små bogstaver; user_id i token-tabellerne er emailen.

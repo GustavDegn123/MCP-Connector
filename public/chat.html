@@ -934,16 +934,22 @@
         const adminLink = document.getElementById("admin-link");
         adminLink.hidden = !["platform_admin", "org_admin"].includes(data.role);
         adminLink.textContent = data.role === "org_admin" ? "Brugere" : "Admin";
-        renderConnectors(data.connectors);
+        const enabled = data.enabledPersonalConnectors || [];
+        renderConnectors(data.connectors, enabled);
         const c = data.connectors;
         if (c && !c.outlook && !c.slack?.connected && !c.sql?.personal && !c.sql?.shared) {
-          addInfo("Du har ingen forbindelser endnu. Forbind Outlook eller Slack under Forbindelser for at komme i gang.");
+          const names = enabled.map((k) => ({ outlook: "Outlook", slack: "Slack" })[k]).filter(Boolean);
+          addInfo(
+            names.length
+              ? `Du har ingen forbindelser endnu. Forbind ${names.join(" eller ")} under Forbindelser for at komme i gang.`
+              : "Din organisation har endnu ikke slået nogen forbindelser til. Kontakt din administrator.",
+          );
         }
       })
       .catch(() => renderConnectors(null));
 
-    // connectors er null, hvis status ikke kunne hentes.
-    function renderConnectors(connectors) {
+    // connectors er null, hvis status ikke kunne hentes. enabled = personlige connectors orgen tillader.
+    function renderConnectors(connectors, enabled = []) {
       const set = (key, connected, text, canConnect) => {
         document.getElementById(`${key}-dot`).classList.toggle("on", connected);
         document.getElementById(`${key}-status`).textContent = text;
@@ -954,9 +960,18 @@
         for (const key of ["outlook", "slack", "sql"]) set(key, false, "Kunne ikke hente status", false);
         return;
       }
-      set("outlook", connectors.outlook, connectors.outlook ? "Mail og kalender" : "Ikke forbundet", !connectors.outlook);
+      const DISABLED = "Ikke aktiveret af din organisation";
+      if (enabled.includes("outlook")) {
+        set("outlook", connectors.outlook, connectors.outlook ? "Mail og kalender" : "Ikke forbundet", !connectors.outlook);
+      } else {
+        set("outlook", false, DISABLED, false);
+      }
       const slack = connectors.slack || {};
-      set("slack", Boolean(slack.connected), slack.connected ? slack.teamName || "Forbundet" : "Ikke forbundet", !slack.connected);
+      if (enabled.includes("slack")) {
+        set("slack", Boolean(slack.connected), slack.connected ? slack.teamName || "Forbundet" : "Ikke forbundet", !slack.connected);
+      } else {
+        set("slack", false, DISABLED, false);
+      }
       const sql = connectors.sql || {};
       const sqlText = sql.shared ? `${sql.sharedName || "SQL Server"} · Delt af din organisation` : sql.personal ? "Personlig forbindelse" : "Sættes op af administrator";
       set("sql", Boolean(sql.personal || sql.shared), sqlText, false);

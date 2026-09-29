@@ -323,6 +323,26 @@
     .connector-form { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
     .connector-form h3 { margin: 0 0 12px; color: var(--text); font-size: 15px; font-weight: 600; }
 
+    .toggles { display: grid; gap: 10px; }
+    .toggle {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .toggle:hover { background: rgba(255, 255, 255, 0.03); }
+    .toggle:has(input:checked) { border-color: rgba(20, 184, 166, 0.4); background: rgba(20, 184, 166, 0.06); }
+    .toggle input { flex: none; width: 18px; height: 18px; accent-color: var(--accent); }
+    .toggle strong { display: block; color: var(--text); font-weight: 500; }
+    .toggle small { color: var(--faint); font-size: 13px; }
+    @media (min-width: 640px) {
+      .toggles { grid-template-columns: repeat(2, 1fr); }
+    }
+
     .visually-hidden {
       position: absolute;
       width: 1px;
@@ -461,6 +481,21 @@
             </thead>
             <tbody id="org-users"></tbody>
           </table>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="personal-title">
+        <h2 id="personal-title">Personlige connectors</h2>
+        <p class="hint">Bestem hvilke tjenester brugerne selv må forbinde med deres egen konto. Slår du en fra, stopper den også for brugere, der allerede har forbundet.</p>
+        <div class="toggles" id="personal-connectors">
+          <label class="toggle">
+            <input type="checkbox" value="outlook">
+            <span><strong>Outlook</strong><small>Mail og kalender</small></span>
+          </label>
+          <label class="toggle">
+            <input type="checkbox" value="slack">
+            <span><strong>Slack</strong><small>Kanaler, søgning og beskeder</small></span>
+          </label>
         </div>
       </section>
 
@@ -727,6 +762,10 @@
       $("org-meta").textContent = `${org.slug} · ${PLAN_NAMES[org.plan] || org.plan}`;
       $("org-status").replaceChildren(statusEl(org.active));
 
+      for (const box of $("personal-connectors").querySelectorAll("input")) {
+        box.checked = (org.enabledPersonalConnectors || []).includes(box.value);
+      }
+
       const settings = $("org-settings").elements;
       settings.name.value = org.name;
       settings.plan.value = org.plan;
@@ -770,6 +809,28 @@
       });
       $("connectors").replaceChildren(...(items.length ? items : [el("p", { className: "empty", textContent: "Ingen delte connectors endnu." })]));
     }
+
+    const PERSONAL_NAMES = { outlook: "Outlook", slack: "Slack" };
+    $("personal-connectors").addEventListener("change", (event) => {
+      const boxes = [...$("personal-connectors").querySelectorAll("input")];
+      const changed = event.target;
+      const connectors = boxes.filter((b) => b.checked).map((b) => b.value);
+      boxes.forEach((b) => (b.disabled = true));
+      api(`/api/admin/organizations/${encodeURIComponent(currentOrgId)}/personal-connectors`, {
+        method: "PUT",
+        body: JSON.stringify({ connectors }),
+      })
+        .then((data) => {
+          const name = PERSONAL_NAMES[changed.value];
+          notify(changed.checked ? `${name} er slået til for organisationen.` : `${name} er slået fra for organisationen.`, "success");
+          boxes.forEach((b) => (b.checked = data.connectors.includes(b.value)));
+        })
+        .catch((err) => {
+          changed.checked = !changed.checked;
+          notify(err.message);
+        })
+        .finally(() => boxes.forEach((b) => (b.disabled = false)));
+    });
 
     $("org-settings").addEventListener("submit", (event) => {
       event.preventDefault();
