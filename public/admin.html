@@ -496,6 +496,10 @@
             <input type="checkbox" value="slack">
             <span><strong>Slack</strong><small>Kanaler, søgning og beskeder</small></span>
           </label>
+          <label class="toggle">
+            <input type="checkbox" value="google">
+            <span><strong>Google Workspace</strong><small>Gmail, kalender, Drive, kontakter og opgaver</small></span>
+          </label>
         </div>
       </section>
 
@@ -655,6 +659,7 @@
         { className: "connectors" },
         chip("Outlook", c?.outlook, c?.outlook ? "Forbundet" : "Ikke forbundet"),
         chip("Slack", c?.slack?.connected, c?.slack?.connected ? `Forbundet: ${c.slack.teamName || "workspace"}` : "Ikke forbundet"),
+        chip("Google", c?.google?.connected, c?.google?.connected ? "Forbundet" : "Ikke forbundet"),
         chip(sql.shared ? "SQL · delt" : "SQL", sql.shared || sql.personal, sql.shared ? `Delt: ${sql.sharedName || "SQL Server"}` : sql.personal ? "Personlig forbindelse" : "Ingen"),
       );
     }
@@ -810,7 +815,7 @@
       $("connectors").replaceChildren(...(items.length ? items : [el("p", { className: "empty", textContent: "Ingen delte connectors endnu." })]));
     }
 
-    const PERSONAL_NAMES = { outlook: "Outlook", slack: "Slack" };
+    const PERSONAL_NAMES = { outlook: "Outlook", slack: "Slack", google: "Google Workspace" };
     $("personal-connectors").addEventListener("change", (event) => {
       const boxes = [...$("personal-connectors").querySelectorAll("input")];
       const changed = event.target;

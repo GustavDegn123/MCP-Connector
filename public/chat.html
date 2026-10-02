@@ -628,7 +628,7 @@
       gap: 8px;
       max-width: 800px;
       margin: 0 auto;
-      padding: 6px 6px 6px 16px;
+      padding: 6px;
       border: 1px solid var(--border);
       border-radius: 16px;
       background: var(--bg);
@@ -666,6 +666,68 @@
       transition: background 0.15s, opacity 0.15s;
     }
     .send:disabled { opacity: 0.35; cursor: default; }
+    .attach {
+      display: grid;
+      flex: none;
+      place-items: center;
+      width: 40px;
+      height: 40px;
+      border: 0;
+      border-radius: 12px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 18px;
+      cursor: pointer;
+    }
+    .attach:disabled { opacity: 0.35; cursor: default; }
+    .attachment-bar {
+      display: flex;
+      max-width: 800px;
+      margin: 0 auto 8px;
+    }
+    .attachment {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      max-width: 100%;
+      padding: 6px 6px 6px 10px;
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      background: var(--card);
+      font-size: 13px;
+    }
+    .attachment.error { border-color: var(--danger); }
+    .attachment-name { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+    .attachment-meta { flex: none; color: var(--muted); }
+    .attachment.error .attachment-meta { color: var(--danger); }
+    .attachment-remove {
+      display: grid;
+      flex: none;
+      place-items: center;
+      width: 24px;
+      height: 24px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .file-card {
+      display: flex;
+      align-self: flex-end;
+      align-items: center;
+      gap: 10px;
+      max-width: min(100%, 360px);
+      padding: 10px 14px;
+      border: 1px solid var(--card-border);
+      border-radius: 14px;
+      background: var(--card);
+      font-size: 14px;
+    }
+    .file-card-icon { flex: none; font-size: 22px; }
+    .file-card-text { display: flex; flex-direction: column; min-width: 0; }
+    .file-card-name { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+    .file-card-meta { color: var(--muted); font-size: 12px; }
     .composer-hint {
       max-width: 800px;
       margin: 6px auto 0;
@@ -688,6 +750,7 @@
       .chip:hover { border-color: var(--accent); }
       .button:hover { background: var(--accent-hover); }
       .button.secondary:hover { background: var(--hover); }
+      .attach:not(:disabled):hover, .attachment-remove:hover { background: var(--hover); color: var(--text); }
       .send:not(:disabled):hover { background: var(--accent-hover); }
       .jump:hover { background: var(--hover); }
     }
@@ -771,6 +834,11 @@
               <a class="connect-link" id="slack-connect" href="/auth/slack/login" hidden>Forbind</a>
             </div>
             <div class="connection">
+              <span class="connection-dot" id="google-dot" aria-hidden="true"></span>
+              <span><strong>Google</strong><small id="google-status">Tjekker…</small></span>
+              <a class="connect-link" id="google-connect" href="/auth/google/login" hidden>Forbind</a>
+            </div>
+            <div class="connection">
               <span class="connection-dot" id="sql-dot" aria-hidden="true"></span>
               <span><strong>SQL Server</strong><small id="sql-status">Tjekker…</small></span>
             </div>
@@ -829,7 +897,10 @@
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>
           Nye beskeder
         </button>
+        <div class="attachment-bar" id="attachment-bar" hidden></div>
         <div class="composer">
+          <button type="button" class="attach" id="attach" aria-label="Vedhæft fil" title="Vedhæft fil (CSV, Excel, JSON, tekst)">📎</button>
+          <input type="file" id="file-input" accept=".csv,.xlsx,.xls,.json,.txt,.md,.log" hidden>
           <textarea id="input" rows="1" placeholder="Skriv en besked…" aria-label="Besked" autofocus></textarea>
           <button type="submit" class="send" id="send" aria-label="Send">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
@@ -847,6 +918,8 @@
     let conversations = [];
     let me = null;
     let busy = false;
+    // Vedhæftet fil til næste besked: { status: "uploading" | "ready" | "error", name, info, error, controller }
+    let attachment = null;
 
     const $ = (id) => document.getElementById(id);
     const app = $("app");
@@ -1035,6 +1108,22 @@
       list_sharepoint_lists: "📋 Henter lister…",
       read_sharepoint_list: "📋 Læser listedata…",
       list_teams: "👥 Henter Teams…",
+      analyze_file: "📊 Analyserer fil…",
+      list_gmail: "📨 Henter Gmail…",
+      get_gmail: "📨 Læser mail…",
+      search_gmail: "🔍 Søger i Gmail…",
+      send_gmail: "📤 Sender mail…",
+      list_google_events: "📅 Henter Google Calendar…",
+      get_google_event: "📅 Henter begivenhed…",
+      create_google_event: "📅 Opretter begivenhed…",
+      search_google_events: "🔍 Søger i kalender…",
+      list_google_drive: "📁 Henter Drive-filer…",
+      read_google_doc: "📄 Læser dokument…",
+      search_google_drive: "🔍 Søger i Drive…",
+      list_google_contacts: "👤 Henter kontakter…",
+      list_google_task_lists: "✅ Henter opgavelister…",
+      list_google_tasks: "✅ Henter opgaver…",
+      create_google_task: "✅ Opretter opgave…",
       list_team_channels: "👥 Henter kanaler…",
       read_teams_messages: "👥 Læser Teams-beskeder…",
       list_chats: "💬 Henter chats…",
@@ -1130,6 +1219,22 @@
         note: (ok) => (ok ? "[Brugeren bekræftede, at opgaven markeres som fuldført.]" : "[Brugeren annullerede fuldførelsen af opgaven.]"),
       },
     };
+    // Google-handlingerne har samme felter som Microsoft-modstykkerne; kun overskrift og note er anderledes.
+    CONFIRMATIONS.confirm_send_gmail = {
+      ...CONFIRMATIONS.confirm_send,
+      title: "Send denne mail via Gmail?",
+      note: (ok) => (ok ? "[Brugeren bekræftede afsendelsen af mailen via Gmail.]" : "[Brugeren annullerede afsendelsen af mailen via Gmail.]"),
+    };
+    CONFIRMATIONS.confirm_create_google_event = {
+      ...CONFIRMATIONS.confirm_create_event,
+      title: "Opret denne begivenhed i Google Calendar?",
+      note: (ok) => (ok ? "[Brugeren bekræftede oprettelsen af Google Calendar-begivenheden.]" : "[Brugeren annullerede oprettelsen af Google Calendar-begivenheden.]"),
+    };
+    CONFIRMATIONS.confirm_create_google_task = {
+      ...CONFIRMATIONS.confirm_create_task,
+      title: "Opret denne opgave i Google Tasks?",
+      note: (ok) => (ok ? "[Brugeren bekræftede oprettelsen af Google Tasks-opgaven.]" : "[Brugeren annullerede oprettelsen af Google Tasks-opgaven.]"),
+    };
     const DOTS = '<span class="dots" aria-hidden="true"><span></span><span></span><span></span></span>';
 
     // ---------- Småting: toast, scroll, input ----------
@@ -1167,6 +1272,7 @@
     }
     function setInputLocked(locked) {
       input.disabled = locked;
+      $("attach").disabled = locked;
       sendButton.disabled = locked || busy;
     }
     function autoresize() {
@@ -1341,6 +1447,9 @@
             case "confirm_upload_file":
             case "confirm_create_task":
             case "confirm_complete_task":
+            case "confirm_send_gmail":
+            case "confirm_create_google_event":
+            case "confirm_create_google_task":
               turn.closeBubble();
               showConfirmation(turn, event);
               return "confirm";
@@ -1479,24 +1588,143 @@
     }
 
     async function send(textOverride) {
-      const text = (textOverride ?? input.value).trim();
-      if (!text || busy || input.disabled) return;
+      if (busy || input.disabled) return;
+      if (attachment?.status === "uploading") {
+        toast("Vent til filen er uploadet.", "error");
+        return;
+      }
+      const file = attachment?.status === "ready" ? attachment : null;
+      // En fil kan sendes uden tekst; så beder vi om en generel analyse.
+      const text = (textOverride ?? input.value).trim() || (file ? "Analysér denne fil." : "");
+      if (!text) return;
 
       if (textOverride === undefined) {
         input.value = "";
         autoresize();
       }
+      if (file) {
+        addFileCard(file);
+        clearAttachment();
+      }
       addMessage("user", text);
-      conversation.push({ role: "user", content: text });
+      const userMessage = { role: "user", content: text };
+      conversation.push(userMessage);
 
       setBusy(true);
       const turn = createTurn({ userIndex: conversation.length - 1 });
-      const outcome = await streamInto(turn, "/api/chat", { conversationId: currentId || undefined, messages: conversation });
+      const outcome = await streamInto(turn, "/api/chat", {
+        conversationId: currentId || undefined,
+        messages: conversation,
+        fileId: file?.info.fileId,
+      });
+      // Fejlede beskeden helt, får brugeren filen tilbage, så næste forsøg også har den med.
+      if (outcome === "error" && file && !conversation.includes(userMessage) && !attachment) {
+        attachment = file;
+        renderAttachment();
+      }
       // Ved bekræftelse forbliver chatten optaget, indtil brugeren har svaret.
       if (outcome !== "confirm") {
         setBusy(false);
         if (!mobileQuery.matches) input.focus();
       }
+    }
+
+    // ---------- Fil-upload ----------
+
+    const fileIcon = (name) => (/\.(csv|xlsx?)$/i.test(name) ? "📊" : "📄");
+
+    function describeFile(info) {
+      if (info.textLength !== undefined) return `Tekst · ${info.textLength.toLocaleString("da-DK")} tegn`;
+      const rows = info.sheets.reduce((sum, s) => sum + s.rowCount, 0);
+      const parts = [`${rows.toLocaleString("da-DK")} ${rows === 1 ? "række" : "rækker"}`];
+      if (info.sheets.length > 1) parts.push(`${info.sheets.length} ark`);
+      return parts.join(" · ");
+    }
+
+    function renderAttachment() {
+      const bar = $("attachment-bar");
+      bar.replaceChildren();
+      bar.hidden = !attachment;
+      if (!attachment) return;
+
+      const chip = document.createElement("div");
+      chip.className = `attachment${attachment.status === "error" ? " error" : ""}`;
+      const icon = document.createElement("span");
+      icon.textContent = fileIcon(attachment.name);
+      icon.setAttribute("aria-hidden", "true");
+      const name = document.createElement("span");
+      name.className = "attachment-name";
+      name.textContent = attachment.name;
+      name.title = attachment.name;
+      const meta = document.createElement("span");
+      meta.className = "attachment-meta";
+      if (attachment.status === "uploading") meta.innerHTML = `Uploader ${DOTS}`;
+      else if (attachment.status === "error") meta.textContent = attachment.error;
+      else meta.textContent = describeFile(attachment.info);
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "attachment-remove";
+      remove.setAttribute("aria-label", "Fjern fil");
+      remove.textContent = "✕";
+      remove.addEventListener("click", () => {
+        clearAttachment();
+        input.focus();
+      });
+      chip.append(icon, name, meta, remove);
+      bar.append(chip);
+    }
+
+    function clearAttachment() {
+      attachment?.controller?.abort();
+      attachment = null;
+      renderAttachment();
+    }
+
+    async function uploadFile(file) {
+      clearAttachment();
+      if (file.size > 10 * 1024 * 1024) {
+        attachment = { status: "error", name: file.name, error: "Filen er for stor (max 10 MB)" };
+        renderAttachment();
+        return;
+      }
+      const current = { status: "uploading", name: file.name, controller: new AbortController() };
+      attachment = current;
+      renderAttachment();
+
+      const body = new FormData();
+      body.append("file", file);
+      try {
+        const res = await fetch("/api/upload", { method: "POST", body, signal: current.controller.signal });
+        const data = await res.json().catch(() => ({}));
+        if (attachment !== current) return;
+        if (!res.ok) throw new Error(data.error || `Upload fejlede (${res.status})`);
+        Object.assign(current, { status: "ready", info: data, controller: null });
+      } catch (err) {
+        if (attachment !== current || err.name === "AbortError") return;
+        Object.assign(current, { status: "error", error: err.message || "Upload fejlede", controller: null });
+      }
+      renderAttachment();
+    }
+
+    function addFileCard(file) {
+      const card = document.createElement("div");
+      card.className = "file-card";
+      const icon = document.createElement("span");
+      icon.className = "file-card-icon";
+      icon.setAttribute("aria-hidden", "true");
+      icon.textContent = fileIcon(file.name);
+      const text = document.createElement("div");
+      text.className = "file-card-text";
+      const name = document.createElement("span");
+      name.className = "file-card-name";
+      name.textContent = file.name;
+      const meta = document.createElement("span");
+      meta.className = "file-card-meta";
+      meta.textContent = describeFile(file.info);
+      text.append(name, meta);
+      card.append(icon, text);
+      messagesEl.appendChild(card);
+      updateWelcome();
     }
 
     // ---------- Samtaler ----------
@@ -1589,6 +1817,7 @@
     function resetChat() {
       messagesEl.replaceChildren();
       conversation = [];
+      clearAttachment();
       $("jump").hidden = true;
       updateWelcome();
     }
@@ -1749,7 +1978,7 @@
         if (link) link.hidden = !canConnect;
       };
       if (!connectors) {
-        for (const key of ["outlook", "slack", "sql"]) set(key, false, "Kunne ikke hente status", false);
+        for (const key of ["outlook", "slack", "google", "sql"]) set(key, false, "Kunne ikke hente status", false);
         return;
       }
       const DISABLED = "Ikke aktiveret af din organisation";
@@ -1763,6 +1992,12 @@
         set("slack", Boolean(slack.connected), slack.connected ? slack.teamName || "Forbundet" : "Ikke forbundet", !slack.connected);
       } else {
         set("slack", false, DISABLED, false);
+      }
+      const google = connectors.google || {};
+      if (enabled.includes("google")) {
+        set("google", Boolean(google.connected), google.connected ? "Google Workspace" : "Ikke forbundet", !google.connected);
+      } else {
+        set("google", false, DISABLED, false);
       }
       const sql = connectors.sql || {};
       const sqlText = sql.shared ? `${sql.sharedName || "SQL Server"} · Delt af din organisation` : sql.personal ? "Personlig forbindelse" : "Sættes op af administrator";
@@ -1803,8 +2038,8 @@
         const enabled = data.enabledPersonalConnectors || [];
         renderConnectors(data.connectors, enabled);
         const c = data.connectors;
-        if (c && !c.outlook && !c.slack?.connected && !c.sql?.personal && !c.sql?.shared) {
-          const names = enabled.map((k) => ({ outlook: "Outlook", slack: "Slack" })[k]).filter(Boolean);
+        if (c && !c.outlook && !c.slack?.connected && !c.google?.connected && !c.sql?.personal && !c.sql?.shared) {
+          const names = enabled.map((k) => ({ outlook: "Outlook", slack: "Slack", google: "Google" })[k]).filter(Boolean);
           $("welcome-hint").textContent = names.length
             ? `Tip: Forbind ${names.join(" eller ")} under Forbindelser nederst i sidepanelet for at komme i gang.`
             : "Din organisation har endnu ikke slået nogen forbindelser til – men du kan altid bede mig læse en webside.";
@@ -1833,6 +2068,13 @@
       }
     });
     input.addEventListener("input", autoresize);
+
+    $("attach").addEventListener("click", () => $("file-input").click());
+    $("file-input").addEventListener("change", (event) => {
+      const [file] = event.target.files;
+      event.target.value = ""; // samme fil kan vælges igen
+      if (file) uploadFile(file);
+    });
 
     for (const chip of document.querySelectorAll(".chip")) {
       chip.addEventListener("click", () => {
@@ -1879,6 +2121,12 @@
         connected: ["success", "Slack er forbundet. Du kan nu spørge til dine kanaler og beskeder."],
         cancelled: ["error", "Forbindelsen til Slack blev annulleret."],
         error: ["error", "Slack-forbindelsen fejlede. Prøv igen via Forbindelser."],
+      },
+      google: {
+        connected: ["success", "Google er forbundet. Du kan nu spørge til Gmail, kalender, Drive, kontakter og opgaver."],
+        partial: ["error", "Google er forbundet, men ikke alle tilladelser blev givet. Forbind igen og sæt flueben ved alle for at bruge alle funktioner."],
+        cancelled: ["error", "Forbindelsen til Google blev annulleret."],
+        error: ["error", "Google-forbindelsen fejlede. Prøv igen via Forbindelser."],
       },
       error: { admin: ["error", "Admin-siden kræver administrator-adgang."] },
     };

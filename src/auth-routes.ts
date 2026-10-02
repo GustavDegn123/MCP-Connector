@@ -11,6 +11,7 @@ import { upsertTokens } from "./supabase.js";
 import { requireEnv, SERVER_URL } from "./env.js";
 import { clearSessionCookie, getSessionUser, setSessionCookie } from "./session.js";
 import { exchangeSlackCode, getSlackAuthUrl, saveSlackToken, SLACK_CALLBACK_PATH, verifySlackState } from "./slack.js";
+import { exchangeGoogleCode, getGoogleAuthUrl, saveGoogleTokens, verifyGoogleState } from "./google.js";
 import {
   createUser,
   enabledPersonalConnectors,
@@ -259,6 +260,69 @@ authRouter.get("/slack/callback", async (req, res, next) => {
     }
     await saveSlackToken(pending.userId, slack.teamId, slack.teamName, slack.accessToken);
     res.redirect("/chat?slack=connected");
+  } catch (err) {
+    next(err);
+  }
+});
+
+// --- Connector: Google Workspace. Kobles på den indloggede bruger ---
+
+authRouter.get("/google/login", async (req, res, next) => {
+  try {
+    const user = await getSessionUser(req);
+    if (!user) {
+      res.redirect("/login");
+      return;
+    }
+    if (!connectorAllowed(user, "google")) {
+      res.status(403).type("text").send(personalConnectorDisabledMessage("google"));
+      return;
+    }
+    res.redirect(getGoogleAuthUrl(user.email));
+  } catch (err) {
+    next(err);
+  }
+});
+
+authRouter.get("/google/callback", async (req, res, next) => {
+  try {
+    const { code, state, error } = req.query as Record<string, string | undefined>;
+    if (error) {
+      res.redirect(`/chat?google=${error === "access_denied" ? "cancelled" : "error"}`);
+      return;
+    }
+
+    const pending = state ? verifyGoogleState(state) : null;
+    if (!code || !pending) {
+      res.status(400).type("text").send("Ugyldig eller udløbet Google-anmodning. Start forfra på /auth/google/login.");
+      return;
+    }
+
+    // Er der en session, skal den tilhøre samme bruger som startede flowet.
+    const sessionUser = await getSessionUser(req);
+    if (sessionUser && sessionUser.email !== pending.userId) {
+      res.status(403).type("text").send("Google-forbindelsen blev startet af en anden bruger. Start forfra på /auth/google/login.");
+      return;
+    }
+
+    // Kan være slået fra (eller brugeren deaktiveret), mens brugeren var hos Google.
+    const owner = await getUserByEmail(pending.userId);
+    if (!hasAccess(owner) || !connectorAllowed(owner, "google")) {
+      res.status(403).type("text").send(personalConnectorDisabledMessage("google"));
+      return;
+    }
+
+    let tokens: Awaited<ReturnType<typeof exchangeGoogleCode>>;
+    try {
+      tokens = await exchangeGoogleCode(code);
+    } catch (err) {
+      console.error("Google code exchange fejlede:", err);
+      res.redirect("/chat?google=error");
+      return;
+    }
+    await saveGoogleTokens(pending.userId, tokens.accessToken, tokens.refreshToken, tokens.expiresAt);
+    // Fravalgte tilladelser gør nogle tools ubrugelige; brugeren får besked i stedet for stille fejl senere.
+    res.redirect(`/chat?google=${tokens.missingScopes.length ? "partial" : "connected"}`);
   } catch (err) {
     next(err);
   }

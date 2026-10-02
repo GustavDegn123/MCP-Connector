@@ -26,6 +26,7 @@ export interface User {
 export interface ConnectorStatus {
   outlook: boolean;
   slack: { connected: boolean; teamName: string | null };
+  google: { connected: boolean };
   sql: { personal: boolean; shared: boolean; sharedName: string | null };
 }
 
@@ -69,6 +70,7 @@ export function enabledPersonalConnectors(user: User): PersonalConnector[] {
 const DISABLED_MESSAGES: Record<PersonalConnector, string> = {
   outlook: "Din organisation har ikke aktiveret Outlook-integration.",
   slack: "Din organisation har ikke aktiveret Slack-integration.",
+  google: "Din organisation har ikke aktiveret Google Workspace-integration.",
 };
 
 // Returnerer en forklaring, hvis connectoren ikke er tilladt for brugeren, ellers null.
@@ -149,25 +151,30 @@ export function activateUser(userId: string): Promise<User | null> {
   return setActive(userId, true);
 }
 
-// Tre opslag i alt (ét pr. tabel) uanset antal brugere.
+// Ét opslag pr. tabel uanset antal brugere.
 export async function getConnectorStatus(emails: string[]): Promise<Map<string, ConnectorStatus>> {
   const status = new Map<string, ConnectorStatus>(
-    emails.map((email) => [email, { outlook: false, slack: { connected: false, teamName: null }, sql: { personal: false, shared: false, sharedName: null } }]),
+    emails.map((email) => [
+      email,
+      { outlook: false, slack: { connected: false, teamName: null }, google: { connected: false }, sql: { personal: false, shared: false, sharedName: null } },
+    ]),
   );
   if (emails.length === 0) return status;
 
-  const [outlook, slack, sql] = await Promise.all([
+  const [outlook, slack, google, sql] = await Promise.all([
     supabase().from("oauth_tokens").select("user_id").eq("provider", "outlook").in("user_id", emails),
     supabase().from("slack_tokens").select("user_id, team_name, updated_at").in("user_id", emails).order("updated_at", { ascending: true }),
+    supabase().from("google_tokens").select("user_id").in("user_id", emails),
     supabase().from("sql_connections").select("user_id").in("user_id", emails),
   ]);
-  for (const result of [outlook, slack, sql]) {
+  for (const result of [outlook, slack, google, sql]) {
     if (result.error) throw new Error(`Kunne ikke hente forbindelser: ${result.error.message}`);
   }
 
   for (const row of outlook.data ?? []) status.get(row.user_id)!.outlook = true;
   // Sorteret stigende, så den senest forbundne Slack-workspace vinder (samme som getLatestSlackToken).
   for (const row of slack.data ?? []) status.get(row.user_id)!.slack = { connected: true, teamName: row.team_name };
+  for (const row of google.data ?? []) status.get(row.user_id)!.google = { connected: true };
   for (const row of sql.data ?? []) status.get(row.user_id)!.sql.personal = true;
 
   // Delte SQL-connectors: ét opslag for brugernes org_id og ét for orgernes connectors.
