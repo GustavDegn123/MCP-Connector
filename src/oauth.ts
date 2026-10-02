@@ -1,9 +1,12 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import express, { Router, type Request, type Response } from "express";
 import type { OAuthMetadata } from "@modelcontextprotocol/server";
 import { requireEnv, SERVER_URL } from "./env.js";
 import { getUserByEmail, hasAccess } from "./users.js";
 import { createMsalClient, SCOPES as MICROSOFT_SCOPES, toTokenSet } from "./graph.js";
+import { exchangeGoogleCode, getGoogleIdentityAuthUrl, saveGoogleTokens } from "./google.js";
 import {
   createClient,
   createCode,
@@ -18,6 +21,8 @@ import {
 
 const PROVIDER = "outlook";
 const MICROSOFT_CALLBACK = `${SERVER_URL}/oauth/callback`;
+const GOOGLE_CALLBACK = `${SERVER_URL}/oauth/callback/google`;
+const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public");
 
 const SCOPES = ["outlook"];
 // Refresh tokens ligger i mcp_tokens ved siden af access tokens; denne scope adskiller dem.
@@ -42,12 +47,15 @@ export const oauthMetadata: OAuthMetadata = {
 };
 
 // Det, vi skal huske fra Claudes /oauth/authorize til Microsofts /oauth/callback.
+type LoginProvider = "microsoft" | "google";
+
 interface PendingAuthorization {
   clientId: string;
   redirectUri: string;
   state?: string;
   codeChallenge: string;
   codeChallengeMethod: string;
+  provider: LoginProvider;
   exp: number;
 }
 
@@ -90,6 +98,88 @@ function redirectWith(res: Response, redirectUri: string, params: Record<string,
     if (value !== undefined) url.searchParams.set(key, value);
   }
   res.redirect(url.href);
+}
+
+async function pendingAuthorizationFromRequest(req: Request, res: Response): Promise<PendingAuthorization | null> {
+  const clientId = str(req.query.client_id);
+  const redirectUri = str(req.query.redirect_uri);
+  const state = str(req.query.state);
+
+  // Uden gyldig klient + redirect_uri må vi ikke redirecte nogen steder hen.
+  const client = clientId ? await getClient(clientId) : null;
+  if (!client) {
+    res.status(400).type("text").send("Ukendt client_id.");
+    return null;
+  }
+  if (!redirectUri || !client.redirectUris.includes(redirectUri)) {
+    res.status(400).type("text").send("redirect_uri matcher ikke klientens registrerede URIs.");
+    return null;
+  }
+
+  if (str(req.query.response_type) !== "code") {
+    redirectWith(res, redirectUri, { error: "unsupported_response_type", state });
+    return null;
+  }
+
+  const codeChallenge = str(req.query.code_challenge);
+  const codeChallengeMethod = str(req.query.code_challenge_method);
+  if (!codeChallenge || codeChallengeMethod !== "S256") {
+    redirectWith(res, redirectUri, {
+      error: "invalid_request",
+      error_description: "PKCE med code_challenge_method=S256 er påkrævet",
+      state,
+    });
+    return null;
+  }
+
+  return {
+    clientId: client.clientId,
+    redirectUri,
+    state,
+    codeChallenge,
+    codeChallengeMethod,
+    provider: "microsoft",
+    exp: Date.now() + STATE_TTL_MS,
+  };
+}
+
+async function createMcpAuthorizationCode(pending: PendingAuthorization, userId: string): Promise<string> {
+  const code = randomUUID();
+  await createCode({
+    code,
+    clientId: pending.clientId,
+    userId,
+    redirectUri: pending.redirectUri,
+    codeChallenge: pending.codeChallenge,
+    codeChallengeMethod: pending.codeChallengeMethod,
+    expiresAt: new Date(Date.now() + CODE_TTL_MS),
+  });
+  return code;
+}
+
+async function ensureAuthorizedEmail(res: Response, pending: PendingAuthorization, email: string): Promise<boolean> {
+  const user = await getUserByEmail(email);
+  if (!hasAccess(user)) {
+    console.warn(`Afvist login fra: ${email}`);
+    redirectWith(res, pending.redirectUri, {
+      error: "access_denied",
+      error_description: "Email not authorized",
+      state: pending.state,
+    });
+    return false;
+  }
+  return true;
+}
+
+async function getGoogleEmail(accessToken: string): Promise<string> {
+  const response = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!response.ok) throw new Error(`Kunne ikke hente Google userinfo (${response.status})`);
+  const profile = (await response.json()) as { email?: unknown; verified_email?: unknown };
+  const email = typeof profile.email === "string" ? profile.email.toLowerCase() : undefined;
+  if (!email) throw new Error("Kunne ikke finde brugerens email i Google-svaret");
+  return email;
 }
 
 function tokenError(res: Response, status: number, error: string, description: string): void {
@@ -192,53 +282,38 @@ oauthRouter.post("/oauth/register", async (req, res, next) => {
 
 oauthRouter.get("/oauth/authorize", async (req, res, next) => {
   try {
-    const clientId = str(req.query.client_id);
-    const redirectUri = str(req.query.redirect_uri);
-    const state = str(req.query.state);
+    const pending = await pendingAuthorizationFromRequest(req, res);
+    if (!pending) return;
+    res.sendFile(path.join(PUBLIC_DIR, "oauth-login.html"));
+  } catch (err) {
+    next(err);
+  }
+});
 
-    // Uden gyldig klient + redirect_uri må vi ikke redirecte nogen steder hen.
-    const client = clientId ? await getClient(clientId) : null;
-    if (!client) {
-      res.status(400).type("text").send("Ukendt client_id.");
-      return;
-    }
-    if (!redirectUri || !client.redirectUris.includes(redirectUri)) {
-      res.status(400).type("text").send("redirect_uri matcher ikke klientens registrerede URIs.");
-      return;
-    }
-
-    if (str(req.query.response_type) !== "code") {
-      redirectWith(res, redirectUri, { error: "unsupported_response_type", state });
-      return;
-    }
-
-    const codeChallenge = str(req.query.code_challenge);
-    const codeChallengeMethod = str(req.query.code_challenge_method);
-    if (!codeChallenge || codeChallengeMethod !== "S256") {
-      redirectWith(res, redirectUri, {
-        error: "invalid_request",
-        error_description: "PKCE med code_challenge_method=S256 er påkrævet",
-        state,
-      });
-      return;
-    }
-
-    const microsoftState = signState({
-      clientId: client.clientId,
-      redirectUri,
-      state,
-      codeChallenge,
-      codeChallengeMethod,
-      exp: Date.now() + STATE_TTL_MS,
-    });
+oauthRouter.get("/oauth/authorize/microsoft", async (req, res, next) => {
+  try {
+    const pending = await pendingAuthorizationFromRequest(req, res);
+    if (!pending) return;
+    pending.provider = "microsoft";
 
     const url = await createMsalClient().getAuthCodeUrl({
       scopes: MICROSOFT_SCOPES,
       redirectUri: MICROSOFT_CALLBACK,
       responseMode: "query",
-      state: microsoftState,
+      state: signState(pending),
     });
     res.redirect(url);
+  } catch (err) {
+    next(err);
+  }
+});
+
+oauthRouter.get("/oauth/authorize/google", async (req, res, next) => {
+  try {
+    const pending = await pendingAuthorizationFromRequest(req, res);
+    if (!pending) return;
+    pending.provider = "google";
+    res.redirect(getGoogleIdentityAuthUrl(signState(pending), GOOGLE_CALLBACK));
   } catch (err) {
     next(err);
   }
@@ -250,6 +325,10 @@ oauthRouter.get("/oauth/callback", async (req, res, next) => {
     const pending = rawState ? verifyState(rawState) : null;
     if (!pending) {
       res.status(400).type("text").send("Ugyldig eller udløbet login-anmodning. Start forfra fra Claude.");
+      return;
+    }
+    if (pending.provider !== "microsoft") {
+      res.status(400).type("text").send("Forkert callback til login-provider.");
       return;
     }
 
@@ -276,30 +355,48 @@ oauthRouter.get("/oauth/callback", async (req, res, next) => {
     if (!email) throw new Error("Kunne ikke finde brugerens email i Microsoft-svaret");
 
     // Adgang styres af users-tabellen (invite-only); Microsoft-kontoens email skal være inviteret og aktiv.
-    const user = await getUserByEmail(email);
-    if (!hasAccess(user)) {
-      console.warn(`Afvist login fra: ${email}`);
+    if (!(await ensureAuthorizedEmail(res, pending, email))) return;
+
+    await upsertTokens(email, PROVIDER, tokens.accessToken, tokens.refreshToken, tokens.expiresAt);
+
+    const code = await createMcpAuthorizationCode(pending, email);
+
+    redirectWith(res, pending.redirectUri, { code, state: pending.state });
+  } catch (err) {
+    next(err);
+  }
+});
+
+oauthRouter.get("/oauth/callback/google", async (req, res, next) => {
+  try {
+    const rawState = str(req.query.state);
+    const pending = rawState ? verifyState(rawState) : null;
+    if (!pending) {
+      res.status(400).type("text").send("Ugyldig eller udløbet login-anmodning. Start forfra fra Claude.");
+      return;
+    }
+    if (pending.provider !== "google") {
+      res.status(400).type("text").send("Forkert callback til login-provider.");
+      return;
+    }
+
+    const googleCode = str(req.query.code);
+    if (!googleCode) {
       redirectWith(res, pending.redirectUri, {
         error: "access_denied",
-        error_description: "Email not authorized",
+        error_description: str(req.query.error_description) ?? str(req.query.error) ?? "Login blev afbrudt",
         state: pending.state,
       });
       return;
     }
 
-    await upsertTokens(email, PROVIDER, tokens.accessToken, tokens.refreshToken, tokens.expiresAt);
+    const tokens = await exchangeGoogleCode(googleCode, GOOGLE_CALLBACK);
+    const email = await getGoogleEmail(tokens.accessToken);
+    if (!(await ensureAuthorizedEmail(res, pending, email))) return;
 
-    const code = randomUUID();
-    await createCode({
-      code,
-      clientId: pending.clientId,
-      userId: email,
-      redirectUri: pending.redirectUri,
-      codeChallenge: pending.codeChallenge,
-      codeChallengeMethod: pending.codeChallengeMethod,
-      expiresAt: new Date(Date.now() + CODE_TTL_MS),
-    });
+    await saveGoogleTokens(email, tokens.accessToken, tokens.refreshToken, tokens.expiresAt);
 
+    const code = await createMcpAuthorizationCode(pending, email);
     redirectWith(res, pending.redirectUri, { code, state: pending.state });
   } catch (err) {
     next(err);

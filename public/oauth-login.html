@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="da">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Vælg login-metode · G&amp;A Consulting</title>
+  <meta name="color-scheme" content="light">
+  <meta name="robots" content="noindex">
+  <style>
+    :root {
+      --bg: #f7fbfa;
+      --surface: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #0f766e;
+      --accent-soft: rgba(20, 184, 166, 0.12);
+      --border: #d9e7e4;
+      --shadow: 0 20px 60px rgba(15, 23, 42, 0.08);
+      --microsoft: #2563eb;
+      --google-red: #ea4335;
+      --google-yellow: #fbbc05;
+      --google-green: #34a853;
+      --google-blue: #4285f4;
+      --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      background:
+        radial-gradient(ellipse 75% 50% at 50% 0%, rgba(20, 184, 166, 0.16), transparent 70%),
+        var(--bg);
+      color: var(--muted);
+      font-family: var(--font);
+      font-size: 15px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      height: 60px;
+      padding: 0 18px;
+      border-bottom: 1px solid rgba(15, 118, 110, 0.12);
+      background: rgba(255, 255, 255, 0.72);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+    }
+
+    .logo {
+      color: var(--text);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      text-decoration: none;
+    }
+
+    main {
+      flex: 1;
+      display: grid;
+      place-items: center;
+      padding: 44px 16px 88px;
+    }
+
+    .panel {
+      width: 100%;
+      max-width: 420px;
+      padding: 34px 26px 28px;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: var(--surface);
+      box-shadow: var(--shadow);
+    }
+
+    h1 {
+      margin: 0 0 24px;
+      color: var(--text);
+      font-size: 28px;
+      font-weight: 750;
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+    }
+
+    .actions {
+      display: grid;
+      gap: 12px;
+    }
+
+    .provider {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      min-height: 58px;
+      padding: 0 16px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: #fff;
+      color: var(--text);
+      font-weight: 700;
+      text-decoration: none;
+      transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+    }
+
+    .provider:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.08);
+    }
+
+    .provider:focus-visible {
+      outline: 3px solid var(--accent-soft);
+      outline-offset: 3px;
+    }
+
+    .provider.microsoft:hover { border-color: rgba(37, 99, 235, 0.55); }
+    .provider.google:hover { border-color: rgba(234, 67, 53, 0.42); }
+
+    .icon {
+      flex: none;
+      display: grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      font-size: 18px;
+      line-height: 1;
+    }
+
+    .microsoft .icon {
+      background: rgba(37, 99, 235, 0.1);
+      color: var(--microsoft);
+    }
+
+    .google .icon {
+      position: relative;
+      overflow: hidden;
+      background:
+        linear-gradient(90deg, var(--google-blue) 0 25%, var(--google-red) 25% 50%, var(--google-yellow) 50% 75%, var(--google-green) 75% 100%);
+      color: #fff;
+      font-weight: 800;
+    }
+
+    @media (min-width: 640px) {
+      header { padding: 0 24px; }
+      .panel { padding: 38px 32px 30px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      * { transition: none !important; }
+      .provider:hover { transform: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="logo" href="/">G&amp;A Consulting</a>
+  </header>
+
+  <main>
+    <section class="panel" aria-labelledby="title">
+      <h1 id="title">Vælg login-metode</h1>
+      <div class="actions">
+        <a class="provider microsoft" id="microsoft" href="/oauth/authorize/microsoft">
+          <span class="icon" aria-hidden="true">⊞</span>
+          <span>Log ind med Microsoft</span>
+        </a>
+        <a class="provider google" id="google" href="/oauth/authorize/google">
+          <span class="icon" aria-hidden="true">G</span>
+          <span>Log ind med Google</span>
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const query = window.location.search;
+    document.getElementById("microsoft").href = `/oauth/authorize/microsoft${query}`;
+    document.getElementById("google").href = `/oauth/authorize/google${query}`;
+  </script>
+</body>
+</html>

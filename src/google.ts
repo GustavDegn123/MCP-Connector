@@ -12,6 +12,7 @@ export const GOOGLE_SCOPES = [
   "https://www.googleapis.com/auth/tasks",
 ];
 export const GOOGLE_CALLBACK_PATH = "/auth/google/callback";
+export const GOOGLE_IDENTITY_SCOPES = ["openid", "email", "profile"];
 export const GOOGLE_NOT_CONNECTED = "Ingen Google-forbindelse. Forbind din Google-konto via Forbindelser i topmenuen.";
 const GOOGLE_RECONNECT = `Forbind igen via ${SERVER_URL}/auth/google/login.`;
 
@@ -21,11 +22,11 @@ const EXPIRY_BUFFER_MS = 5 * 60 * 1000;
 
 export type GoogleAuth = InstanceType<typeof google.auth.OAuth2>;
 
-function oauthClient(): GoogleAuth {
+function oauthClient(redirectUri = `${SERVER_URL}${GOOGLE_CALLBACK_PATH}`): GoogleAuth {
   return new google.auth.OAuth2(
     requireEnv("GOOGLE_CLIENT_ID"),
     requireEnv("GOOGLE_CLIENT_SECRET"),
-    `${SERVER_URL}${GOOGLE_CALLBACK_PATH}`,
+    redirectUri,
   );
 }
 
@@ -74,14 +75,24 @@ export function getGoogleAuthUrl(userId: string): string {
   });
 }
 
+export function getGoogleIdentityAuthUrl(state: string, redirectUri: string): string {
+  return oauthClient(redirectUri).generateAuthUrl({
+    scope: GOOGLE_IDENTITY_SCOPES,
+    access_type: "offline",
+    prompt: "consent",
+    include_granted_scopes: true,
+    state,
+  });
+}
+
 export interface GoogleTokens {
   accessToken: string;
   refreshToken: string;
   expiresAt: Date;
 }
 
-export async function exchangeGoogleCode(code: string): Promise<GoogleTokens & { missingScopes: string[] }> {
-  const { tokens } = await oauthClient().getToken(code);
+export async function exchangeGoogleCode(code: string, redirectUri?: string): Promise<GoogleTokens & { missingScopes: string[] }> {
+  const { tokens } = await oauthClient(redirectUri).getToken(code);
   if (!tokens.access_token) throw new Error("Google returnerede intet access token");
   if (!tokens.refresh_token) throw new Error("Google returnerede intet refresh token – mangler access_type=offline/prompt=consent?");
   // Brugeren kan fravælge enkelte tilladelser på Googles samtykkeside.
