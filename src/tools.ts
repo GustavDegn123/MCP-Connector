@@ -1,7 +1,10 @@
 import type { AuthInfo, McpServer, ToolAnnotations } from "@modelcontextprotocol/server";
+import { GraphError, ResponseType } from "@microsoft/microsoft-graph-client";
 import { WebAPIPlatformError, type WebClient } from "@slack/web-api";
+import * as cheerio from "cheerio";
 import * as z from "zod/v4";
-import { createGraphClient, OutlookNotConnectedError, refreshTokenIfNeeded } from "./graph.js";
+import { SERVER_URL } from "./env.js";
+import { createGraphClient, OutlookNotConnectedError, refreshTokenIfNeeded, WORK_ACCOUNTS } from "./graph.js";
 import { withSlackClient } from "./slack.js";
 import { personalConnectorBlocked } from "./users.js";
 import { executeReadOnlyQuery, formatTable, withUserPool } from "./sql.js";
@@ -77,6 +80,103 @@ export const searchEventsSchema = z.object({
   query: z.string().min(1).describe("Tekst der skal indgå i emnet"),
   top: z.number().int().min(1).max(50).default(10)
     .describe("Antal resultater (max 50)"),
+});
+
+const drivePathInput = z.string().max(1024);
+
+export const listFilesSchema = z.object({
+  path: drivePathInput.default("/").describe('Mappesti i OneDrive, fx "/" (roden) eller "Dokumenter/Projekter"'),
+  top: z.number().int().min(1).max(50).default(20).describe("Antal filer (max 50)"),
+});
+
+export const readFileSchema = z.object({
+  path: drivePathInput.min(1).describe('Filsti i OneDrive, fx "Dokumenter/noter.txt"'),
+});
+
+export const searchFilesSchema = z.object({
+  query: z.string().min(1).max(500).describe("Søgetekst (filnavn eller indhold)"),
+  top: z.number().int().min(1).max(25).default(10).describe("Antal resultater (max 25)"),
+});
+
+export const uploadFileSchema = z.object({
+  path: drivePathInput.min(1).describe('Filsti inkl. filnavn, fx "Dokumenter/referat.md". Overskriver hvis filen findes'),
+  content: z.string().max(1_000_000).describe("Filens tekstindhold"),
+});
+
+export const listContactsSchema = z.object({
+  top: z.number().int().min(1).max(50).default(20).describe("Antal kontakter (max 50)"),
+  search: z.string().min(1).max(200).optional().describe("Filtrer på navn, email eller firma"),
+});
+
+export const getContactSchema = z.object({
+  id: z.string().min(1).describe("Kontakt-id fra list_contacts"),
+});
+
+export const listTaskListsSchema = z.object({});
+
+export const listTasksSchema = z.object({
+  listId: z.string().min(1).describe("Liste-id fra list_task_lists"),
+  status: z.enum(["all", "notStarted", "inProgress", "completed"]).default("all").describe("Filtrer på status"),
+});
+
+export const createTaskSchema = z.object({
+  listId: z.string().min(1).describe("Liste-id fra list_task_lists"),
+  title: z.string().min(1).max(400).describe("Opgavens titel"),
+  dueDate: z.iso.date().optional().describe("Deadline som ISO-dato, fx 2026-10-15"),
+  importance: z.enum(["low", "normal", "high"]).optional().describe("Vigtighed"),
+  body: z.string().max(20_000).optional().describe("Noter til opgaven"),
+});
+
+export const completeTaskSchema = z.object({
+  listId: z.string().min(1).describe("Liste-id fra list_task_lists"),
+  taskId: z.string().min(1).describe("Opgave-id fra list_tasks"),
+});
+
+const siteId = z.string().min(1).max(500).describe("Site-id fra list_sharepoint_sites");
+
+export const listSharepointSitesSchema = z.object({
+  search: z.string().min(1).max(200).optional().describe("Søg efter site-navn. Udelad for alle sites"),
+});
+
+export const listSiteFilesSchema = z.object({
+  siteId,
+  path: drivePathInput.default("/").describe('Mappesti i sitets dokumentbibliotek, fx "/" (roden) eller "Projekter/2026"'),
+  top: z.number().int().min(1).max(50).default(20).describe("Antal filer (max 50)"),
+});
+
+export const readSharepointFileSchema = z.object({
+  siteId,
+  path: drivePathInput.min(1).describe('Filsti i sitets dokumentbibliotek, fx "Projekter/plan.md"'),
+});
+
+export const searchSharepointSchema = z.object({
+  query: z.string().min(1).max(500).describe("Søgetekst (filnavn eller indhold)"),
+  siteId: siteId.optional().describe("Begræns til ét site (id fra list_sharepoint_sites). Udelad for alle sites"),
+  top: z.number().int().min(1).max(25).default(10).describe("Antal resultater (max 25)"),
+});
+
+export const listSharepointListsSchema = z.object({ siteId });
+
+export const readSharepointListSchema = z.object({
+  siteId,
+  listId: z.string().min(1).max(500).describe("Liste-id fra list_sharepoint_lists"),
+  top: z.number().int().min(1).max(100).default(20).describe("Antal rækker (max 100)"),
+});
+
+export const listTeamsSchema = z.object({});
+
+export const listTeamChannelsSchema = z.object({
+  teamId: z.string().min(1).describe("Team-id fra list_teams"),
+});
+
+export const readTeamsMessagesSchema = z.object({
+  teamId: z.string().min(1).describe("Team-id fra list_teams"),
+  channelId: z.string().min(1).describe("Kanal-id fra list_team_channels"),
+  top: z.number().int().min(1).max(50).default(20).describe("Antal beskeder (max 50)"),
+});
+
+export const listChatsSchema = z.object({
+  top: z.number().int().min(1).max(50).default(20).describe("Antal chats (max 50)"),
 });
 
 export const listSchemasSchema = z.object({});
@@ -358,6 +458,544 @@ export async function searchEvents(
     .get();
 
   return JSON.stringify((res.value ?? []).map(toEventSummary), null, 2);
+}
+
+function formatGraphTime(iso: string | undefined): string | undefined {
+  if (!iso) return undefined;
+  return new Intl.DateTimeFormat("da-DK", { dateStyle: "short", timeStyle: "short", timeZone: DEFAULT_TIME_ZONE })
+    .format(new Date(iso));
+}
+
+const nonEmpty = (values: (string | null | undefined)[] | undefined) => {
+  const filtered = (values ?? []).filter((v): v is string => !!v);
+  return filtered.length > 0 ? filtered : undefined;
+};
+
+// --- OneDrive ---
+
+const MAX_READ_BYTES = 1024 * 1024;
+const TEXT_EXTENSIONS = [".txt", ".md", ".csv", ".json", ".xml", ".html", ".log"];
+
+function cleanDrivePath(path: string): string {
+  const segments = path.split("/").map((s) => s.trim()).filter(Boolean);
+  if (segments.some((s) => s === "." || s === "..")) throw new Error('Stien må ikke indeholde "." eller ".."');
+  return segments.join("/");
+}
+
+const ONEDRIVE = "/me/drive";
+
+// Stier URL-kodes pr. segment, så mellemrum, # og ? i filnavne ikke ødelægger Graph-URL'en.
+// drive er OneDrive (/me/drive) eller et SharePoint-dokumentbibliotek (/sites/{id}/drive).
+function driveUrl(path: string, suffix?: string, drive = ONEDRIVE): string {
+  const clean = cleanDrivePath(path);
+  if (!clean) return suffix ? `${drive}/root/${suffix}` : `${drive}/root`;
+  const encoded = clean.split("/").map(encodeURIComponent).join("/");
+  return suffix ? `${drive}/root:/${encoded}:/${suffix}` : `${drive}/root:/${encoded}`;
+}
+
+function formatSize(bytes: number | undefined): string | undefined {
+  if (bytes === undefined || bytes === null) return undefined;
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+const isTextFile = (name: string) => TEXT_EXTENSIONS.some((ext) => name.toLowerCase().endsWith(ext));
+
+function toFileSummary(f: any) {
+  return {
+    name: f.name,
+    type: f.folder ? "mappe" : "fil",
+    size: f.folder ? undefined : formatSize(f.size),
+    items: f.folder?.childCount,
+    modified: formatGraphTime(f.lastModifiedDateTime),
+    webUrl: f.webUrl,
+  };
+}
+
+// parentReference.path ser ud som "/drive/root:/Dokumenter" (OneDrive) eller "/drives/{id}/root:/Mappe" (SharePoint);
+// den mangler ofte i søgeresultater.
+function parentFolder(f: any): string | undefined {
+  const raw: string | undefined = f.parentReference?.path;
+  const match = raw?.match(/^\/drives?(?:\/[^/]+)?\/root:(.*)$/);
+  if (!match) return undefined;
+  try {
+    return decodeURIComponent(match[1]!) || "/";
+  } catch {
+    return match[1] || "/";
+  }
+}
+
+export async function listFiles(accessToken: string, { path, top }: z.output<typeof listFilesSchema>): Promise<string> {
+  const res = await createGraphClient(accessToken)
+    .api(driveUrl(path, "children"))
+    .top(top)
+    .select("name,size,lastModifiedDateTime,folder,file,webUrl")
+    .get();
+  return JSON.stringify({ path: `/${cleanDrivePath(path)}`, items: (res.value ?? []).map(toFileSummary) }, null, 2);
+}
+
+export async function readFile(accessToken: string, { path }: z.output<typeof readFileSchema>): Promise<string> {
+  return readDriveFile(accessToken, ONEDRIVE, path, "list_files");
+}
+
+// Fælles for OneDrive og SharePoint: kun tekstfiler under 1 MB læses, ellers metadata + webUrl.
+async function readDriveFile(accessToken: string, drive: string, path: string, listTool: string): Promise<string> {
+  const client = createGraphClient(accessToken);
+  const item = await client.api(driveUrl(path, undefined, drive)).select("name,size,file,folder,webUrl,lastModifiedDateTime").get();
+  if (item.folder) return `"${path}" er en mappe. Brug ${listTool} for at se indholdet.`;
+
+  const meta = {
+    name: item.name,
+    size: formatSize(item.size),
+    modified: formatGraphTime(item.lastModifiedDateTime),
+    mimeType: item.file?.mimeType,
+    webUrl: item.webUrl,
+  };
+  // webUrl kræver login; Graphs pre-autentificerede download-URL deles ikke, da alle med linket kan hente filen.
+  if (!isTextFile(item.name)) {
+    return JSON.stringify({ ...meta, note: `Kun tekstfiler (${TEXT_EXTENSIONS.join(", ")}) kan læses. Åbn eller download filen via webUrl.` }, null, 2);
+  }
+  if (item.size > MAX_READ_BYTES) {
+    return JSON.stringify({ ...meta, note: "Filen er over 1 MB og kan ikke læses her. Åbn eller download den via webUrl." }, null, 2);
+  }
+
+  const content: string = await client.api(driveUrl(path, "content", drive)).responseType(ResponseType.TEXT).get();
+  return `${JSON.stringify(meta, null, 2)}\n\n--- Indhold ---\n${content}`;
+}
+
+export async function searchFiles(accessToken: string, { query, top }: z.output<typeof searchFilesSchema>): Promise<string> {
+  const q = encodeURIComponent(query.replace(/'/g, "''"));
+  const res = await createGraphClient(accessToken)
+    .api(`/me/drive/root/search(q='${q}')`)
+    .top(top)
+    .select("name,size,lastModifiedDateTime,webUrl,parentReference,folder")
+    .get();
+
+  return JSON.stringify((res.value ?? []).map((f: any) => ({ ...toFileSummary(f), folder: parentFolder(f) })), null, 2);
+}
+
+export async function uploadFile(accessToken: string, { path, content }: z.output<typeof uploadFileSchema>): Promise<string> {
+  const clean = cleanDrivePath(path);
+  const name = clean.split("/").at(-1) ?? "";
+  if (!clean) throw new Error("Angiv en filsti inkl. filnavn, fx Dokumenter/noter.txt");
+  // Kun tekstformater, så en Word- eller Excel-fil ikke kan overskrives med ren tekst.
+  if (!isTextFile(name)) throw new Error(`Kun tekstfiler kan gemmes (${TEXT_EXTENSIONS.join(", ")}).`);
+
+  const item = await createGraphClient(accessToken)
+    .api(driveUrl(clean, "content"))
+    .header("Content-Type", "text/plain; charset=utf-8")
+    .put(Buffer.from(content, "utf8"));
+  return JSON.stringify({ status: "Filen er gemt", name: item.name, path: `/${clean}`, size: formatSize(item.size), webUrl: item.webUrl }, null, 2);
+}
+
+// Til bekræftelsesboksen: true/false, eller undefined hvis det ikke kunne afgøres.
+export async function driveFileExists(accessToken: string, path: string): Promise<boolean | undefined> {
+  try {
+    await createGraphClient(accessToken).api(driveUrl(path)).select("id").get();
+    return true;
+  } catch (err) {
+    return err instanceof GraphError && err.statusCode === 404 ? false : undefined;
+  }
+}
+
+// --- Kontakter ---
+
+const CONTACT_SEARCH_LIMIT = 500;
+
+function toContactSummary(c: any) {
+  return {
+    id: c.id,
+    name: c.displayName,
+    emails: nonEmpty(c.emailAddresses?.map((e: any) => e.address)),
+    phones: nonEmpty([...(c.businessPhones ?? []), c.mobilePhone]),
+    company: c.companyName || undefined,
+    title: c.jobTitle || undefined,
+  };
+}
+
+export async function listContacts(accessToken: string, { top, search }: z.output<typeof listContactsSchema>): Promise<string> {
+  const request = createGraphClient(accessToken)
+    .api("/me/contacts")
+    .select("id,displayName,emailAddresses,businessPhones,mobilePhone,companyName,jobTitle")
+    .orderby("displayName");
+
+  if (!search) {
+    const res = await request.top(top).get();
+    return JSON.stringify((res.value ?? []).map(toContactSummary), null, 2);
+  }
+
+  // /me/contacts understøtter ikke contains() eller $search pålideligt, så der filtreres her – også på email og firma.
+  const res = await request.top(CONTACT_SEARCH_LIMIT).get();
+  const needle = search.toLowerCase();
+  const matches = (res.value ?? [])
+    .map(toContactSummary)
+    .filter((c: ReturnType<typeof toContactSummary>) =>
+      [c.name, c.company, ...(c.emails ?? [])].some((v) => v?.toLowerCase().includes(needle)),
+    );
+  const note = res["@odata.nextLink"] ? `Søgningen dækkede de første ${CONTACT_SEARCH_LIMIT} kontakter.` : undefined;
+  return JSON.stringify({ note, contacts: matches.slice(0, top) }, null, 2);
+}
+
+function formatAddress(a: any): string | undefined {
+  if (!a) return undefined;
+  const line = [a.street, [a.postalCode, a.city].filter(Boolean).join(" "), a.state, a.countryOrRegion].filter(Boolean).join(", ");
+  return line || undefined;
+}
+
+export async function getContact(accessToken: string, { id }: z.output<typeof getContactSchema>): Promise<string> {
+  const c = await createGraphClient(accessToken).api(`/me/contacts/${encodeURIComponent(id)}`).get();
+  return JSON.stringify(
+    {
+      id: c.id,
+      name: c.displayName,
+      givenName: c.givenName || undefined,
+      surname: c.surname || undefined,
+      nickname: c.nickName || undefined,
+      title: c.jobTitle || undefined,
+      department: c.department || undefined,
+      company: c.companyName || undefined,
+      office: c.officeLocation || undefined,
+      manager: c.manager || undefined,
+      emails: nonEmpty(c.emailAddresses?.map((e: any) => (e.name && e.name !== e.address ? `${e.name} <${e.address}>` : e.address))),
+      businessPhones: nonEmpty(c.businessPhones),
+      mobilePhone: c.mobilePhone || undefined,
+      homePhones: nonEmpty(c.homePhones),
+      businessAddress: formatAddress(c.businessAddress),
+      homeAddress: formatAddress(c.homeAddress),
+      website: c.businessHomePage || undefined,
+      birthday: c.birthday?.slice(0, 10),
+      categories: nonEmpty(c.categories),
+      notes: c.personalNotes || undefined,
+    },
+    null,
+    2,
+  );
+}
+
+// --- To Do ---
+
+const MAX_TASKS = 100;
+const taskUrl = (listId: string, taskId?: string) =>
+  `/me/todo/lists/${encodeURIComponent(listId)}/tasks${taskId ? `/${encodeURIComponent(taskId)}` : ""}`;
+
+export async function listTaskLists(accessToken: string): Promise<string> {
+  const res = await createGraphClient(accessToken).api("/me/todo/lists").select("id,displayName,wellknownListName").get();
+  return JSON.stringify(
+    (res.value ?? []).map((l: any) => ({ id: l.id, name: l.displayName, default: l.wellknownListName === "defaultList" || undefined })),
+    null,
+    2,
+  );
+}
+
+export async function listTasks(accessToken: string, { listId, status }: z.output<typeof listTasksSchema>): Promise<string> {
+  let request = createGraphClient(accessToken)
+    .api(taskUrl(listId))
+    .select("id,title,status,importance,dueDateTime,body")
+    .top(MAX_TASKS);
+  if (status !== "all") request = request.filter(`status eq '${status}'`);
+  const res = await request.get();
+
+  return JSON.stringify(
+    (res.value ?? []).map((t: any) => {
+      const body = (t.body?.contentType === "html" ? htmlToText(t.body.content ?? "") : t.body?.content ?? "").trim();
+      return {
+        id: t.id,
+        title: t.title,
+        status: t.status,
+        importance: t.importance,
+        due: t.dueDateTime?.dateTime?.slice(0, 10),
+        preview: body ? (body.length > 200 ? `${body.slice(0, 200)}…` : body) : undefined,
+      };
+    }),
+    null,
+    2,
+  );
+}
+
+export async function createTask(accessToken: string, args: z.output<typeof createTaskSchema>): Promise<string> {
+  const t = await createGraphClient(accessToken)
+    .api(taskUrl(args.listId))
+    .post({
+      title: args.title,
+      ...(args.importance && { importance: args.importance }),
+      ...(args.dueDate && { dueDateTime: { dateTime: `${args.dueDate}T00:00:00`, timeZone: DEFAULT_TIME_ZONE } }),
+      ...(args.body && { body: { content: args.body, contentType: "text" } }),
+    });
+  return JSON.stringify(
+    { status: "Opgaven er oprettet", id: t.id, title: t.title, importance: t.importance, due: t.dueDateTime?.dateTime?.slice(0, 10) },
+    null,
+    2,
+  );
+}
+
+export async function completeTask(accessToken: string, { listId, taskId }: z.output<typeof completeTaskSchema>): Promise<string> {
+  const t = await createGraphClient(accessToken).api(taskUrl(listId, taskId)).patch({ status: "completed" });
+  return JSON.stringify({ status: "Opgaven er markeret som fuldført", id: t.id, title: t.title }, null, 2);
+}
+
+// Navne til bekræftelsesboksen; undefined hvis opslaget fejler (boksen viser så id'et).
+export async function taskListName(accessToken: string, listId: string): Promise<string | undefined> {
+  try {
+    const l = await createGraphClient(accessToken).api(`/me/todo/lists/${encodeURIComponent(listId)}`).select("displayName").get();
+    return l.displayName;
+  } catch {
+    return undefined;
+  }
+}
+
+export async function taskTitle(accessToken: string, listId: string, taskId: string): Promise<string | undefined> {
+  try {
+    const t = await createGraphClient(accessToken).api(taskUrl(listId, taskId)).select("title").get();
+    return t.title;
+  } catch {
+    return undefined;
+  }
+}
+
+// --- SharePoint ---
+
+const workAccountRequired = (product: string) =>
+  `${product} kræver en Microsoft-arbejds- eller skolekonto. Denne server er sat op til personlige Microsoft-konti (AZURE_TENANT_ID=consumers).`;
+const SHAREPOINT_UNAVAILABLE = workAccountRequired("SharePoint");
+const MAX_CELL_CHARS = 200;
+// Interne felter som SharePoint altid returnerer på list items; de siger intet om data.
+const SYSTEM_LIST_FIELDS = new Set([
+  "ContentType", "Edit", "LinkTitle", "LinkTitleNoMenu", "ItemChildCount", "FolderChildCount", "Attachments",
+  "AppAuthorLookupId", "AppEditorLookupId", "AuthorLookupId", "EditorLookupId", "DocIcon",
+]);
+
+// Site-id'er har formen "host,guid,guid"; kommaerne skal stå ukodet i Graph-URL'en.
+const siteUrl = (id: string) => `/sites/${encodeURIComponent(id).replace(/%2C/gi, ",")}`;
+
+export async function listSharepointSites(accessToken: string, { search }: z.output<typeof listSharepointSitesSchema>): Promise<string> {
+  if (!WORK_ACCOUNTS) return SHAREPOINT_UNAVAILABLE;
+  const res = await createGraphClient(accessToken)
+    .api("/sites")
+    .query({ search: search ?? "*" })
+    .select("id,displayName,webUrl,description")
+    .get();
+  return JSON.stringify(
+    (res.value ?? []).map((s: any) => ({ id: s.id, name: s.displayName, webUrl: s.webUrl, description: s.description || undefined })),
+    null,
+    2,
+  );
+}
+
+export async function listSiteFiles(accessToken: string, { siteId, path, top }: z.output<typeof listSiteFilesSchema>): Promise<string> {
+  if (!WORK_ACCOUNTS) return SHAREPOINT_UNAVAILABLE;
+  const res = await createGraphClient(accessToken)
+    .api(driveUrl(path, "children", `${siteUrl(siteId)}/drive`))
+    .top(top)
+    .select("name,size,lastModifiedDateTime,folder,file,webUrl,createdBy,lastModifiedBy")
+    .get();
+  return JSON.stringify(
+    {
+      path: `/${cleanDrivePath(path)}`,
+      items: (res.value ?? []).map((f: any) => ({
+        ...toFileSummary(f),
+        modifiedBy: f.lastModifiedBy?.user?.displayName ?? f.createdBy?.user?.displayName,
+      })),
+    },
+    null,
+    2,
+  );
+}
+
+export async function readSharepointFile(accessToken: string, { siteId, path }: z.output<typeof readSharepointFileSchema>): Promise<string> {
+  if (!WORK_ACCOUNTS) return SHAREPOINT_UNAVAILABLE;
+  return readDriveFile(accessToken, `${siteUrl(siteId)}/drive`, path, "list_site_files");
+}
+
+export async function searchSharepoint(accessToken: string, { query, siteId, top }: z.output<typeof searchSharepointSchema>): Promise<string> {
+  if (!WORK_ACCOUNTS) return SHAREPOINT_UNAVAILABLE;
+  const client = createGraphClient(accessToken);
+
+  let items: any[];
+  if (siteId) {
+    const q = encodeURIComponent(query.replace(/'/g, "''"));
+    const res = await client
+      .api(`${siteUrl(siteId)}/drive/root/search(q='${q}')`)
+      .top(top)
+      .select("name,size,lastModifiedDateTime,webUrl,parentReference,folder")
+      .get();
+    items = res.value ?? [];
+  } else {
+    const res = await client.api("/search/query").post({
+      requests: [{ entityTypes: ["driveItem"], query: { queryString: query }, from: 0, size: top }],
+    });
+    items = (res.value?.[0]?.hitsContainers ?? []).flatMap((c: any) => c.hits ?? []).map((h: any) => h.resource);
+  }
+  if (items.length === 0) return `Ingen filer matcher "${query}"${siteId ? " i dette site" : ""}.`;
+
+  // Søgeresultater har kun siteId; navnene slås op én gang pr. site.
+  const siteIds = [...new Set(items.map((f) => f.parentReference?.siteId).filter(Boolean))] as string[];
+  const siteNames = new Map<string, string>();
+  await Promise.all(
+    siteIds.map(async (id) => {
+      try {
+        const site = await client.api(siteUrl(id)).select("displayName").get();
+        if (site.displayName) siteNames.set(id, site.displayName);
+      } catch {
+        // Site-navnet er kun pynt; resultatet vises uden.
+      }
+    }),
+  );
+
+  return JSON.stringify(
+    items.map((f) => ({ ...toFileSummary(f), folder: parentFolder(f), site: siteNames.get(f.parentReference?.siteId) })),
+    null,
+    2,
+  );
+}
+
+export async function listSharepointLists(accessToken: string, { siteId }: z.output<typeof listSharepointListsSchema>): Promise<string> {
+  if (!WORK_ACCOUNTS) return SHAREPOINT_UNAVAILABLE;
+  const res = await createGraphClient(accessToken)
+    .api(`${siteUrl(siteId)}/lists`)
+    .select("id,displayName,description,lastModifiedDateTime,list")
+    .get();
+  // Skjulte lister er SharePoints egne systemlister (fx stilbiblioteker og formularskabeloner).
+  const lists = (res.value ?? []).filter((l: any) => !l.list?.hidden);
+  return JSON.stringify(
+    lists.map((l: any) => ({
+      id: l.id,
+      name: l.displayName,
+      description: l.description || undefined,
+      type: l.list?.template,
+      modified: formatGraphTime(l.lastModifiedDateTime),
+    })),
+    null,
+    2,
+  );
+}
+
+function formatListValue(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  let text: string;
+  if (Array.isArray(value)) {
+    text = value.map((v) => (v && typeof v === "object" ? (v.LookupValue ?? JSON.stringify(v)) : String(v))).join(", ");
+  } else if (typeof value === "object") {
+    text = (value as any).LookupValue ?? (value as any).Email ?? JSON.stringify(value);
+  } else if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(value)) {
+    text = formatGraphTime(value) ?? value;
+  } else {
+    text = String(value);
+  }
+  // Linjeskift og | ville ødelægge markdown-tabellen.
+  text = text.replace(/\s*\n\s*/g, " ").replace(/\|/g, "\\|");
+  return text.length > MAX_CELL_CHARS ? `${text.slice(0, MAX_CELL_CHARS)}…` : text;
+}
+
+export async function readSharepointList(
+  accessToken: string,
+  { siteId, listId, top }: z.output<typeof readSharepointListSchema>,
+): Promise<string> {
+  if (!WORK_ACCOUNTS) return SHAREPOINT_UNAVAILABLE;
+  const client = createGraphClient(accessToken);
+  const list = `${siteUrl(siteId)}/lists/${encodeURIComponent(listId)}`;
+  const [itemsRes, columnsRes] = await Promise.all([
+    client.api(`${list}/items`).expand("fields").top(top).get(),
+    // Kolonnernes visningsnavne; felterne hedder internt fx "field_1" eller "Kunde_x0020_navn".
+    client.api(`${list}/columns`).select("name,displayName").get().catch(() => ({ value: [] })),
+  ]);
+  const displayNames = new Map<string, string>((columnsRes.value ?? []).map((c: any) => [c.name, c.displayName]));
+
+  const rows: Record<string, unknown>[] = (itemsRes.value ?? []).map((i: any) => i.fields ?? {});
+  if (rows.length === 0) return "Listen er tom.";
+
+  const keys: string[] = [];
+  for (const row of rows) {
+    for (const key of Object.keys(row)) {
+      if (key.startsWith("@") || key.startsWith("_") || SYSTEM_LIST_FIELDS.has(key) || keys.includes(key)) continue;
+      keys.push(key);
+    }
+  }
+  const lines = [
+    `| ${keys.map((k) => formatListValue(displayNames.get(k) ?? k)).join(" | ")} |`,
+    `| ${keys.map(() => "---").join(" | ")} |`,
+    ...rows.map((row) => `| ${keys.map((k) => formatListValue(row[k])).join(" | ")} |`),
+  ];
+  const more = itemsRes["@odata.nextLink"] ? `\n\n[Viser de første ${rows.length} rækker. Listen har flere.]` : "";
+  return `${rows.length} ${rows.length === 1 ? "række" : "rækker"}:\n\n${lines.join("\n")}${more}`;
+}
+
+// --- Teams ---
+
+const TEAMS_UNAVAILABLE = workAccountRequired("Teams");
+
+function htmlToText(html: string): string {
+  const $ = cheerio.load(html.replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|h[1-6])>/gi, "\n"));
+  return $.root().text().replace(/\n{3,}/g, "\n\n").trim();
+}
+
+export async function listTeams(accessToken: string): Promise<string> {
+  if (!WORK_ACCOUNTS) return TEAMS_UNAVAILABLE;
+  const res = await createGraphClient(accessToken).api("/me/joinedTeams").select("id,displayName,description").get();
+  return JSON.stringify(
+    (res.value ?? []).map((t: any) => ({ id: t.id, name: t.displayName, description: t.description || undefined })),
+    null,
+    2,
+  );
+}
+
+export async function listTeamChannels(accessToken: string, { teamId }: z.output<typeof listTeamChannelsSchema>): Promise<string> {
+  if (!WORK_ACCOUNTS) return TEAMS_UNAVAILABLE;
+  const res = await createGraphClient(accessToken)
+    .api(`/teams/${encodeURIComponent(teamId)}/channels`)
+    .select("id,displayName,description")
+    .get();
+  return JSON.stringify(
+    (res.value ?? []).map((c: any) => ({ id: c.id, name: c.displayName, description: c.description || undefined })),
+    null,
+    2,
+  );
+}
+
+export async function readTeamsMessages(
+  accessToken: string,
+  { teamId, channelId, top }: z.output<typeof readTeamsMessagesSchema>,
+): Promise<string> {
+  if (!WORK_ACCOUNTS) return TEAMS_UNAVAILABLE;
+  const res = await createGraphClient(accessToken)
+    .api(`/teams/${encodeURIComponent(teamId)}/channels/${encodeURIComponent(channelId)}/messages`)
+    .top(top)
+    .get();
+
+  // Graph returnerer nyeste først og blander systembeskeder (fx "X tilføjede Y") ind.
+  const messages = (res.value ?? []).filter((m: any) => m.messageType === "message" && !m.deletedDateTime).reverse();
+  return JSON.stringify(
+    messages.map((m: any) => ({
+      from: m.from?.user?.displayName ?? m.from?.application?.displayName ?? "ukendt",
+      time: formatGraphTime(m.createdDateTime),
+      subject: m.subject || undefined,
+      text: m.body?.contentType === "html" ? htmlToText(m.body.content ?? "") : (m.body?.content ?? ""),
+    })),
+    null,
+    2,
+  );
+}
+
+export async function listChats(accessToken: string, { top }: z.output<typeof listChatsSchema>): Promise<string> {
+  if (!WORK_ACCOUNTS) return TEAMS_UNAVAILABLE;
+  // Members med, da 1:1-chats ikke har et emne – ellers kan de ikke skelnes.
+  const res = await createGraphClient(accessToken)
+    .api("/me/chats")
+    .top(top)
+    .select("id,topic,chatType,lastUpdatedDateTime")
+    .expand("members")
+    .get();
+  const chats = [...(res.value ?? [])].sort((a: any, b: any) => (b.lastUpdatedDateTime ?? "").localeCompare(a.lastUpdatedDateTime ?? ""));
+  return JSON.stringify(
+    chats.map((c: any) => ({
+      type: c.chatType,
+      topic: c.topic || undefined,
+      members: nonEmpty(c.members?.map((m: any) => m.displayName)),
+      lastUpdated: formatGraphTime(c.lastUpdatedDateTime),
+    })),
+    null,
+    2,
+  );
 }
 
 // --- SQL Server-kald: tager brugerens id; forbindelsen slås op i sql_connections ---
@@ -852,7 +1490,16 @@ function defineTool<S extends z.ZodObject>(tool: ToolSpec<S, string>): Connector
         if (err instanceof OutlookNotConnectedError) return err.message;
         throw err;
       }
-      return tool.run(accessToken, args);
+      try {
+        return await tool.run(accessToken, args);
+      } catch (err) {
+        // 403 skyldes typisk manglende samtykke hos brugere, der forbandt før OneDrive, To Do osv. kom til.
+        if (err instanceof GraphError && err.statusCode === 403) {
+          return `Microsoft afviste adgangen (${err.message}). Hvis du forbandt Microsoft 365, før denne funktion kom til, ` +
+            `skal du forbinde igen via ${SERVER_URL}/auth/microsoft/connect for at give de nye tilladelser.`;
+        }
+        throw err;
+      }
     },
   };
 }
@@ -936,6 +1583,151 @@ export const connectorTools: ConnectorTool[] = [
     annotations: { readOnlyHint: true },
     run: searchEvents,
   }),
+  // --- OneDrive ---
+  defineTool({
+    name: "list_files",
+    description: "Viser filer og mapper i OneDrive",
+    schema: listFilesSchema,
+    annotations: { readOnlyHint: true },
+    run: listFiles,
+  }),
+  defineTool({
+    name: "read_file",
+    description: "Læser indholdet af en tekstfil fra OneDrive (.txt, .md, .csv, .json, .xml, .html, .log; max 1 MB)",
+    schema: readFileSchema,
+    annotations: { readOnlyHint: true },
+    run: readFile,
+  }),
+  defineTool({
+    name: "search_files",
+    description: "Søger i OneDrive-filer på navn og indhold",
+    schema: searchFilesSchema,
+    annotations: { readOnlyHint: true },
+    run: searchFiles,
+  }),
+  defineTool({
+    name: "upload_file",
+    description: "Opretter eller overskriver en tekstfil i OneDrive",
+    schema: uploadFileSchema,
+    annotations: { destructiveHint: true },
+    run: uploadFile,
+  }),
+  // --- Kontakter ---
+  defineTool({
+    name: "list_contacts",
+    description: "Viser brugerens Outlook-kontakter, evt. filtreret på navn, email eller firma",
+    schema: listContactsSchema,
+    annotations: { readOnlyHint: true },
+    run: listContacts,
+  }),
+  defineTool({
+    name: "get_contact",
+    description: "Henter alle detaljer om en kontakt",
+    schema: getContactSchema,
+    annotations: { readOnlyHint: true },
+    run: getContact,
+  }),
+  // --- To Do ---
+  defineTool({
+    name: "list_task_lists",
+    description: "Viser brugerens Microsoft To Do-opgavelister",
+    schema: listTaskListsSchema,
+    annotations: { readOnlyHint: true },
+    run: listTaskLists,
+  }),
+  defineTool({
+    name: "list_tasks",
+    description: "Viser opgaver i en To Do-liste",
+    schema: listTasksSchema,
+    annotations: { readOnlyHint: true },
+    run: listTasks,
+  }),
+  defineTool({
+    name: "create_task",
+    description: "Opretter en ny opgave i en To Do-liste",
+    schema: createTaskSchema,
+    annotations: { destructiveHint: false, openWorldHint: true },
+    run: createTask,
+  }),
+  defineTool({
+    name: "complete_task",
+    description: "Markerer en To Do-opgave som fuldført",
+    schema: completeTaskSchema,
+    annotations: { destructiveHint: false },
+    run: completeTask,
+  }),
+  // --- SharePoint ---
+  defineTool({
+    name: "list_sharepoint_sites",
+    description: "Viser SharePoint-sites brugeren har adgang til",
+    schema: listSharepointSitesSchema,
+    annotations: { readOnlyHint: true },
+    run: listSharepointSites,
+  }),
+  defineTool({
+    name: "list_site_files",
+    description: "Viser filer og mapper i et SharePoint-dokumentbibliotek",
+    schema: listSiteFilesSchema,
+    annotations: { readOnlyHint: true },
+    run: listSiteFiles,
+  }),
+  defineTool({
+    name: "read_sharepoint_file",
+    description: "Læser indholdet af en tekstfil fra SharePoint",
+    schema: readSharepointFileSchema,
+    annotations: { readOnlyHint: true },
+    run: readSharepointFile,
+  }),
+  defineTool({
+    name: "search_sharepoint",
+    description: "Søger i filer på tværs af SharePoint",
+    schema: searchSharepointSchema,
+    annotations: { readOnlyHint: true },
+    run: searchSharepoint,
+  }),
+  defineTool({
+    name: "list_sharepoint_lists",
+    description: "Viser lister i et SharePoint-site",
+    schema: listSharepointListsSchema,
+    annotations: { readOnlyHint: true },
+    run: listSharepointLists,
+  }),
+  defineTool({
+    name: "read_sharepoint_list",
+    description: "Læser data fra en SharePoint-liste",
+    schema: readSharepointListSchema,
+    annotations: { readOnlyHint: true },
+    run: readSharepointList,
+  }),
+  // --- Teams ---
+  defineTool({
+    name: "list_teams",
+    description: "Viser de Teams brugeren er medlem af",
+    schema: listTeamsSchema,
+    annotations: { readOnlyHint: true },
+    run: listTeams,
+  }),
+  defineTool({
+    name: "list_team_channels",
+    description: "Viser kanaler i et Team",
+    schema: listTeamChannelsSchema,
+    annotations: { readOnlyHint: true },
+    run: listTeamChannels,
+  }),
+  defineTool({
+    name: "read_teams_messages",
+    description: "Læser de seneste beskeder i en Teams-kanal",
+    schema: readTeamsMessagesSchema,
+    annotations: { readOnlyHint: true },
+    run: readTeamsMessages,
+  }),
+  defineTool({
+    name: "list_chats",
+    description: "Viser brugerens Teams 1:1- og gruppechats",
+    schema: listChatsSchema,
+    annotations: { readOnlyHint: true },
+    run: listChats,
+  }),
   defineUserTool({
     name: "list_schemas",
     description: "Viser tilgængelige database-schemas",
@@ -972,7 +1764,7 @@ export const connectorTools: ConnectorTool[] = [
     run: listChannels,
   }),
   defineSlackTool({
-    name: "read_channel_messages",
+    name: "read_slack_messages",
     description: "Læser de seneste beskeder i en Slack-kanal",
     schema: readChannelMessagesSchema,
     annotations: { readOnlyHint: true },

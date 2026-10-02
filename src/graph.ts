@@ -8,9 +8,34 @@ import { Client } from "@microsoft/microsoft-graph-client";
 import { requireEnv, SERVER_URL } from "./env.js";
 import { getTokens, upsertTokens } from "./supabase.js";
 
-export const SCOPES = ["Mail.Read", "Mail.Send", "Calendars.Read", "Calendars.ReadWrite", "offline_access"];
-// Brugere der loggede ind før kalender-scopes kom til, har kun givet samtykke til mail.
-const MAIL_ONLY_SCOPES = ["Mail.Read", "Mail.Send", "offline_access"];
+const TENANT_ID = process.env.AZURE_TENANT_ID || "consumers";
+
+// Teams og SharePoint findes kun for arbejds-/skolekonti. Personlige Microsoft-konti (tenant "consumers")
+// kan ikke give samtykke til dem, så de bedes der ikke om – ellers kan hele login'et fejle.
+export const WORK_ACCOUNTS = TENANT_ID !== "consumers";
+const WORK_ACCOUNT_SCOPES = ["Sites.Read.All", "Chat.Read", "ChannelMessage.Read.All", "Team.ReadBasic.All"];
+
+// Bruges både af /auth/microsoft/connect (auth-routes.ts) og MCP-login'et (oauth.ts).
+export const SCOPES = [
+  "Mail.Read",
+  "Mail.Send",
+  "Calendars.Read",
+  "Calendars.ReadWrite",
+  "Files.Read",
+  "Files.ReadWrite",
+  "Contacts.Read",
+  "Tasks.ReadWrite",
+  ...(WORK_ACCOUNTS ? WORK_ACCOUNT_SCOPES : []),
+  "offline_access",
+  "openid",
+  "email",
+  "profile",
+];
+// Ældre samtykker: brugere der forbandt før nye scopes kom til, beholder adgangen indtil de forbinder igen.
+const LEGACY_SCOPE_SETS = [
+  ["Mail.Read", "Mail.Send", "Calendars.Read", "Calendars.ReadWrite", "offline_access"],
+  ["Mail.Read", "Mail.Send", "offline_access"],
+];
 
 const PROVIDER = "outlook";
 // Forny lidt før udløb, så et token ikke dør midt i et Graph-kald.
@@ -25,12 +50,11 @@ export interface TokenSet {
 // En frisk instans pr. token-udveksling, så dens in-memory cache kun
 // indeholder netop det refresh token, vi skal trække ud bagefter.
 export function createMsalClient(): ConfidentialClientApplication {
-  const tenantId = process.env.AZURE_TENANT_ID || "consumers";
   return new ConfidentialClientApplication({
     auth: {
       clientId: requireEnv("AZURE_CLIENT_ID"),
       clientSecret: requireEnv("AZURE_CLIENT_SECRET"),
-      authority: `https://login.microsoftonline.com/${tenantId}`,
+      authority: `https://login.microsoftonline.com/${TENANT_ID}`,
     },
     system: {
       loggerOptions: {
@@ -91,13 +115,16 @@ export async function refreshTokenIfNeeded(userId: string): Promise<string> {
   }
 
   const msal = createMsalClient();
-  let result: AuthenticationResult | null;
-  try {
-    result = await msal.acquireTokenByRefreshToken({ refreshToken: tokens.refreshToken, scopes: SCOPES });
-  } catch (err) {
-    // Manglende kalender-samtykke må ikke slå mail ihjel; kalender-tools fejler så indtil næste login.
-    if (!(err instanceof InteractionRequiredAuthError)) throw err;
-    result = await msal.acquireTokenByRefreshToken({ refreshToken: tokens.refreshToken, scopes: MAIL_ONLY_SCOPES });
+  // Manglende samtykke til nye scopes må ikke slå mail ihjel; de nye tools fejler så indtil næste login.
+  const scopeSets = [SCOPES, ...LEGACY_SCOPE_SETS];
+  let result: AuthenticationResult | null = null;
+  for (const [i, scopes] of scopeSets.entries()) {
+    try {
+      result = await msal.acquireTokenByRefreshToken({ refreshToken: tokens.refreshToken, scopes });
+      break;
+    } catch (err) {
+      if (!(err instanceof InteractionRequiredAuthError) || i === scopeSets.length - 1) throw err;
+    }
   }
   const fresh = toTokenSet(msal, result, tokens.refreshToken);
 

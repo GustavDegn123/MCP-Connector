@@ -3,7 +3,7 @@ import express, { Router, type Request, type Response } from "express";
 import type { OAuthMetadata } from "@modelcontextprotocol/server";
 import { requireEnv, SERVER_URL } from "./env.js";
 import { getUserByEmail, hasAccess } from "./users.js";
-import { createMsalClient, toTokenSet } from "./graph.js";
+import { createMsalClient, SCOPES as MICROSOFT_SCOPES, toTokenSet } from "./graph.js";
 import {
   createClient,
   createCode,
@@ -17,7 +17,6 @@ import {
 } from "./supabase.js";
 
 const PROVIDER = "outlook";
-const MICROSOFT_SCOPES = ["Mail.Read", "Mail.Send", "Calendars.Read", "Calendars.ReadWrite", "offline_access", "openid", "email"];
 const MICROSOFT_CALLBACK = `${SERVER_URL}/oauth/callback`;
 
 const SCOPES = ["outlook"];

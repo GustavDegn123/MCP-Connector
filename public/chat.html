@@ -1018,12 +1018,32 @@
       get_event: "📅 Læser begivenhed…",
       search_events: "🔍 Søger i kalender…",
       create_event: "📅 Opretter begivenhed…",
+      list_files: "📁 Henter filer…",
+      read_file: "📄 Læser fil…",
+      search_files: "🔍 Søger i filer…",
+      upload_file: "📁 Gemmer fil…",
+      list_contacts: "👤 Henter kontakter…",
+      get_contact: "👤 Henter kontaktinfo…",
+      list_task_lists: "✅ Henter opgavelister…",
+      list_tasks: "✅ Henter opgaver…",
+      create_task: "✅ Opretter opgave…",
+      complete_task: "✅ Fuldfører opgave…",
+      list_sharepoint_sites: "🏢 Henter SharePoint-sites…",
+      list_site_files: "📁 Henter filer…",
+      read_sharepoint_file: "📄 Læser fil…",
+      search_sharepoint: "🔍 Søger i SharePoint…",
+      list_sharepoint_lists: "📋 Henter lister…",
+      read_sharepoint_list: "📋 Læser listedata…",
+      list_teams: "👥 Henter Teams…",
+      list_team_channels: "👥 Henter kanaler…",
+      read_teams_messages: "👥 Læser Teams-beskeder…",
+      list_chats: "💬 Henter chats…",
       list_schemas: "🗄️ Henter schemas…",
       list_tables: "🗄️ Henter tabeller…",
       describe_table: "🗄️ Læser tabelstruktur…",
       query_database: "🗄️ Kører forespørgsel…",
       list_channels: "💬 Henter Slack-kanaler…",
-      read_channel_messages: "💬 Læser Slack-beskeder…",
+      read_slack_messages: "💬 Læser Slack-beskeder…",
       search_slack: "🔍 Søger i Slack…",
       post_slack_message: "💬 Sender Slack-besked…",
       read_webpage: "🌐 Læser webside…",
@@ -1076,6 +1096,38 @@
         body: (d) => d.text || "(tom besked)",
         outcome: (ok) => (ok ? "Du bekræftede beskeden." : "Du annullerede beskeden."),
         note: (ok) => (ok ? "[Brugeren bekræftede Slack-beskeden.]" : "[Brugeren annullerede Slack-beskeden.]"),
+      },
+      confirm_upload_file: {
+        title: "Gem denne fil i OneDrive?",
+        confirmLabel: "Gem",
+        rows: (d) => [
+          ["Fil", d.path],
+          ["Handling", d.overwrite === true ? "⚠️ Overskriver eksisterende fil" : d.overwrite === false ? "Opretter ny fil" : ""],
+        ],
+        body: (d) => d.content || "(tom fil)",
+        outcome: (ok) => (ok ? "Du bekræftede gemningen." : "Du annullerede gemningen."),
+        note: (ok) => (ok ? "[Brugeren bekræftede gemningen af filen i OneDrive.]" : "[Brugeren annullerede gemningen af filen i OneDrive.]"),
+      },
+      confirm_create_task: {
+        title: "Opret denne opgave?",
+        confirmLabel: "Opret",
+        rows: (d) => [
+          ["Opgave", d.title],
+          ["Liste", d.list],
+          ["Deadline", d.dueDate ? new Intl.DateTimeFormat("da-DK", { dateStyle: "long" }).format(new Date(`${d.dueDate}T12:00:00`)) : ""],
+          ["Vigtighed", { low: "Lav", normal: "Normal", high: "Høj" }[d.importance] || ""],
+        ],
+        body: (d) => d.body || null,
+        outcome: (ok) => (ok ? "Du bekræftede oprettelsen." : "Du annullerede oprettelsen."),
+        note: (ok) => (ok ? "[Brugeren bekræftede oprettelsen af opgaven.]" : "[Brugeren annullerede oprettelsen af opgaven.]"),
+      },
+      confirm_complete_task: {
+        title: "Markér opgaven som fuldført?",
+        confirmLabel: "Fuldfør",
+        rows: (d) => [["Opgave", d.title], ["Liste", d.list]],
+        body: () => null,
+        outcome: (ok) => (ok ? "Du markerede opgaven som fuldført." : "Du annullerede."),
+        note: (ok) => (ok ? "[Brugeren bekræftede, at opgaven markeres som fuldført.]" : "[Brugeren annullerede fuldførelsen af opgaven.]"),
       },
     };
     const DOTS = '<span class="dots" aria-hidden="true"><span></span><span></span><span></span></span>';
@@ -1286,6 +1338,9 @@
             case "confirm_send":
             case "confirm_create_event":
             case "confirm_slack_post":
+            case "confirm_upload_file":
+            case "confirm_create_task":
+            case "confirm_complete_task":
               turn.closeBubble();
               showConfirmation(turn, event);
               return "confirm";
@@ -1699,7 +1754,7 @@
       }
       const DISABLED = "Ikke aktiveret af din organisation";
       if (enabled.includes("outlook")) {
-        set("outlook", connectors.outlook, connectors.outlook ? "Mail og kalender" : "Ikke forbundet", !connectors.outlook);
+        set("outlook", connectors.outlook, connectors.outlook ? "Microsoft 365" : "Ikke forbundet", !connectors.outlook);
       } else {
         set("outlook", false, DISABLED, false);
       }
@@ -1816,7 +1871,7 @@
     // Tilbage fra en connector-OAuth (eller en afvist admin-side): vis resultatet én gang.
     const RESULT_MESSAGES = {
       outlook: {
-        connected: ["success", "Outlook er forbundet. Du kan nu spørge til din mail og kalender."],
+        connected: ["success", "Microsoft 365 er forbundet. Du kan nu spørge til mail, kalender, filer, kontakter og opgaver."],
         cancelled: ["error", "Forbindelsen til Outlook blev annulleret."],
         error: ["error", "Outlook-forbindelsen fejlede. Prøv igen via Forbindelser."],
       },
