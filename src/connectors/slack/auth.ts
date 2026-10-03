@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { WebAPIPlatformError, WebClient } from "@slack/web-api";
-import { requireEnv, SERVER_URL } from "./env.js";
-import { getLatestSlackToken, upsertSlackToken } from "./supabase.js";
+import { requireEnv, SERVER_URL } from "../../lib/env.js";
+import { getLatestSlackToken, upsertSlackToken } from "../../db/supabase.js";
 
 // User scopes (ikke bot scopes): search:read findes kun som user scope.
 export const SLACK_USER_SCOPES = ["channels:history", "channels:read", "chat:write", "search:read", "users:read"];
@@ -9,7 +9,7 @@ export const SLACK_CALLBACK_PATH = "/auth/slack/callback";
 export const SLACK_NOT_CONFIGURED = `Ingen Slack-forbindelse konfigureret. Forbind din Slack via ${SERVER_URL}/auth/slack/login.`;
 const STATE_TTL_MS = 10 * 60 * 1000;
 
-// --- Signeret state (som Microsoft-flowet i oauth.ts): overlever på tværs af Fly-maskiner uden lager ---
+// --- Signeret state (som google/auth.ts): overlever på tværs af Fly-maskiner uden lager ---
 
 interface SlackState {
   userId: string;

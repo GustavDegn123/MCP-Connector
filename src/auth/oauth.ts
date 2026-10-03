@@ -4,10 +4,10 @@ import { fileURLToPath } from "node:url";
 import express, { Router, type Request, type Response } from "express";
 import type { OAuthMetadata } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
-import { SERVER_URL } from "./env.js";
-import { sendMagicLinkEmail } from "./email.js";
+import { SERVER_URL } from "../lib/env.js";
+import { sendMagicLinkEmail } from "../lib/email.js";
 import { getSessionUser, setSessionCookie } from "./session.js";
-import { enabledPersonalConnectors, getConnectorStatus, getUserByEmail, hasAccess, updateLastLogin, type User } from "./users.js";
+import { getConnectorStatus, getUserByEmail, hasAccess, updateLastLogin, type User } from "../db/users.js";
 import {
   consumeOAuthPending,
   createClient,
@@ -23,9 +23,9 @@ import {
   markCodeUsed,
   type OAuthParams,
   type OAuthPending,
-} from "./supabase.js";
+} from "../db/supabase.js";
 
-const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public");
+const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "public");
 
 const SCOPES = ["outlook"];
 // Refresh tokens ligger i mcp_tokens ved siden af access tokens; denne scope adskiller dem.
@@ -148,14 +148,14 @@ async function completeAuthorization(res: Response, pendingToken: string, email:
   redirectWith(res, pending.params.redirectUri, { code, state: pending.params.state });
 }
 
-async function connectionStatus(email: string): Promise<{ outlook: boolean; google: boolean; slack: boolean }> {
+export async function connectionStatus(email: string): Promise<{ outlook: boolean; google: boolean; slack: boolean }> {
   const status = (await getConnectorStatus([email])).get(email);
   return { outlook: Boolean(status?.outlook), google: Boolean(status?.google.connected), slack: Boolean(status?.slack.connected) };
 }
 
 // Connection-siden og dens API kræver både pending-token og en session for samme email –
 // ellers kunne en, der kender pending-URL'en, koble sine egne konti på en andens login.
-async function pendingForSession(req: Request): Promise<{ user: User; pending: OAuthPending; token: string } | null> {
+export async function pendingForSession(req: Request): Promise<{ user: User; pending: OAuthPending; token: string } | null> {
   const token = req.query.pending;
   if (!isPendingToken(token)) return null;
   const user = await getSessionUser(req);
@@ -376,21 +376,6 @@ oauthRouter.get("/oauth/connect", async (req, res, next) => {
       return;
     }
     res.sendFile(path.join(PUBLIC_DIR, "oauth-connect.html"));
-  } catch (err) {
-    next(err);
-  }
-});
-
-oauthRouter.get("/api/connections", async (req, res, next) => {
-  try {
-    res.set("Cache-Control", "no-store");
-    // Med pending skal anmodningen passe til sessionen; uden bruges sessionen alene.
-    const user = req.query.pending !== undefined ? (await pendingForSession(req))?.user : await getSessionUser(req);
-    if (!user) {
-      res.status(401).json({ error: "Ikke logget ind" });
-      return;
-    }
-    res.json({ ...(await connectionStatus(user.email)), enabled: enabledPersonalConnectors(user) });
   } catch (err) {
     next(err);
   }

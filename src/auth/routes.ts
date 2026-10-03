@@ -4,14 +4,14 @@ import { fileURLToPath } from "node:url";
 import express, { Router } from "express";
 import { CryptoProvider } from "@azure/msal-node";
 import * as z from "zod/v4";
-import { createMsalClient, SCOPES, toTokenSet } from "./graph.js";
-import { sendMagicLinkEmail } from "./email.js";
+import { createMsalClient, SCOPES, toTokenSet } from "../connectors/microsoft/auth.js";
+import { sendMagicLinkEmail } from "../lib/email.js";
 import { createMagicLink, verifyMagicLink } from "./magic-link.js";
-import { upsertTokens } from "./supabase.js";
-import { requireEnv, SERVER_URL } from "./env.js";
+import { upsertTokens } from "../db/supabase.js";
+import { requireEnv, SERVER_URL } from "../lib/env.js";
 import { clearSessionCookie, getSessionUser, setSessionCookie } from "./session.js";
-import { exchangeSlackCode, getSlackAuthUrl, saveSlackToken, SLACK_CALLBACK_PATH, verifySlackState } from "./slack.js";
-import { exchangeGoogleCode, getGoogleAuthUrl, saveGoogleTokens, verifyGoogleState } from "./google.js";
+import { exchangeSlackCode, getSlackAuthUrl, saveSlackToken, SLACK_CALLBACK_PATH, verifySlackState } from "../connectors/slack/auth.js";
+import { exchangeGoogleCode, getGoogleAuthUrl, saveGoogleTokens, verifyGoogleState } from "../connectors/google/auth.js";
 import {
   createUser,
   enabledPersonalConnectors,
@@ -20,8 +20,8 @@ import {
   personalConnectorDisabledMessage,
   updateLastLogin,
   type User,
-} from "./users.js";
-import type { PersonalConnector } from "./organizations.js";
+} from "../db/users.js";
+import type { PersonalConnector } from "../db/organizations.js";
 import { connectPageUrl, isPendingToken } from "./oauth.js";
 
 function connectorAllowed(user: User, connector: PersonalConnector): boolean {
@@ -39,7 +39,7 @@ function connectDone(pending: string | undefined, connector: PersonalConnector, 
 
 const PROVIDER = "outlook";
 const STATE_TTL_MS = 10 * 60 * 1000;
-const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public");
+const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "public");
 
 // state -> PKCE verifier + den bruger, der startede flowet. In-memory er nok med én instans.
 const pendingConnects = new Map<string, { verifier: string; userId: string; pending?: string; createdAt: number }>();

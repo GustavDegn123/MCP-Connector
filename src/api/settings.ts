@@ -1,8 +1,8 @@
 import { Router } from "express";
 import * as z from "zod/v4";
-import { requireSession } from "./session.js";
-import { encryptSecret, testConnectionConfig } from "./sql.js";
-import { deleteSqlConnection, getSqlConnection, upsertSqlConnection } from "./supabase.js";
+import { requireSession } from "../auth/session.js";
+import { encryptSecret, testConnectionConfig } from "../connectors/sql/connection.js";
+import { deleteSqlConnection, getSqlConnection, upsertSqlConnection } from "../db/supabase.js";
 
 const sqlConnectionSchema = z.object({
   host: z.string().trim().min(1).max(255),

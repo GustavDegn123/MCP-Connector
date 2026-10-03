@@ -1,9 +1,9 @@
 import sql from "mssql";
-import { getSqlConnection } from "./supabase.js";
-import { getActiveOrgConnector } from "./organizations.js";
-import { getUserByEmail } from "./users.js";
-export { encryptSecret } from "./secrets.js";
-import { decryptSecret } from "./secrets.js";
+import { getSqlConnection } from "../../db/supabase.js";
+import { getActiveOrgConnector } from "../../db/organizations.js";
+import { getUserByEmail } from "../../db/users.js";
+export { encryptSecret } from "../../lib/encryption.js";
+import { decryptSecret } from "../../lib/encryption.js";
 
 export const MAX_ROWS = 100;
 export const NOT_CONFIGURED = "Ingen SQL Server-forbindelse konfigureret for din organisation. Kontakt din administrator.";

@@ -1,9 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
-import { SERVER_URL } from "./env.js";
-import { supabase } from "./supabase.js";
-import { normalizeEmail } from "./users.js";
+import { SERVER_URL } from "../lib/env.js";
+import { supabase } from "../db/supabase.js";
+import { normalizeEmail } from "../db/users.js";
+import type { MagicLinkType } from "../lib/email.js";
 
-export type MagicLinkType = "login" | "invite";
+export type { MagicLinkType };
 
 const TTL_MS: Record<MagicLinkType, number> = {
   login: 15 * 60 * 1000,

@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { google } from "googleapis";
-import { requireEnv, SERVER_URL } from "./env.js";
-import { supabase } from "./supabase.js";
+import { requireEnv, SERVER_URL } from "../../lib/env.js";
+import { supabase } from "../../db/supabase.js";
 
 export const GOOGLE_SCOPES = [
   "https://www.googleapis.com/auth/gmail.readonly",

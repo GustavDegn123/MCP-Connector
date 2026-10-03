@@ -1,5 +1,5 @@
 import { supabase } from "./supabase.js";
-import { decryptSecret, encryptSecret } from "./secrets.js";
+import { decryptSecret, encryptSecret } from "../lib/encryption.js";
 
 export type Plan = "trial" | "starter" | "professional" | "enterprise";
 export type ConnectorType = "sql_server" | "outlook_shared" | "slack_shared" | "custom_api";

@@ -5,8 +5,8 @@ import {
   type AuthenticationResult,
 } from "@azure/msal-node";
 import { Client } from "@microsoft/microsoft-graph-client";
-import { requireEnv, SERVER_URL } from "./env.js";
-import { getTokens, upsertTokens } from "./supabase.js";
+import { requireEnv, SERVER_URL } from "../../lib/env.js";
+import { getTokens, upsertTokens } from "../../db/supabase.js";
 
 const TENANT_ID = process.env.AZURE_TENANT_ID || "consumers";
 
@@ -15,7 +15,7 @@ const TENANT_ID = process.env.AZURE_TENANT_ID || "consumers";
 export const WORK_ACCOUNTS = TENANT_ID !== "consumers";
 const WORK_ACCOUNT_SCOPES = ["Sites.Read.All", "Chat.Read", "ChannelMessage.Read.All", "Team.ReadBasic.All"];
 
-// Bruges både af /auth/microsoft/connect (auth-routes.ts) og MCP-login'et (oauth.ts).
+// Bruges af /auth/microsoft/connect (auth/routes.ts).
 export const SCOPES = [
   "Mail.Read",
   "Mail.Send",

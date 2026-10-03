@@ -1,5 +1,5 @@
 import { createClient as createSupabaseClient, type SupabaseClient } from "@supabase/supabase-js";
-import { requireEnv } from "./env.js";
+import { requireEnv } from "../lib/env.js";
 
 // Fallback-bruger til direkte browser-login via /auth.
 export const DEFAULT_USER_ID = "gustav";
@@ -302,7 +302,7 @@ export async function deleteMcpToken(token: string): Promise<boolean> {
 
 // --- SQL Server-forbindelser (sql_connections) ---
 
-// password er krypteret (se sql.ts); denne fil ser kun ciphertext.
+// password er krypteret (se connectors/sql/connection.ts); denne fil ser kun ciphertext.
 export interface SqlConnectionRow {
   userId: string;
   host: string;

@@ -14,7 +14,7 @@ import {
   updateConversation,
   type ConversationSummary,
   type StoredMessage,
-} from "./conversations.js";
+} from "../db/conversations.js";
 import {
   ALLOWED_EXTENSIONS,
   formatParsedFile,
@@ -22,28 +22,21 @@ import {
   parseUploadedFile,
   saveUpload,
   type UploadedFile,
-} from "./file-analysis.js";
-import { refreshTokenIfNeeded } from "./graph.js";
-import { requireSession } from "./session.js";
-import {
-  completeTaskSchema,
-  connectorTools,
-  createEventSchema,
-  createGoogleEventSchema,
-  createGoogleTaskSchema,
-  createTaskSchema,
-  DEFAULT_TIME_ZONE,
-  driveFileExists,
-  googleTaskListTitle,
-  postSlackMessageSchema,
-  sendGmailSchema,
-  sendMessageSchema,
-  taskListName,
-  taskTitle,
-  uploadFileSchema,
-  type ToolContext,
-} from "./tools.js";
-import { personalConnectorBlocked } from "./users.js";
+} from "../connectors/files/analysis.js";
+import { refreshTokenIfNeeded } from "../connectors/microsoft/auth.js";
+import { requireSession } from "../auth/session.js";
+import { createEventSchema } from "../connectors/microsoft/calendar.js";
+import { sendMessageSchema } from "../connectors/microsoft/mail.js";
+import { driveFileExists, uploadFileSchema } from "../connectors/microsoft/onedrive.js";
+import { completeTaskSchema, createTaskSchema, taskListName, taskTitle } from "../connectors/microsoft/tasks.js";
+import { createGoogleEventSchema } from "../connectors/google/calendar.js";
+import { sendGmailSchema } from "../connectors/google/gmail.js";
+import { createGoogleTaskSchema, googleTaskListTitle } from "../connectors/google/tasks.js";
+import { postSlackMessageSchema } from "../connectors/slack/tools.js";
+import { DEFAULT_TIME_ZONE } from "../lib/format.js";
+import { executeTool, getAnthropicToolDefinitions, hasTool } from "../tools/registry.js";
+import type { ToolContext } from "../tools/types.js";
+import { personalConnectorBlocked } from "../db/users.js";
 
 const MODEL = "claude-haiku-4-5-20251001";
 const MAX_TOKENS = 4096;
@@ -269,14 +262,7 @@ const confirmRequestSchema = z.object({
 });
 
 // Anthropic-tooldefinitioner genereres fra de samme zod-schemas som MCP-serveren bruger.
-const tools: Anthropic.Tool[] = connectorTools.map((tool) => {
-  const { $schema: _ignored, ...inputSchema } = z.toJSONSchema(tool.schema, { io: "input" });
-  return {
-    name: tool.name,
-    description: tool.description,
-    input_schema: inputSchema as Anthropic.Tool.InputSchema,
-  };
-});
+const tools: Anthropic.Tool[] = getAnthropicToolDefinitions();
 
 let client: Anthropic | undefined;
 
@@ -288,13 +274,12 @@ function anthropic(): Anthropic {
 }
 
 async function runTool(ctx: ToolContext, block: { id: string; name: string; input: unknown }): Promise<Anthropic.ToolResultBlockParam> {
-  const tool = connectorTools.find((t) => t.name === block.name);
-  if (!tool) {
+  if (!hasTool(block.name)) {
     return { type: "tool_result", tool_use_id: block.id, content: `Ukendt tool: ${block.name}`, is_error: true };
   }
 
   try {
-    return { type: "tool_result", tool_use_id: block.id, content: await tool.run(ctx, block.input) };
+    return { type: "tool_result", tool_use_id: block.id, content: await executeTool(block.name, block.input, ctx) };
   } catch (err) {
     // Fejl (ugyldigt input, Graph-fejl) sendes tilbage til Claude, så den kan rette sig selv.
     const message = err instanceof z.ZodError ? z.prettifyError(err) : err instanceof Error ? err.message : String(err);

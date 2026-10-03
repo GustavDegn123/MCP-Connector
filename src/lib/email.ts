@@ -1,6 +1,7 @@
 import { Resend } from "resend";
 import "./env.js"; // indlæser .env, så modulet også virker uden resten af serveren
-import type { MagicLinkType } from "./magic-link.js";
+
+export type MagicLinkType = "login" | "invite";
 
 const BRAND = "Gustav Consulting";
 const ACCENT = "#14b8a6";

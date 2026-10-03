@@ -1,11 +1,11 @@
 import { Router, type Response } from "express";
 import * as z from "zod/v4";
-import { sendMagicLinkEmail } from "./email.js";
-import { createMagicLink } from "./magic-link.js";
-import { requireAdmin, requirePlatformAdmin } from "./session.js";
-import { addOrgConnector, createOrganization, PERSONAL_CONNECTORS, setEnabledPersonalConnectors, getOrgConnector, getOrgConnectors, getOrganization, getOrganizationBySlug, listOrganizations, removeOrgConnector, updateOrganization } from "./organizations.js";
-import { testConnectionConfig } from "./sql.js";
-import { activateUser, createUser, deactivateUser, getConnectorStatus, getUserByEmail, getUserById, getUsersByOrg, listUsers, updateUserRole, type User } from "./users.js";
+import { sendMagicLinkEmail } from "../lib/email.js";
+import { createMagicLink } from "../auth/magic-link.js";
+import { requireAdmin, requirePlatformAdmin } from "../auth/session.js";
+import { addOrgConnector, createOrganization, PERSONAL_CONNECTORS, setEnabledPersonalConnectors, getOrgConnector, getOrgConnectors, getOrganization, getOrganizationBySlug, listOrganizations, removeOrgConnector, updateOrganization } from "../db/organizations.js";
+import { testConnectionConfig } from "../connectors/sql/connection.js";
+import { activateUser, createUser, deactivateUser, getConnectorStatus, getUserByEmail, getUserById, getUsersByOrg, listUsers, updateUserRole, type User } from "../db/users.js";
 
 const idSchema = z.uuid();
 const orgSchema = z.object({ name: z.string().trim().min(1).max(200), slug: z.string().trim().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(100), plan: z.enum(["trial", "starter", "professional", "enterprise"]).default("trial") });

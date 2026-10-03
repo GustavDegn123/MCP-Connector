@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { CookieOptions, Request, RequestHandler, Response } from "express";
-import { requireEnv, SERVER_URL } from "./env.js";
-import { getUserByEmail, hasAccess, type User } from "./users.js";
+import { requireEnv, SERVER_URL } from "../lib/env.js";
+import { getUserByEmail, hasAccess, type User } from "../db/users.js";
 
 const COOKIE_NAME = "session";
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;

@@ -2,7 +2,7 @@
 // Kør med: npx tsx scripts/simulate-sensors.ts
 // Eksisterende målinger for de tre enheder slettes først, så scriptet kan køres igen.
 
-import { supabase } from "../src/supabase.js";
+import { supabase } from "../src/db/supabase.js";
 
 const DAYS = 7;
 const STEP_SECONDS = 30;
