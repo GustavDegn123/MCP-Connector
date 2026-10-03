@@ -394,7 +394,9 @@ oauthRouter.get("/oauth/callback/google", async (req, res, next) => {
     const email = await getGoogleEmail(tokens.accessToken);
     if (!(await ensureAuthorizedEmail(res, pending, email))) return;
 
+    // Gem Google API-tokens under samme email som MCP-tokenets userId, så Google-tools finder dem.
     await saveGoogleTokens(email, tokens.accessToken, tokens.refreshToken, tokens.expiresAt);
+    if (tokens.missingScopes.length) console.warn(`Google-login for ${email} mangler scopes: ${tokens.missingScopes.join(", ")}`);
 
     const code = await createMcpAuthorizationCode(pending, email);
     redirectWith(res, pending.redirectUri, { code, state: pending.state });

@@ -75,9 +75,10 @@ export function getGoogleAuthUrl(userId: string): string {
   });
 }
 
+// MCP-login: identitet + fulde API-scopes, så brugeren får Gmail/Calendar/Drive-adgang i samme flow.
 export function getGoogleIdentityAuthUrl(state: string, redirectUri: string): string {
   return oauthClient(redirectUri).generateAuthUrl({
-    scope: GOOGLE_IDENTITY_SCOPES,
+    scope: [...GOOGLE_IDENTITY_SCOPES, ...GOOGLE_SCOPES],
     access_type: "offline",
     prompt: "consent",
     include_granted_scopes: true,
