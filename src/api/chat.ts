@@ -35,7 +35,8 @@ import { createGoogleTaskSchema, googleTaskListTitle } from "../connectors/googl
 import { postSlackMessageSchema } from "../connectors/slack/tools.js";
 import { createIssueSchema } from "../connectors/github/tools.js";
 import { DEFAULT_TIME_ZONE } from "../lib/format.js";
-import { getSystemPrompt } from "../db/organizations.js";
+import { getAiConfig, getSystemPrompt } from "../db/organizations.js";
+import { logUsage } from "../db/usage.js";
 import type { User } from "../db/users.js";
 import { executeTool, getAnthropicToolDefinitions, hasTool } from "../tools/registry.js";
 import type { ToolContext } from "../tools/types.js";
@@ -280,17 +281,41 @@ const tools: Anthropic.Tool[] = getAnthropicToolDefinitions();
 
 let client: Anthropic | undefined;
 
-// Oprettes først ved brug, så serveren kan starte uden ANTHROPIC_API_KEY.
+// Platformens client (ANTHROPIC_API_KEY). Oprettes først ved brug, så serveren kan starte uden keyen.
 function anthropic(): Anthropic {
   if (!process.env.ANTHROPIC_API_KEY) throw new Error("ANTHROPIC_API_KEY env var mangler");
   client ??= new Anthropic();
   return client;
 }
 
-async function runTool(ctx: ToolContext, block: { id: string; name: string; input: unknown }): Promise<Anthropic.ToolResultBlockParam> {
+interface ChatSettings {
+  client: Anthropic;
+  model: string;
+  maxTokens: number;
+  orgPrompt: string;
+  orgId: string | null;
+}
+
+// Orgens AI-instruktioner og AI-konfiguration (sat i admin). Tomme felter og brugere uden org bruger platformens defaults.
+async function chatSettings(user: User): Promise<ChatSettings> {
+  if (!user.orgId) return { client: anthropic(), model: MODEL, maxTokens: MAX_TOKENS, orgPrompt: "", orgId: null };
+  const [prompt, ai] = await Promise.all([getSystemPrompt(user.orgId), getAiConfig(user.orgId)]);
+  return {
+    client: ai.apiKey ? new Anthropic({ apiKey: ai.apiKey }) : anthropic(),
+    model: ai.model ?? MODEL,
+    maxTokens: ai.maxTokens ?? MAX_TOKENS,
+    orgPrompt: prompt.trim(),
+    orgId: user.orgId,
+  };
+}
+
+async function runTool(ctx: ToolContext, orgId: string | null, block: { id: string; name: string; input: unknown }): Promise<Anthropic.ToolResultBlockParam> {
   if (!hasTool(block.name)) {
     return { type: "tool_result", tool_use_id: block.id, content: `Ukendt tool: ${block.name}`, is_error: true };
   }
+
+  // Tool-kald tælles uden tokens; dem tæller API-kaldet.
+  void logUsage(ctx.userId, orgId, block.name, null);
 
   try {
     return { type: "tool_result", tool_use_id: block.id, content: await executeTool(block.name, block.input, ctx) };
@@ -302,6 +327,9 @@ async function runTool(ctx: ToolContext, block: { id: string; name: string; inpu
 }
 
 function errorResponse(err: unknown): { status: number; message: string } {
+  if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) {
+    return { status: 502, message: "AI-tjenesten afviste API-nøglen. Kontakt din administrator." };
+  }
   if (err instanceof Anthropic.RateLimitError) {
     return { status: 429, message: "AI-tjenesten er overbelastet lige nu. Prøv igen om lidt." };
   }
@@ -328,28 +356,32 @@ function startStream(res: Response): (event: Record<string, unknown>) => void {
 type Send = ReturnType<typeof startStream>;
 
 // Tool-loopet: streamer hver runde, kører tools og pauser ved send_message indtil brugeren bekræfter.
-// Orgens egne AI-instruktioner (sat i admin); tom streng for brugere uden organisation.
-async function orgSystemPrompt(user: User): Promise<string> {
-  return user.orgId ? (await getSystemPrompt(user.orgId)).trim() : "";
-}
-
 async function streamConversation(
   send: Send,
   ctx: ToolContext,
   messages: Anthropic.MessageParam[],
   signal: AbortSignal,
-  orgPrompt: string,
+  { client, model, maxTokens, orgPrompt, orgId }: ChatSettings,
   systemSuffix = "",
 ): Promise<void> {
   for (let i = 0; i < MAX_ITERATIONS; i++) {
     // Org-promptet kommer først og sætter konteksten; standard-promptet (inkl. sikkerhedsregler) følger efter.
     const system = (orgPrompt ? `${orgPrompt}\n\n${systemPrompt()}` : systemPrompt()) + systemSuffix;
-    const stream = anthropic().messages.stream(
-      { model: MODEL, max_tokens: MAX_TOKENS, system, tools, messages },
+    const stream = client.messages.stream(
+      { model, max_tokens: maxTokens, system, tools, messages },
       { signal },
     );
     stream.on("text", (text) => send({ type: "text_delta", text }));
     const response = await stream.finalMessage();
+    const { usage } = response;
+    void logUsage(
+      ctx.userId,
+      orgId,
+      null,
+      response.model,
+      usage.input_tokens + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0),
+      usage.output_tokens,
+    );
 
     if (response.stop_reason === "refusal") {
       if (!response.content.some((b) => b.type === "text" && b.text.trim())) {
@@ -380,7 +412,7 @@ async function streamConversation(
           };
         }
         send({ type: "tool_start", tool: block.name });
-        const result = await runTool(ctx, block);
+        const result = await runTool(ctx, orgId, block);
         send({ type: "tool_result", tool: block.name });
         return result;
       }),
@@ -446,13 +478,44 @@ function isPaused(turn: TurnRecord): boolean {
   return typeof turn.terminal?.type === "string" && turn.terminal.type.startsWith("confirm_");
 }
 
+// --- Auto-genereret samtaletitel ---
+
+const TITLE_MODEL = "claude-haiku-4-5-20251001";
+
+// Kort dansk titel fra første udveksling. Bruger platformens key (intern overhead, ikke orgens). null ved fejl.
+async function generateTitle(userMessage: string, assistantText: string): Promise<string | null> {
+  try {
+    const response = await anthropic().messages.create(
+      {
+        model: TITLE_MODEL,
+        max_tokens: 20,
+        messages: [
+          {
+            role: "user",
+            content: `Generér en kort titel (3-5 ord, dansk) for denne samtale. Svar kun med titlen.\n\nBruger: ${userMessage.slice(0, 500)}\nAssistent: ${assistantText.substring(0, 200)}`,
+          },
+        ],
+      },
+      { timeout: 10_000, maxRetries: 0 },
+    );
+    const text = response.content.find((b): b is Anthropic.TextBlock => b.type === "text")?.text ?? "";
+    const title = text.split("\n")[0].replace(/^(titel:\s*)/i, "").replace(/[*_#"'“”„«»]/g, "").replace(/[.:]+$/, "").trim();
+    return title ? title.slice(0, 60) : null;
+  } catch (err) {
+    console.error("Kunne ikke generere samtaletitel:", err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
 // Fælles ramme for begge routes: streamer svaret, gemmer samtalen og sender til sidst done/error/confirm.
+// afterDone kører efter den afsluttende event (fx titel-generering), så brugeren ikke venter på den.
 async function streamTurn(
   res: Response,
   userId: string,
   route: string,
   run: (send: Send, ctx: ToolContext, signal: AbortSignal) => Promise<void>,
   save: (turn: TurnRecord) => Promise<ConversationSummary | null>,
+  afterDone?: (turn: TurnRecord, conversation: ConversationSummary, send: Send) => Promise<void>,
 ): Promise<void> {
   // Outlook er valgfri: tokenet hentes først, når et Outlook-tool faktisk kører, og genbruges resten af requesten.
   let accessToken: Promise<string> | undefined;
@@ -481,9 +544,10 @@ async function streamTurn(
     if (abort.signal.aborted) return;
 
     // Et fejlet svar uden tekst gemmes ikke; klienten fjerner så brugerens besked og lader den prøve igen.
+    let conversation: ConversationSummary | null = null;
     if (turn.terminal?.type !== "error" || turn.text.trim()) {
       try {
-        const conversation = await save(turn);
+        conversation = await save(turn);
         if (conversation) send({ type: "conversation", ...conversation });
       } catch (err) {
         console.error(`Kunne ikke gemme samtale (${route}):`, err);
@@ -491,6 +555,7 @@ async function streamTurn(
       }
     }
     send(turn.terminal ?? { type: "done" });
+    if (afterDone && conversation && (turn.terminal ?? { type: "done" }).type === "done") await afterDone(turn, conversation, send);
   } finally {
     res.end();
   }
@@ -638,8 +703,8 @@ chatRouter.post("/api/chat", requireSession, async (req, res) => {
     userId,
     "/api/chat",
     async (send, ctx, signal) => {
-      const orgPrompt = await orgSystemPrompt(res.locals.user as User);
-      await streamConversation(send, ctx, messages, signal, orgPrompt, fileContext(userId, conversationId, file));
+      const settings = await chatSettings(res.locals.user as User);
+      await streamConversation(send, ctx, messages, signal, settings, fileContext(userId, conversationId, file));
     },
     async (turn) => {
       const reply = turn.text.trim() || (isPaused(turn) ? WAITING_PLACEHOLDER : "(tomt svar)");
@@ -648,6 +713,18 @@ chatRouter.post("/api/chat", requireSession, async (req, res) => {
       const id = conversationId ?? (await createConversation(userId));
       if (file) attachToConversation(id, file.id);
       return updateConversation(id, userId, stored);
+    },
+    // Første svar i en ny samtale: erstat den midlertidige titel med en AI-genereret.
+    async (turn, conversation, send) => {
+      const userMessages = history.filter((m) => m.role === "user");
+      if (userMessages.length !== 1 || !turn.text.trim()) return;
+      const title = await generateTitle(userMessages[0].content, turn.text.trim());
+      if (!title) return;
+      const renamed = await renameConversation(conversation.id, userId, title).catch((err) => {
+        console.error("Kunne ikke gemme samtaletitel:", err);
+        return null;
+      });
+      if (renamed) send({ type: "title", id: renamed.id, title: renamed.title });
     },
   );
 });
@@ -669,18 +746,18 @@ chatRouter.post("/api/chat/confirm", requireSession, async (req, res) => {
     "/api/chat/confirm",
     async (send, ctx, signal) => {
       // Hentes før handlingen, så et fejlet opslag ikke giver en fejl efter fx en sendt mail.
-      const orgPrompt = await orgSystemPrompt(res.locals.user as User);
+      const settings = await chatSettings(res.locals.user as User);
       let result: Anthropic.ToolResultBlockParam;
       if (confirmed) {
         send({ type: "tool_start", tool: pendingTool.name });
-        result = await runTool(ctx, pendingTool);
+        result = await runTool(ctx, settings.orgId, pendingTool);
         send({ type: "tool_result", tool: pendingTool.name });
       } else {
         result = { type: "tool_result", tool_use_id: pendingTool.id, content: CONFIRM_TOOLS[pendingTool.name].cancelled };
       }
 
       messages.push({ role: "user", content: [...(toolResults as Anthropic.ToolResultBlockParam[]), result] });
-      await streamConversation(send, ctx, messages, signal, orgPrompt, fileContext(userId, conversationId));
+      await streamConversation(send, ctx, messages, signal, settings, fileContext(userId, conversationId));
     },
     async (turn) => {
       if (!conversationId) return null;

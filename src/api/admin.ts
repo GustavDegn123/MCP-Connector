@@ -1,9 +1,12 @@
-import { Router, type Response } from "express";
+import { Router, type NextFunction, type Request, type Response } from "express";
+import multer from "multer";
 import * as z from "zod/v4";
 import { sendMagicLinkEmail } from "../lib/email.js";
 import { createMagicLink } from "../auth/magic-link.js";
 import { requireAdmin, requirePlatformAdmin } from "../auth/session.js";
-import { addOrgConnector, createOrganization, getSystemPrompt, getTheme, MAX_SYSTEM_PROMPT_CHARS, PERSONAL_CONNECTORS, setEnabledPersonalConnectors, setSystemPrompt, setTheme, getOrgConnector, getOrgConnectors, getOrganization, getOrganizationBySlug, listOrganizations, removeOrgConnector, updateOrganization } from "../db/organizations.js";
+import { addOrgConnector, createOrganization, getAiConfig, getSystemPrompt, setAiConfig, validateAiConfig, type AiConfig, getTheme, MAX_SYSTEM_PROMPT_CHARS, PERSONAL_CONNECTORS, setEnabledPersonalConnectors, setSystemPrompt, setTheme, getOrgConnector, getOrgConnectors, getOrganization, getOrganizationBySlug, listOrganizations, removeOrgConnector, updateOrganization } from "../db/organizations.js";
+import { currentMonthRange, getOrgUsage, getOrgUsageSummary, getPlatformUsageSummary } from "../db/usage.js";
+import { deleteOrgLogo, isLogoMimeType, logoContentMatches, MAX_LOGO_BYTES, uploadOrgLogo } from "../db/logos.js";
 import { testConnectionConfig } from "../connectors/sql/connection.js";
 import { activateUser, createUser, deactivateUser, getConnectorStatus, getUserByEmail, getUserById, getUsersByOrg, listUsers, updateUserRole, type User } from "../db/users.js";
 
@@ -116,6 +119,123 @@ adminRouter.put("/api/admin/organizations/:id/theme", async (req, res, next) => 
     if (err instanceof Error) return void res.status(400).json({ error: err.message });
     next(err);
   }
+});
+
+// Den fulde API key forlader aldrig serveren; admin ser kun de sidste 4 tegn.
+function maskedAiConfig({ apiKey, ...rest }: AiConfig) {
+  return { ...rest, apiKey: apiKey ? `sk-ant-...${apiKey.slice(-4)}` : "Ikke sat", hasApiKey: Boolean(apiKey) };
+}
+
+adminRouter.get("/api/admin/organizations/:id/ai-config", requirePlatformAdmin, async (req, res, next) => {
+  try {
+    const id = param(req.params.id);
+    if (!idSchema.safeParse(id).success) return void res.status(400).json({ error: "Ugyldigt organisations-id." });
+    if (!(await getOrganization(id))) return void res.status(404).json({ error: "Organisationen findes ikke." });
+    res.json({ aiConfig: maskedAiConfig(await getAiConfig(id)) });
+  } catch (err) { next(err); }
+});
+
+// Udeladte felter beholder deres værdi; null eller "" fjerner feltet, så platformens default bruges.
+adminRouter.put("/api/admin/organizations/:id/ai-config", requirePlatformAdmin, async (req, res, next) => {
+  try {
+    const id = param(req.params.id);
+    if (!idSchema.safeParse(id).success) return void res.status(400).json({ error: "Ugyldigt organisations-id." });
+    // Valideringsfejl beskriver kun felterne, aldrig keyens værdi.
+    try { validateAiConfig(req.body); } catch (err) { return void res.status(400).json({ error: (err as Error).message }); }
+    const config = await setAiConfig(id, req.body);
+    if (!config) return void res.status(404).json({ error: "Organisationen findes ikke." });
+    res.json({ aiConfig: maskedAiConfig(config) });
+  } catch (err) { next(err); }
+});
+
+// Perioder i UTC: day = i dag, week = i dag og de 6 foregående dage, month = indeværende kalendermåned.
+const USAGE_PERIODS = ["month", "week", "day"] as const;
+
+function usageRange(period: (typeof USAGE_PERIODS)[number], now = new Date()): { start: Date; end: Date } {
+  if (period === "month") return currentMonthRange(now);
+  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  if (period === "week") start.setUTCDate(start.getUTCDate() - 6);
+  return { start, end: now };
+}
+
+// Org admin ser kun egen org; platform admin alle.
+adminRouter.get("/api/admin/organizations/:id/usage", async (req, res, next) => {
+  try {
+    const admin = res.locals.user as User;
+    const id = param(req.params.id);
+    if (!idSchema.safeParse(id).success) return void res.status(400).json({ error: "Ugyldigt organisations-id." });
+    if (!canAccessOrg(admin, id)) return void res.status(403).json({ error: "Ingen adgang til organisationen." });
+    const period = z.enum(USAGE_PERIODS).default("month").safeParse(req.query.period);
+    if (!period.success) return void res.status(400).json({ error: `period skal være en af: ${USAGE_PERIODS.join(", ")}.` });
+    if (!(await getOrganization(id))) return void res.status(404).json({ error: "Organisationen findes ikke." });
+    const { start, end } = usageRange(period.data);
+    const [summary, usage] = await Promise.all([getOrgUsageSummary(id), getOrgUsage(id, start, end)]);
+    res.json({ period: period.data, summary, usage });
+  } catch (err) { next(err); }
+});
+
+adminRouter.get("/api/admin/usage/summary", requirePlatformAdmin, async (_req, res, next) => {
+  try {
+    const [summary, organizations] = await Promise.all([getPlatformUsageSummary(), listOrganizations()]);
+    const names = new Map(organizations.map((org) => [org.id, org.name]));
+    res.json({
+      summary: {
+        ...summary,
+        organizations: summary.organizations.map((org) => ({ ...org, name: org.orgId ? (names.get(org.orgId) ?? "Ukendt organisation") : "Uden organisation" })),
+      },
+    });
+  } catch (err) { next(err); }
+});
+
+// --- Logo (Supabase Storage) ---
+
+const logoUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_LOGO_BYTES, files: 1 },
+}).single("logo");
+
+function receiveLogo(req: Request, res: Response, next: NextFunction): void {
+  logoUpload(req, res, (err: unknown) => {
+    if (!err) return next();
+    if (err instanceof multer.MulterError) {
+      return void res.status(400).json({ error: err.code === "LIMIT_FILE_SIZE" ? "Logoet er for stort (max 2 MB)." : "Upload ét billede i feltet \"logo\"." });
+    }
+    next(err);
+  });
+}
+
+// Tjekker id og adgang før filen modtages, så uvedkommende ikke kan uploade.
+function requireOrgAccess(req: Request, res: Response, next: NextFunction): void {
+  const id = param(req.params.id);
+  if (!idSchema.safeParse(id).success) return void res.status(400).json({ error: "Ugyldigt organisations-id." });
+  if (!canAccessOrg(res.locals.user as User, id)) return void res.status(403).json({ error: "Ingen adgang til organisationen." });
+  next();
+}
+
+adminRouter.post("/api/admin/organizations/:id/logo", requireOrgAccess, receiveLogo, async (req, res, next) => {
+  try {
+    const id = param(req.params.id);
+    const file = req.file;
+    if (!file) return void res.status(400).json({ error: "Vælg et billede at uploade." });
+    if (!isLogoMimeType(file.mimetype) || !logoContentMatches(file.mimetype, file.buffer)) {
+      return void res.status(400).json({ error: "Logoet skal være et PNG-, JPG-, SVG- eller WebP-billede." });
+    }
+    if (!(await getOrganization(id))) return void res.status(404).json({ error: "Organisationen findes ikke." });
+    const logoUrl = await uploadOrgLogo(id, file.mimetype, file.buffer);
+    await setTheme(id, { ...(await getTheme(id)), logoUrl });
+    res.json({ logoUrl });
+  } catch (err) { next(err); }
+});
+
+adminRouter.delete("/api/admin/organizations/:id/logo", requireOrgAccess, async (req, res, next) => {
+  try {
+    const id = param(req.params.id);
+    if (!(await getOrganization(id))) return void res.status(404).json({ error: "Organisationen findes ikke." });
+    await deleteOrgLogo(id);
+    const { logoUrl: _removed, ...theme } = await getTheme(id);
+    await setTheme(id, theme);
+    res.json({ logoUrl: null });
+  } catch (err) { next(err); }
 });
 
 adminRouter.put("/api/admin/organizations/:id", requirePlatformAdmin, async (req, res, next) => {

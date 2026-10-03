@@ -1,7 +1,7 @@
 import { supabase } from "./supabase.js";
 
 export const DEFAULT_TITLE = "Ny samtale";
-const TITLE_LENGTH = 50;
+const TITLE_LENGTH = 25;
 
 // Gemt historik er kun tekst; tool-kald og -resultater gemmes ikke.
 export interface StoredMessage {
@@ -23,14 +23,12 @@ function toSummary(row: any): ConversationSummary {
   return { id: row.id, title: row.title || DEFAULT_TITLE, updatedAt: row.updated_at };
 }
 
-// Titel fra første bruger-besked: første linje, max 50 tegn, afkortet ved et ord hvis muligt.
+// Midlertidig titel fra første bruger-besked (max 25 tegn + "..."), indtil AI-titlen er genereret.
 export function titleFromMessages(messages: StoredMessage[]): string {
   const first = messages.find((m) => m.role === "user")?.content.replace(/\s+/g, " ").trim();
   if (!first) return DEFAULT_TITLE;
   if (first.length <= TITLE_LENGTH) return first;
-  const cut = first.slice(0, TITLE_LENGTH);
-  const space = cut.lastIndexOf(" ");
-  return `${(space > 30 ? cut.slice(0, space) : cut).trimEnd()}…`;
+  return `${first.slice(0, TITLE_LENGTH).trimEnd()}...`;
 }
 
 export async function createConversation(userId: string, title?: string): Promise<string> {

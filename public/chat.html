@@ -23,8 +23,10 @@
       --faint: #9ca3af;
       --primary: #0d9488;
       --accent: #14b8a6;
-      --header-bg: #ffffff;
-      --header-text: #111827;
+      /* Orgens header-farver (sat inline som --org-header-*) gælder kun i lyst tema. */
+      --header-bg: var(--org-header-bg, #ffffff);
+      --header-text: var(--org-header-text, #111827);
+      --header-border: var(--border);
       --accent-base: var(--primary);
       --accent-hover: #0f766e;
       --accent-text: #0f766e;
@@ -59,6 +61,7 @@
       --faint: #6b7280;
       --header-bg: #111113;
       --header-text: #f9fafb;
+      --header-border: rgba(255, 255, 255, 0.1);
       --accent-base: var(--primary);
       --accent-hover: #14b8a6;
       --accent-text: #2dd4bf;
@@ -148,8 +151,9 @@
     }
     .logo img {
       flex: none;
-      max-width: 120px;
-      max-height: 40px;
+      width: auto;
+      max-width: 140px;
+      max-height: 32px;
       object-fit: contain;
     }
     .logo span {
@@ -199,6 +203,7 @@
       background: transparent;
       text-align: left;
       cursor: pointer;
+      transition: background 0.15s ease, box-shadow 0.15s ease;
     }
     .conversation-open strong {
       display: block;
@@ -210,7 +215,7 @@
     }
     .conversation-open small { color: var(--muted); font-size: 12px; }
     .conversation-open:active { background: var(--active); }
-    .conversation-item.active .conversation-open { background: var(--active); }
+    .conversation-item.active .conversation-open { background: var(--active); box-shadow: inset 3px 0 0 var(--accent); }
     .conversation-delete {
       position: absolute;
       top: 50%;
@@ -335,10 +340,13 @@
       gap: 8px;
       height: 56px;
       padding: 0 12px;
-      border-bottom: 1px solid var(--border);
+      border-bottom: 1px solid var(--header-border);
       background: var(--header-bg);
       color: var(--header-text);
     }
+    .topbar .icon-button, .sidebar-head .icon-button { color: inherit; opacity: 0.75; }
+    .topbar .user-email { color: inherit; opacity: 0.7; }
+    .topbar .icon-button:hover, .sidebar-head .icon-button:hover { opacity: 1; }
     .menu-button { display: none; }
     .app.collapsed .menu-button { display: inline-grid; }
     .title {
@@ -454,21 +462,23 @@
     .message {
       max-width: 85%;
       padding: 10px 14px;
-      border-radius: 16px;
+      border-radius: 18px;
       overflow-wrap: anywhere;
     }
     .message.user {
       align-self: flex-end;
-      border-bottom-right-radius: 4px;
+      max-width: 80%;
       background: var(--bubble-user);
       color: var(--on-accent);
       white-space: pre-wrap;
     }
     .message.assistant {
       align-self: flex-start;
-      border-bottom-left-radius: 4px;
+      border-radius: 18px 18px 18px 4px;
       background: var(--bubble-ai);
     }
+    /* Tekst der er streamet ind, men endnu ikke renderet som markdown */
+    .stream-tail { white-space: pre-wrap; }
     .message.assistant.wide { width: 85%; }
     .message.error {
       align-self: flex-start;
@@ -488,6 +498,8 @@
       font-size: 14px;
     }
     .content:not(:empty) + .status { margin-top: 8px; }
+    .status-text { transition: opacity 0.3s ease; }
+    .status-text.fading { opacity: 0; }
     .dots { display: inline-flex; gap: 4px; }
     .dots span {
       width: 7px;
@@ -657,9 +669,9 @@
       border-radius: 16px;
       background: var(--bg);
       box-shadow: var(--card-shadow);
-      transition: border-color 0.15s;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
     }
-    .composer:focus-within { border-color: var(--primary); }
+    .composer:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px var(--accent-soft); }
     textarea {
       flex: 1;
       min-width: 0;
@@ -1280,6 +1292,14 @@
       note: (ok) => (ok ? "[Brugeren bekræftede oprettelsen af Google Tasks-opgaven.]" : "[Brugeren annullerede oprettelsen af Google Tasks-opgaven.]"),
     };
     const DOTS = '<span class="dots" aria-hidden="true"><span></span><span></span><span></span></span>';
+    // Roterende statustekster, mens AI'en tænker uden at køre et tool.
+    const THINKING_LABELS = ["Analyserer dit spørgsmål...", "Finder den bedste tilgang...", "Forbereder svar..."];
+    const AFTER_TOOL_LABELS = ["Gennemgår resultatet...", "Finder den bedste tilgang...", "Forbereder svar..."];
+    const STATUS_ROTATE_MS = 2000;
+    const STATUS_FADE_MS = 300;
+    // Markdown renderes ved pauser i streamen (eller senest hvert 250 ms); imens vises ny tekst råt.
+    const RENDER_IDLE_MS = 100;
+    const RENDER_MAX_WAIT_MS = 250;
 
     // ---------- Småting: toast, scroll, input ----------
 
@@ -1296,13 +1316,16 @@
     function isNearBottom() {
       return scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
     }
-    function scrollToBottom(smooth = false) {
-      scroller.scrollTo({ top: scroller.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    // Smooth som standard. Under streaming følges bunden uden animation, ellers halter
+    // scrollet bagefter teksten, og "er brugeren ved bunden"-tjekket slår fejl.
+    function scrollToBottom(smooth = true) {
+      scroller.scrollTo({ top: scroller.scrollHeight, behavior: smooth && !reducedMotion.matches ? "smooth" : "auto" });
       $("jump").hidden = true;
     }
     // Knappen vises kun, når der er kommet nyt indhold, mens brugeren var scrollet op.
-    function noteNewContent(follow) {
-      if (follow) scrollToBottom();
+    function noteNewContent(follow, smooth = true) {
+      if (follow) scrollToBottom(smooth);
       else $("jump").hidden = false;
     }
     scroller.addEventListener("scroll", () => {
@@ -1374,44 +1397,113 @@
         content.className = "content md";
         const status = document.createElement("div");
         status.className = "status";
-        status.innerHTML = DOTS; // typing-indikator, indtil første token kommer
         el.append(content, status);
         messagesEl.appendChild(el);
+        // shown: antal tegn af text der er i DOM'en; tail: rå tekst efter seneste markdown-render.
+        turn.bubble = { el, content, status, text: "", shown: 0, tail: null, frame: 0, idleTimer: 0, lastRender: 0, rotateTimer: 0 };
+        turn.setStatus(""); // tænke-indikator, indtil første token kommer
         updateWelcome();
         scrollToBottom();
-        turn.bubble = { el, content, status, text: "" };
       };
 
+      function stopRotation(bubble) {
+        clearInterval(bubble.rotateTimer);
+        bubble.rotateTimer = 0;
+      }
+
+      // null skjuler status; en tekst vises fast (tool-kald); "" giver roterende tænke-tekster.
       turn.setStatus = (label) => {
-        const { status } = turn.bubble;
+        const bubble = turn.bubble;
+        const { status } = bubble;
+        stopRotation(bubble);
         if (label === null) {
           status.hidden = true;
           status.textContent = "";
-        } else {
-          status.hidden = false;
-          status.innerHTML = DOTS;
-          if (label) status.append(label);
+          return;
         }
+        status.hidden = false;
+        status.innerHTML = DOTS;
+        const text = document.createElement("span");
+        text.className = "status-text";
+        status.append(text);
+        if (label) {
+          text.textContent = label;
+          return;
+        }
+        const labels = turn.usedTools ? AFTER_TOOL_LABELS : THINKING_LABELS;
+        let index = 0;
+        text.textContent = labels[0];
+        bubble.rotateTimer = setInterval(() => {
+          text.classList.add("fading");
+          setTimeout(() => {
+            index = (index + 1) % labels.length;
+            text.textContent = labels[index];
+            text.classList.remove("fading");
+          }, STATUS_FADE_MS);
+        }, STATUS_ROTATE_MS);
       };
+
+      // Fuld markdown-render af boblen; ny rå tekst lægges derefter i en tail i sidste blok.
+      function renderBubble(bubble) {
+        cancelAnimationFrame(bubble.frame);
+        clearTimeout(bubble.idleTimer);
+        bubble.frame = 0;
+        bubble.content.innerHTML = renderMarkdown(bubble.text.replace(/^\s+/, ""));
+        bubble.el.classList.toggle("wide", /<(table|blockquote)/.test(bubble.content.innerHTML));
+        bubble.shown = bubble.text.length;
+        bubble.tail = null;
+        bubble.lastRender = performance.now();
+      }
+
+      // Én DOM-opdatering per frame: den nye tekst tilføjes som ren tekst uden at re-rendere markdown.
+      function flushBubble(bubble) {
+        bubble.frame = 0;
+        const follow = isNearBottom();
+        if (performance.now() - bubble.lastRender >= RENDER_MAX_WAIT_MS) {
+          renderBubble(bubble);
+        } else if (bubble.shown < bubble.text.length) {
+          if (!bubble.tail) {
+            bubble.tail = document.createElement("span");
+            bubble.tail.className = "stream-tail";
+            const last = bubble.content.lastElementChild;
+            // Fortsætter i samme afsnit/punkt, så teksten ikke hopper til en ny linje før næste render.
+            (last && /^(P|LI|H3|H4)$/.test(last.tagName) ? last : bubble.content).append(bubble.tail);
+          }
+          const added = bubble.text.slice(bubble.shown);
+          bubble.tail.textContent += bubble.shown === 0 ? added.replace(/^\s+/, "") : added;
+          bubble.shown = bubble.text.length;
+        }
+        noteNewContent(follow, false);
+      }
 
       turn.appendText = (text) => {
         if (!text) return;
         if (turn.needsBreak && turn.text) text = `\n\n${text.replace(/^\s+/, "")}`;
         turn.needsBreak = false;
-        const follow = isNearBottom();
         turn.text += text;
-        turn.bubble.text += text;
-        turn.bubble.content.innerHTML = renderMarkdown(turn.bubble.text.replace(/^\s+/, ""));
-        turn.bubble.el.classList.toggle("wide", /<(table|blockquote)/.test(turn.bubble.content.innerHTML));
-        if (turn.activeTools === 0) turn.setStatus(null);
-        noteNewContent(follow);
+        const bubble = turn.bubble;
+        bubble.text += text;
+        if (turn.activeTools === 0 && !bubble.status.hidden) turn.setStatus(null);
+        if (!bubble.frame) bubble.frame = requestAnimationFrame(() => flushBubble(bubble));
+        clearTimeout(bubble.idleTimer);
+        bubble.idleTimer = setTimeout(() => {
+          const follow = isNearBottom();
+          renderBubble(bubble);
+          noteNewContent(follow, false);
+        }, RENDER_IDLE_MS);
       };
 
       // Lukker den aktuelle boble; en tom boble uden tekst fjernes helt.
       turn.closeBubble = () => {
-        const { el, text } = turn.bubble;
-        if (!text.trim()) el.remove();
-        else {
+        const bubble = turn.bubble;
+        const { el, text } = bubble;
+        stopRotation(bubble);
+        if (!text.trim()) {
+          cancelAnimationFrame(bubble.frame);
+          clearTimeout(bubble.idleTimer);
+          el.remove();
+        } else {
+          renderBubble(bubble);
           turn.setStatus(null);
           el.removeAttribute("aria-busy");
         }
@@ -1462,25 +1554,32 @@
         return failTurn(turn, data.error || `Noget gik galt (${res.status}).`, { loginLink: res.status === 401 });
       }
 
+      const events = readEvents(res);
       try {
-        for await (const event of readEvents(res)) {
+        while (true) {
+          const { value: event, done } = await events.next();
+          if (done) break;
           switch (event.type) {
             case "text_delta":
               turn.appendText(event.text);
               break;
             case "tool_start":
               turn.activeTools++;
+              turn.usedTools = true;
               turn.setStatus(TOOL_LABELS[event.tool] || "⚙️ Arbejder…");
               noteNewContent(isNearBottom());
               break;
             case "tool_result":
               turn.activeTools = Math.max(0, turn.activeTools - 1);
               turn.needsBreak = true;
-              // Prikkerne bliver stående, indtil næste runde begynder at streame tekst.
+              // Tænke-teksterne bliver stående, indtil næste runde begynder at streame tekst.
               if (turn.activeTools === 0) turn.setStatus("");
               break;
             case "conversation":
               onConversationSaved(event);
+              break;
+            case "title":
+              onTitle(event);
               break;
             case "save_error":
               toast(event.message, "error");
@@ -1500,6 +1599,8 @@
               return "confirm";
             case "done":
               await finishTurn(turn);
+              // Serveren kan sende en AI-genereret titel efter "done"; den læses i baggrunden.
+              readLateEvents(events);
               return "done";
             case "error":
               return failTurn(turn, event.message);
@@ -1509,6 +1610,16 @@
         return failTurn(turn, "Forbindelsen blev afbrudt. Prøv igen.");
       }
       return failTurn(turn, "Svaret blev afbrudt, før det var færdigt. Prøv igen.");
+    }
+
+    async function readLateEvents(events) {
+      try {
+        while (true) {
+          const { value: event, done } = await events.next();
+          if (done) return;
+          if (event.type === "title") onTitle(event);
+        }
+      } catch {}
     }
 
     // Lokal kopi af historikken, hvis den gemte version ikke kan hentes.
@@ -1853,6 +1964,13 @@
       if (isNew) setUrl();
     }
 
+    function onTitle({ id, title }) {
+      if (!id || !title) return;
+      conversations = conversations.map((c) => (c.id === id ? { ...c, title } : c));
+      renderConversationList();
+      if (id === currentId) setTitle(title);
+    }
+
     function blockedWhileBusy() {
       if (!busy) return false;
       toast("Vent til svaret er færdigt – eller svar på bekræftelsen.", "error");
@@ -1903,7 +2021,7 @@
       setUrl();
       renderConversationList();
       closeSidebarOnMobile();
-      requestAnimationFrame(() => scrollToBottom());
+      requestAnimationFrame(() => scrollToBottom(false));
     }
 
     async function removeConversation(c) {
@@ -2065,8 +2183,9 @@
     function applyTheme(theme = {}) {
       if (theme.primaryColor) document.documentElement.style.setProperty("--primary", theme.primaryColor);
       if (theme.accentColor) document.documentElement.style.setProperty("--accent", theme.accentColor);
-      if (theme.headerBg) document.documentElement.style.setProperty("--header-bg", theme.headerBg);
-      if (theme.headerText) document.documentElement.style.setProperty("--header-text", theme.headerText);
+      // Kun lyst tema bruger orgens header-farver; mørkt tema har sine egne.
+      if (theme.headerBg) document.documentElement.style.setProperty("--org-header-bg", theme.headerBg);
+      if (theme.headerText) document.documentElement.style.setProperty("--org-header-text", theme.headerText);
 
       brandTitle = theme.companyName?.trim() || "G&A Consulting";
       $("brand-name").textContent = brandTitle;

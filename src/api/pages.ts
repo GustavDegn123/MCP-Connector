@@ -34,7 +34,7 @@ async function themedChatHtml(theme: OrganizationTheme): Promise<string> {
   const logoUrl = theme.logoUrl?.trim() || "";
   const brandHtml = `${logoUrl ? `<img src="${escapeAttr(logoUrl)}" alt="">` : ""}<span id="brand-name">${escapeHtml(companyName)}</span>`;
 
-  const themeScript = `<script>window.__ORG_THEME__=${scriptJson(theme)};try{const t=window.__ORG_THEME__||{};if(t.primaryColor)document.documentElement.style.setProperty("--primary",t.primaryColor);if(t.accentColor)document.documentElement.style.setProperty("--accent",t.accentColor);if(t.headerBg)document.documentElement.style.setProperty("--header-bg",t.headerBg);if(t.headerText)document.documentElement.style.setProperty("--header-text",t.headerText);}catch{}</script>`;
+  const themeScript = `<script>window.__ORG_THEME__=${scriptJson(theme)};try{const t=window.__ORG_THEME__||{};if(t.primaryColor)document.documentElement.style.setProperty("--primary",t.primaryColor);if(t.accentColor)document.documentElement.style.setProperty("--accent",t.accentColor);if(t.headerBg)document.documentElement.style.setProperty("--org-header-bg",t.headerBg);if(t.headerText)document.documentElement.style.setProperty("--org-header-text",t.headerText);}catch{}</script>`;
 
   return (await readFile(path.join(PUBLIC_DIR, "chat.html"), "utf8"))
     .replace("<title>Chat · G&A Consulting</title>", `<title>Chat · ${escapeHtml(companyName)}</title>`)

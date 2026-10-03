@@ -203,6 +203,8 @@
       color: var(--faint);
       font-size: 13px;
     }
+    .logo-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .logo-actions { display: flex; gap: 8px; }
     .logo-preview img {
       max-width: 180px;
       max-height: 40px;
@@ -347,6 +349,34 @@
     }
     .link-button:hover { background: none; color: var(--accent-hover); }
     .muted { color: var(--faint); }
+    /* Forbrug */
+    .usage-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; }
+    .usage-head select { width: auto; height: 34px; font-size: 14px; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 20px; }
+    .stat { padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); }
+    .stat small { display: block; color: var(--faint); font-size: 13px; }
+    .stat strong { display: block; color: var(--text); font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .stat span { color: var(--faint); font-size: 12px; }
+    .bars { display: flex; align-items: flex-end; gap: 2px; height: 140px; padding-top: 8px; border-bottom: 1px solid var(--border-strong); }
+    .bar { position: relative; flex: 1 1 0; min-width: 2px; height: 100%; display: flex; align-items: flex-end; }
+    .bar i { display: block; width: 100%; max-width: 28px; margin: 0 auto; border-radius: 4px 4px 0 0; background: var(--accent); }
+    .bar:hover i, .bar:focus-visible i { background: var(--accent-hover); }
+    .bar .tip {
+      position: absolute; bottom: calc(100% + 6px); left: 50%; z-index: 1; transform: translateX(-50%);
+      padding: 6px 8px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface-2);
+      color: var(--text); font-size: 12px; white-space: nowrap; pointer-events: none; visibility: hidden;
+    }
+    .bar:hover .tip, .bar:focus-visible .tip { visibility: visible; }
+    .bar:first-child .tip { left: 0; transform: none; }
+    .bar:last-child .tip { left: auto; right: 0; transform: none; }
+    .bars-axis { display: flex; justify-content: space-between; margin-top: 4px; color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; }
+    .usage-tools { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+    .usage-tools li { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+    .usage-tools code { color: var(--text); font-family: var(--mono); font-size: 13px; }
+    .usage-section-title { margin: 20px 0 8px; color: var(--text); font-size: 14px; font-weight: 600; }
+    fieldset.toggles { margin: 0; padding: 0; border: 0; min-width: 0; }
+    fieldset.toggles legend { padding: 0; margin-bottom: 4px; font-size: 13px; }
+    #ai-config .copy-row input { color: var(--text); }
     .num { font-variant-numeric: tabular-nums; }
     .empty { padding: 20px; text-align: center; color: var(--faint); }
 
@@ -499,6 +529,8 @@
                 <th scope="col">Plan</th>
                 <th scope="col">Brugere</th>
                 <th scope="col">Connectors</th>
+                <th scope="col">Tokens (md.)</th>
+                <th scope="col">Est. pris (md.)</th>
                 <th scope="col">Status</th>
               </tr>
             </thead>
@@ -558,6 +590,26 @@
         </div>
       </section>
 
+      <section class="card" aria-labelledby="usage-title">
+        <div class="usage-head">
+          <h2 id="usage-title">Forbrug</h2>
+          <label class="muted" style="font-size: 13px;">Graf:
+            <select id="usage-period" aria-label="Periode for grafen">
+              <option value="month">Denne måned</option>
+              <option value="week">Sidste 7 dage</option>
+              <option value="day">I dag</option>
+            </select>
+          </label>
+        </div>
+        <p class="hint" id="usage-hint">Henter…</p>
+        <div class="stats" id="usage-stats"></div>
+        <h3 class="usage-section-title" id="usage-chart-title">Tokens per dag</h3>
+        <div class="bars" id="usage-bars" role="list" aria-labelledby="usage-chart-title"></div>
+        <div class="bars-axis" id="usage-axis"></div>
+        <h3 class="usage-section-title">Mest brugte tools denne måned</h3>
+        <ol class="usage-tools" id="usage-tools"></ol>
+      </section>
+
       <section class="card" aria-labelledby="personal-title">
         <h2 id="personal-title">Personlige connectors</h2>
         <p class="hint">Bestem hvilke tjenester brugerne selv må forbinde med deres egen konto. Slår du en fra, stopper den også for brugere, der allerede har forbundet.</p>
@@ -593,14 +645,65 @@
         </form>
       </section>
 
+      <!-- Kun platform admin: vises fra JS, når AI-konfigurationen er hentet. -->
+      <section class="card" id="ai-config-card" aria-labelledby="ai-config-title" hidden>
+        <h2 id="ai-config-title">AI-konfiguration</h2>
+        <p class="hint">Tomme felter bruger platformens standard (Haiku 4.5, 4096 tokens og vores API key).</p>
+        <form id="ai-config" class="branding-fields" novalidate>
+          <fieldset class="toggles">
+            <legend class="field-label">Tier</legend>
+            <label class="toggle">
+              <input type="radio" name="tier" value="hosted">
+              <span><strong>Hosted</strong><small>Vi administrerer</small></span>
+            </label>
+            <label class="toggle">
+              <input type="radio" name="tier" value="byo">
+              <span><strong>BYO</strong><small>Kundens egen key</small></span>
+            </label>
+          </fieldset>
+          <div class="field">
+            <span>API key · <strong id="ai-key-status">Ikke sat</strong></span>
+            <div class="copy-row">
+              <input name="apiKey" type="password" placeholder="sk-ant-..." aria-label="Ny API key" autocomplete="new-password">
+              <button type="button" class="secondary" id="ai-key-update">Opdater key</button>
+            </div>
+            <small class="muted">Hosted: brug API key fra kundens Anthropic workspace. BYO: kundens egen API key.</small>
+          </div>
+          <label class="field">Model
+            <select name="model">
+              <option value="">Platform default</option>
+              <option value="claude-haiku-4-5-20251001">Haiku 4.5 (billigst)</option>
+              <option value="claude-sonnet-5">Sonnet 5 (balanceret)</option>
+              <option value="claude-opus-5-5">Opus 5.5 (kraftigst)</option>
+            </select>
+          </label>
+          <label class="field">Max tokens<input name="maxTokens" type="number" min="1024" max="8192" step="1" placeholder="4096"></label>
+          <div class="prompt-actions">
+            <span></span>
+            <button type="submit" class="secondary">Gem</button>
+          </div>
+        </form>
+      </section>
+
       <section class="card" aria-labelledby="branding-title">
         <h2 id="branding-title">Branding</h2>
         <p class="hint">Tilpas chatten for denne organisation. Tomme felter bruger standardtemaet.</p>
         <form id="org-theme" class="branding-layout" novalidate>
           <div class="branding-fields">
             <label class="field">Firmanavn<input name="companyName" maxlength="200" autocomplete="off" placeholder="G&A Consulting"></label>
-            <label class="field">Logo URL<input name="logoUrl" maxlength="1000" autocomplete="off" placeholder="https://example.com/logo.png"></label>
-            <div class="logo-preview" id="logo-preview">Ingen logo-preview</div>
+            <div class="field">
+              <span>Logo</span>
+              <input type="hidden" name="logoUrl">
+              <div class="logo-row">
+                <div class="logo-preview" id="logo-preview">Intet logo</div>
+                <div class="logo-actions">
+                  <button type="button" class="secondary small" id="logo-upload">Upload logo</button>
+                  <button type="button" class="danger small" id="logo-remove" hidden>Fjern logo</button>
+                </div>
+              </div>
+              <input type="file" id="logo-file" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden>
+              <small class="muted">PNG, JPG, SVG eller WebP, max 2 MB. Gemmes med det samme.</small>
+            </div>
             <div class="color-fields">
               <label class="field">Primær farve<input name="primaryColor" type="color" value="#0d9488"></label>
               <label class="field">Accent farve<input name="accentColor" type="color" value="#14b8a6"></label>
@@ -824,9 +927,14 @@
     // --- Organisationer (platform admin) ---
 
     async function loadOrganizations() {
-      const { organizations } = await api("/api/admin/organizations");
+      const [{ organizations }, usage] = await Promise.all([
+        api("/api/admin/organizations"),
+        api("/api/admin/usage/summary").then((data) => data.summary).catch(() => null),
+      ]);
       const active = organizations.filter((o) => o.active).length;
-      $("orgs-summary").textContent = `${organizations.length} ${organizations.length === 1 ? "organisation" : "organisationer"}, ${active} aktive.`;
+      const usageByOrg = new Map((usage?.organizations || []).map((u) => [u.orgId, u]));
+      $("orgs-summary").textContent = `${organizations.length} ${organizations.length === 1 ? "organisation" : "organisationer"}, ${active} aktive.` +
+        (usage ? ` Forbrug denne måned: ${formatTokens(usage.totalTokens)} tokens, ca. ${formatUsd(usage.estimatedCostUsd)}.` : "");
       const rows = organizations.map((org) => {
         const open = el("button", { type: "button", className: "link-button", textContent: org.name });
         open.addEventListener("click", () => openOrg(org.id));
@@ -837,11 +945,13 @@
           el("td", {}, el("span", { className: "badge", textContent: PLAN_NAMES[org.plan] || org.plan })),
           el("td", { className: "num", textContent: String(org.userCount ?? 0) }),
           el("td", { className: "num", textContent: String(org.connectorCount ?? 0) }),
+          el("td", { className: "num", textContent: usage ? formatTokens(usageByOrg.get(org.id)?.totalTokens ?? 0) : "–" }),
+          el("td", { className: "num", textContent: usage ? formatUsd(usageByOrg.get(org.id)?.estimatedCostUsd ?? 0) : "–" }),
           el("td", {}, statusEl(org.active)),
         );
       });
       $("orgs").replaceChildren(
-        ...(rows.length ? rows : [el("tr", {}, el("td", { colSpan: 5, className: "empty", textContent: "Ingen organisationer endnu." }))]),
+        ...(rows.length ? rows : [el("tr", {}, el("td", { colSpan: 7, className: "empty", textContent: "Ingen organisationer endnu." }))]),
       );
     }
 
@@ -891,6 +1001,8 @@
       $("invite-result").hidden = true;
       renderOrg(data);
       show("view-org");
+      loadAiConfig(id).catch((err) => notify(err.message));
+      loadUsage(id).catch((err) => { $("usage-hint").textContent = `Kunne ikke hente forbrug: ${err.message}`; });
       window.scrollTo({ top: 0 });
     }
 
@@ -1020,7 +1132,8 @@
 
       const logoUrl = raw.logoUrl.trim();
       const logoPreview = $("logo-preview");
-      logoPreview.replaceChildren(logoUrl ? Object.assign(document.createElement("img"), { src: logoUrl, alt: "Logo preview" }) : document.createTextNode("Ingen logo-preview"));
+      logoPreview.replaceChildren(logoUrl ? Object.assign(document.createElement("img"), { src: logoUrl, alt: "Nuværende logo" }) : document.createTextNode("Intet logo"));
+      $("logo-remove").hidden = !logoUrl;
       const head = $("theme-preview-head");
       head.replaceChildren();
       if (logoUrl) head.append(Object.assign(document.createElement("img"), { src: logoUrl, alt: "" }));
@@ -1028,6 +1141,42 @@
     }
 
     $("org-theme").addEventListener("input", updateThemePreview);
+
+    // Logoet uploades direkte til Supabase Storage via serveren og gemmes i temaet med det samme.
+    const LOGO_TYPES = ["image/png", "image/jpeg", "image/svg+xml", "image/webp"];
+    function setLogoUrl(url) {
+      $("org-theme").elements.logoUrl.value = url || "";
+      updateThemePreview();
+    }
+
+    $("logo-upload").addEventListener("click", () => $("logo-file").click());
+    $("logo-file").addEventListener("change", (event) => {
+      const [file] = event.target.files;
+      event.target.value = "";
+      if (!file) return;
+      if (!LOGO_TYPES.includes(file.type)) return notify("Logoet skal være et PNG-, JPG-, SVG- eller WebP-billede.");
+      if (file.size > 2 * 1024 * 1024) return notify("Logoet er for stort (max 2 MB).");
+      run($("logo-upload"), async () => {
+        const body = new FormData();
+        body.append("logo", file);
+        // Ingen Content-Type-header: browseren sætter multipart-grænsen selv.
+        const res = await fetch(`/api/admin/organizations/${encodeURIComponent(currentOrgId)}/logo`, { method: "POST", body });
+        if (res.status === 401) return void (window.location.href = "/login");
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `Upload fejlede (${res.status}).`);
+        setLogoUrl(data.logoUrl);
+        notify("Logoet er uploadet.", "success");
+      });
+    });
+
+    $("logo-remove").addEventListener("click", (event) => {
+      if (!confirm("Fjern organisationens logo?")) return;
+      run(event.currentTarget, async () => {
+        await api(`/api/admin/organizations/${encodeURIComponent(currentOrgId)}/logo`, { method: "DELETE" });
+        setLogoUrl("");
+        notify("Logoet er fjernet.", "success");
+      });
+    });
 
     $("org-theme").addEventListener("submit", (event) => {
       event.preventDefault();
@@ -1041,6 +1190,109 @@
         fillThemeForm(data.theme || {});
         notify("Temaet er gemt.", "success");
       });
+    });
+
+    // --- Forbrug ---
+
+    const numberFormat = new Intl.NumberFormat("da-DK");
+    const compactFormat = new Intl.NumberFormat("da-DK", { notation: "compact", maximumFractionDigits: 1 });
+    const usdFormat = new Intl.NumberFormat("da-DK", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
+    const dayFormat = new Intl.DateTimeFormat("da-DK", { day: "numeric", month: "short", timeZone: "UTC" });
+    const formatTokens = (n) => (n >= 10000 ? compactFormat.format(n) : numberFormat.format(n));
+    const formatUsd = (n) => usdFormat.format(n);
+
+    function stat(label, value, note) {
+      return el("div", { className: "stat" }, el("small", { textContent: label }), el("strong", { textContent: value }), note ? el("span", { textContent: note }) : null);
+    }
+
+    function renderUsage({ summary, usage }) {
+      $("usage-hint").textContent = "Denne måned (UTC). Prisen er estimeret ud fra Anthropics listepriser per model.";
+      $("usage-stats").replaceChildren(
+        stat("Tokens i alt", formatTokens(summary.totalTokens), `${formatTokens(summary.inputTokens)} input · ${formatTokens(summary.outputTokens)} output`),
+        stat("Estimeret pris", formatUsd(summary.estimatedCostUsd)),
+        stat("AI-kald", numberFormat.format(summary.apiCalls)),
+      );
+
+      const days = usage.daily;
+      const peak = Math.max(0, ...days.map((d) => d.totalTokens));
+      $("usage-bars").replaceChildren(
+        ...days.map((d) => {
+          const label = `${dayFormat.format(new Date(d.date))}: ${numberFormat.format(d.totalTokens)} tokens, ${numberFormat.format(d.apiCalls)} kald`;
+          const height = d.totalTokens ? Math.max(2, (d.totalTokens / peak) * 100) : 0;
+          const bar = el("div", { className: "bar", tabIndex: 0 }, el("i", { style: `height: ${height}%` }), el("span", { className: "tip", textContent: label }));
+          bar.setAttribute("role", "listitem");
+          bar.setAttribute("aria-label", label);
+          bar.lastChild.setAttribute("aria-hidden", "true");
+          return bar;
+        }),
+      );
+      $("usage-axis").replaceChildren(
+        el("span", { textContent: days.length ? dayFormat.format(new Date(days[0].date)) : "" }),
+        el("span", { textContent: `Maks ${formatTokens(peak)} tokens/dag` }),
+        el("span", { textContent: days.length > 1 ? dayFormat.format(new Date(days.at(-1).date)) : "" }),
+      );
+
+      $("usage-tools").replaceChildren(
+        ...(summary.topTools.length
+          ? summary.topTools.map((t) => el("li", {}, el("code", { textContent: t.toolName }), el("span", { className: "num", textContent: `${numberFormat.format(t.calls)} kald` })))
+          : [el("li", { className: "muted", textContent: "Ingen tool-kald endnu." })]),
+      );
+    }
+
+    async function loadUsage(orgId) {
+      const period = $("usage-period").value;
+      const data = await api(`/api/admin/organizations/${encodeURIComponent(orgId)}/usage?period=${period}`);
+      if (orgId === currentOrgId) renderUsage(data);
+    }
+
+    $("usage-period").addEventListener("change", () => loadUsage(currentOrgId).catch((err) => notify(err.message)));
+
+    // --- AI-konfiguration (kun platform admin) ---
+
+    const DEFAULT_MAX_TOKENS = 4096;
+    function fillAiConfig(config) {
+      const f = $("ai-config").elements;
+      for (const radio of f.tier) radio.checked = radio.value === config.tier;
+      $("ai-key-status").textContent = config.apiKey || "Ikke sat";
+      f.apiKey.value = "";
+      f.model.value = config.model || "";
+      f.maxTokens.value = config.maxTokens || DEFAULT_MAX_TOKENS;
+    }
+
+    async function loadAiConfig(orgId) {
+      $("ai-config-card").hidden = true;
+      if (!isPlatformAdmin()) return;
+      const data = await api(`/api/admin/organizations/${encodeURIComponent(orgId)}/ai-config`);
+      if (orgId !== currentOrgId) return;
+      fillAiConfig(data.aiConfig);
+      $("ai-config-card").hidden = false;
+    }
+
+    async function saveAiConfig(body, message) {
+      const data = await api(`/api/admin/organizations/${encodeURIComponent(currentOrgId)}/ai-config`, {
+        method: "PUT",
+        body: JSON.stringify(body),
+      });
+      fillAiConfig(data.aiConfig);
+      notify(message, "success");
+    }
+
+    $("ai-key-update").addEventListener("click", (event) => {
+      const apiKey = $("ai-config").elements.apiKey.value.trim();
+      if (!apiKey && !confirm("Fjern organisationens API key? Chatten bruger så platformens key.")) return;
+      run(event.currentTarget, () => saveAiConfig({ apiKey }, apiKey ? "API key er opdateret." : "API key er fjernet."));
+    });
+
+    $("ai-config").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const f = event.target.elements;
+      const maxTokens = Number(f.maxTokens.value || DEFAULT_MAX_TOKENS);
+      if (!Number.isInteger(maxTokens) || maxTokens < 1024 || maxTokens > 8192) return notify("Max tokens skal være et heltal mellem 1024 og 8192.");
+      const body = { tier: f.tier.value || null, model: f.model.value || null, maxTokens };
+      // En indtastet key gemmes også med "Gem"; et tomt felt rører ikke den gemte key.
+      const apiKey = f.apiKey.value.trim();
+      if (apiKey) body.apiKey = apiKey;
+      run(event.submitter, () => saveAiConfig(body, "AI-konfigurationen er gemt."));
     });
 
     $("org-prompt").addEventListener("submit", (event) => {

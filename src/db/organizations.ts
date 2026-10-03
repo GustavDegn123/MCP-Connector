@@ -148,6 +148,106 @@ export async function setTheme(orgId: string, theme: unknown): Promise<Organizat
   return data ? (isPlainObject(data.theme) ? validateTheme(data.theme) : {}) : null;
 }
 
+// Per-organisation AI-opsætning. Alle felter er valgfrie; manglende felter falder tilbage til platformens defaults.
+// tier er kun til visning i admin: "hosted" = vi ejer keyen, "byo" = kunden ejer keyen.
+export const AI_MODELS = ["claude-haiku-4-5-20251001", "claude-sonnet-5", "claude-opus-5-5"] as const;
+export const AI_TIERS = ["hosted", "byo"] as const;
+export const MIN_AI_MAX_TOKENS = 1024;
+export const MAX_AI_MAX_TOKENS = 8192;
+
+export interface AiConfig {
+  apiKey?: string;
+  model?: (typeof AI_MODELS)[number];
+  maxTokens?: number;
+  tier?: (typeof AI_TIERS)[number];
+}
+
+const AI_CONFIG_FIELDS = new Set(["apiKey", "model", "maxTokens", "tier"]);
+
+// null eller tom streng fjerner et felt; udeladte felter (undefined) beholder den gemte værdi.
+export type AiConfigUpdate = { [K in keyof AiConfig]?: AiConfig[K] | null | "" };
+
+export function validateAiConfig(config: unknown): AiConfigUpdate {
+  if (!isPlainObject(config)) throw new Error("AI-konfigurationen skal være et objekt.");
+  const unknown = Object.keys(config).filter((key) => !AI_CONFIG_FIELDS.has(key));
+  if (unknown.length) throw new Error(`Ukendte felter: ${unknown.join(", ")}`);
+
+  const cleaned: AiConfigUpdate = {};
+  const { apiKey, model, maxTokens, tier } = config;
+  const cleared = (value: unknown) => value === null || value === "";
+
+  if (apiKey !== undefined) {
+    if (cleared(apiKey)) cleaned.apiKey = null;
+    else if (typeof apiKey !== "string" || !/^sk-ant-[\w-]{10,250}$/.test(apiKey.trim())) throw new Error('apiKey skal være en Anthropic API key ("sk-ant-...").');
+    else cleaned.apiKey = apiKey.trim();
+  }
+  if (model !== undefined) {
+    if (cleared(model)) cleaned.model = null;
+    else if (!AI_MODELS.includes(model as AiConfig["model"] & string)) throw new Error(`model skal være en af: ${AI_MODELS.join(", ")}.`);
+    else cleaned.model = model as AiConfig["model"];
+  }
+  if (maxTokens !== undefined) {
+    if (cleared(maxTokens)) cleaned.maxTokens = null;
+    else if (!Number.isInteger(maxTokens) || (maxTokens as number) < MIN_AI_MAX_TOKENS || (maxTokens as number) > MAX_AI_MAX_TOKENS) {
+      throw new Error(`maxTokens skal være et heltal mellem ${MIN_AI_MAX_TOKENS} og ${MAX_AI_MAX_TOKENS}.`);
+    } else cleaned.maxTokens = maxTokens as number;
+  }
+  if (tier !== undefined) {
+    if (cleared(tier)) cleaned.tier = null;
+    else if (!AI_TIERS.includes(tier as AiConfig["tier"] & string)) throw new Error(`tier skal være en af: ${AI_TIERS.join(", ")}.`);
+    else cleaned.tier = tier as AiConfig["tier"];
+  }
+  return cleaned;
+}
+
+// Den gemte form: apiKey er krypteret. Ukendte/ugyldige værdier i databasen ignoreres.
+function readStoredAiConfig(raw: unknown): AiConfig {
+  if (!isPlainObject(raw)) return {};
+  const config: AiConfig = {};
+  if (typeof raw.apiKey === "string" && raw.apiKey) config.apiKey = raw.apiKey;
+  if (AI_MODELS.includes(raw.model as AiConfig["model"] & string)) config.model = raw.model as AiConfig["model"];
+  if (Number.isInteger(raw.maxTokens) && (raw.maxTokens as number) >= MIN_AI_MAX_TOKENS && (raw.maxTokens as number) <= MAX_AI_MAX_TOKENS) config.maxTokens = raw.maxTokens as number;
+  if (AI_TIERS.includes(raw.tier as AiConfig["tier"] & string)) config.tier = raw.tier as AiConfig["tier"];
+  return config;
+}
+
+async function getStoredAiConfig(orgId: string): Promise<AiConfig | null> {
+  const { data, error } = await supabase().from("organizations").select("ai_config").eq("id", orgId).maybeSingle();
+  if (error) throw new Error(`Kunne ikke hente AI-konfiguration: ${error.message}`);
+  return data ? readStoredAiConfig(data.ai_config) : null;
+}
+
+// Returnerer den dekrypterede konfiguration; tomt objekt hvis intet er sat eller organisationen ikke findes.
+export async function getAiConfig(orgId: string): Promise<AiConfig> {
+  const stored = (await getStoredAiConfig(orgId)) ?? {};
+  // En key der ikke kan dekrypteres giver en fejl frem for stille at falde tilbage til platformens key.
+  return stored.apiKey ? { ...stored, apiKey: decryptSecret(stored.apiKey) } : stored;
+}
+
+// Fletter opdateringen ind i den gemte konfiguration. Returnerer den dekrypterede konfiguration, eller null hvis organisationen ikke findes.
+export async function setAiConfig(orgId: string, update: unknown): Promise<AiConfig | null> {
+  const changes = validateAiConfig(update);
+  const stored = await getStoredAiConfig(orgId);
+  if (!stored) return null;
+
+  const next: Record<string, unknown> = { ...stored };
+  for (const [key, value] of Object.entries(changes)) {
+    if (value === null) delete next[key];
+    else next[key] = key === "apiKey" ? encryptSecret(value as string) : value;
+  }
+
+  const { data, error } = await supabase()
+    .from("organizations")
+    .update({ ai_config: next })
+    .eq("id", orgId)
+    .select("ai_config")
+    .maybeSingle();
+  if (error) throw new Error(`Kunne ikke gemme AI-konfiguration: ${error.message}`);
+  if (!data) return null;
+  const saved = readStoredAiConfig(data.ai_config);
+  return saved.apiKey ? { ...saved, apiKey: decryptSecret(saved.apiKey) } : saved;
+}
+
 export async function getEnabledPersonalConnectors(orgId: string): Promise<PersonalConnector[]> {
   return (await getOrganization(orgId))?.enabledPersonalConnectors ?? [];
 }
