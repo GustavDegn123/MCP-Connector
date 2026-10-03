@@ -478,7 +478,7 @@
       background: var(--bubble-ai);
     }
     /* Tekst der er streamet ind, men endnu ikke renderet som markdown */
-    .stream-tail { white-space: pre-wrap; }
+    .streaming-text { white-space: pre-wrap; animation: none; }
     .message.assistant.wide { width: 85%; }
     .message.error {
       align-self: flex-start;
@@ -1297,9 +1297,9 @@
     const AFTER_TOOL_LABELS = ["Gennemgår resultatet...", "Finder den bedste tilgang...", "Forbereder svar..."];
     const STATUS_ROTATE_MS = 2000;
     const STATUS_FADE_MS = 300;
-    // Markdown renderes ved pauser i streamen (eller senest hvert 250 ms); imens vises ny tekst råt.
-    const RENDER_IDLE_MS = 100;
-    const RENDER_MAX_WAIT_MS = 250;
+    // Under streaming tilføjes ny tekst råt; markdown renderes kun ved pauser, tool-events og stream-slut.
+    const RENDER_IDLE_MS = 150;
+    const SCROLL_THROTTLE_MS = 100;
 
     // ---------- Småting: toast, scroll, input ----------
 
@@ -1317,20 +1317,46 @@
       return scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
     }
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    // Smooth som standard. Under streaming følges bunden uden animation, ellers halter
-    // scrollet bagefter teksten, og "er brugeren ved bunden"-tjekket slår fejl.
+
+    // Følger chatten bunden? Afgøres af brugerens egne scroll-handlinger, ikke af afstanden lige nu:
+    // et smooth scroll er undervejs i op til et par hundrede ms og ville ellers ligne "brugeren scrollede op".
+    let followBottom = true;
+    let userScrollAt = 0;
+    let lastScrollAt = 0;
+    let scrollTimer = 0;
+    for (const type of ["wheel", "touchmove", "mousedown", "keydown"]) {
+      scroller.addEventListener(type, (event) => {
+        userScrollAt = Date.now();
+        // Tydelig hensigt om at læse længere oppe: stop med at følge med det samme.
+        if ((type === "wheel" && event.deltaY < 0) || (type === "keydown" && ["PageUp", "ArrowUp", "Home"].includes(event.key))) followBottom = false;
+      }, { passive: true });
+    }
+    scroller.addEventListener("scroll", () => {
+      if (Date.now() - userScrollAt < 1000) followBottom = isNearBottom();
+      if (isNearBottom()) $("jump").hidden = true;
+    });
+
     function scrollToBottom(smooth = true) {
+      followBottom = true;
+      lastScrollAt = Date.now();
       scroller.scrollTo({ top: scroller.scrollHeight, behavior: smooth && !reducedMotion.matches ? "smooth" : "auto" });
       $("jump").hidden = true;
     }
-    // Knappen vises kun, når der er kommet nyt indhold, mens brugeren var scrollet op.
-    function noteNewContent(follow, smooth = true) {
-      if (follow) scrollToBottom(smooth);
-      else $("jump").hidden = false;
+
+    // Smooth scroll mod bunden højst hvert 100 ms under streaming, ikke ved hvert chunk.
+    function noteNewContent() {
+      if (!followBottom) {
+        $("jump").hidden = false;
+        return;
+      }
+      if (scrollTimer) return;
+      const wait = Math.max(0, SCROLL_THROTTLE_MS - (Date.now() - lastScrollAt));
+      scrollTimer = setTimeout(() => {
+        scrollTimer = 0;
+        // Brugeren er i gang med at scrolle selv; vent til næste stykke tekst.
+        if (followBottom && Date.now() - userScrollAt > 300) scrollToBottom();
+      }, wait);
     }
-    scroller.addEventListener("scroll", () => {
-      if (isNearBottom()) $("jump").hidden = true;
-    });
     $("jump").addEventListener("click", () => scrollToBottom(true));
 
     function setBusy(value) {
@@ -1400,7 +1426,7 @@
         el.append(content, status);
         messagesEl.appendChild(el);
         // shown: antal tegn af text der er i DOM'en; tail: rå tekst efter seneste markdown-render.
-        turn.bubble = { el, content, status, text: "", shown: 0, tail: null, frame: 0, idleTimer: 0, lastRender: 0, rotateTimer: 0 };
+        turn.bubble = { el, content, status, text: "", rendered: 0, shown: 0, tail: null, frame: 0, idleTimer: 0, rotateTimer: 0 };
         turn.setStatus(""); // tænke-indikator, indtil første token kommer
         updateWelcome();
         scrollToBottom();
@@ -1443,37 +1469,45 @@
         }, STATUS_ROTATE_MS);
       };
 
-      // Fuld markdown-render af boblen; ny rå tekst lægges derefter i en tail i sidste blok.
-      function renderBubble(bubble) {
-        cancelAnimationFrame(bubble.frame);
-        clearTimeout(bubble.idleTimer);
-        bubble.frame = 0;
-        bubble.content.innerHTML = renderMarkdown(bubble.text.replace(/^\s+/, ""));
+      // Markdown-render af boblens tekst op til upTo (default: det hele). Resten vises råt i en tail.
+      function renderBubble(bubble, upTo = bubble.text.length) {
+        if (upTo === bubble.text.length) {
+          cancelAnimationFrame(bubble.frame);
+          clearTimeout(bubble.idleTimer);
+          bubble.frame = 0;
+        }
+        bubble.content.innerHTML = renderMarkdown(bubble.text.slice(0, upTo).replace(/^\s+/, ""));
         bubble.el.classList.toggle("wide", /<(table|blockquote)/.test(bubble.content.innerHTML));
-        bubble.shown = bubble.text.length;
+        bubble.rendered = upTo;
+        bubble.shown = upTo;
         bubble.tail = null;
-        bubble.lastRender = performance.now();
       }
 
-      // Én DOM-opdatering per frame: den nye tekst tilføjes som ren tekst uden at re-rendere markdown.
+      // Én DOM-opdatering per frame. Færdige blokke (afsluttet af en tom linje) renderes som markdown,
+      // så kun det afsnit der skrives lige nu står som rå tekst; det giver ét reflow per afsnit i stedet
+      // for ét stort til sidst. Ny tekst i det aktuelle afsnit tilføjes som ren tekst uden re-parse.
       function flushBubble(bubble) {
         bubble.frame = 0;
-        const follow = isNearBottom();
-        if (performance.now() - bubble.lastRender >= RENDER_MAX_WAIT_MS) {
-          renderBubble(bubble);
-        } else if (bubble.shown < bubble.text.length) {
+        const boundary = bubble.text.lastIndexOf("\n\n");
+        if (boundary > bubble.rendered) renderBubble(bubble, boundary);
+        if (bubble.shown < bubble.text.length) {
+          const added = bubble.text.slice(bubble.shown);
           if (!bubble.tail) {
             bubble.tail = document.createElement("span");
-            bubble.tail.className = "stream-tail";
+            bubble.tail.className = "streaming-text";
             const last = bubble.content.lastElementChild;
-            // Fortsætter i samme afsnit/punkt, så teksten ikke hopper til en ny linje før næste render.
-            (last && /^(P|LI|H3|H4)$/.test(last.tagName) ? last : bubble.content).append(bubble.tail);
+            // Et nyt afsnit starter som egen blok; ellers fortsætter teksten i samme afsnit/punkt,
+            // så den ikke hopper til en ny linje før næste render.
+            const newBlock = !last || /^\s*\n/.test(added);
+            if (newBlock) bubble.tail.style.display = "block";
+            (!newBlock && /^(P|LI|H3|H4)$/.test(last.tagName) ? last : bubble.content).append(bubble.tail);
+            bubble.tail.textContent = newBlock ? added.replace(/^\s+/, "") : added;
+          } else {
+            bubble.tail.textContent += added;
           }
-          const added = bubble.text.slice(bubble.shown);
-          bubble.tail.textContent += bubble.shown === 0 ? added.replace(/^\s+/, "") : added;
           bubble.shown = bubble.text.length;
         }
-        noteNewContent(follow, false);
+        noteNewContent();
       }
 
       turn.appendText = (text) => {
@@ -1487,10 +1521,14 @@
         if (!bubble.frame) bubble.frame = requestAnimationFrame(() => flushBubble(bubble));
         clearTimeout(bubble.idleTimer);
         bubble.idleTimer = setTimeout(() => {
-          const follow = isNearBottom();
           renderBubble(bubble);
-          noteNewContent(follow, false);
+          noteNewContent();
         }, RENDER_IDLE_MS);
+      };
+
+      // Naturlige pauser (tool-kald) er et godt tidspunkt at rendere markdown.
+      turn.renderNow = () => {
+        if (turn.bubble.text) renderBubble(turn.bubble);
       };
 
       // Lukker den aktuelle boble; en tom boble uden tekst fjernes helt.
@@ -1564,12 +1602,14 @@
               turn.appendText(event.text);
               break;
             case "tool_start":
+              turn.renderNow();
               turn.activeTools++;
               turn.usedTools = true;
               turn.setStatus(TOOL_LABELS[event.tool] || "⚙️ Arbejder…");
-              noteNewContent(isNearBottom());
+              noteNewContent();
               break;
             case "tool_result":
+              turn.renderNow();
               turn.activeTools = Math.max(0, turn.activeTools - 1);
               turn.needsBreak = true;
               // Tænke-teksterne bliver stående, indtil næste runde begynder at streame tekst.
