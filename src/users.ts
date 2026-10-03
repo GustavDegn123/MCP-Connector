@@ -61,10 +61,11 @@ export function hasAccess(user: User | null | undefined): user is User {
   return Boolean(user?.active && (!user.organization || user.organization.active));
 }
 
-// Platform admin må alt; brugere uden organisation må ingen personlige connectors.
+// Platform admin og brugere uden organisation må alle personlige connectors;
+// kun en organisation kan begrænse dem via enabled_personal_connectors.
 export function enabledPersonalConnectors(user: User): PersonalConnector[] {
-  if (user.role === "platform_admin") return [...PERSONAL_CONNECTORS];
-  return user.organization?.enabledPersonalConnectors ?? [];
+  if (user.role === "platform_admin" || !user.organization) return [...PERSONAL_CONNECTORS];
+  return user.organization.enabledPersonalConnectors;
 }
 
 const DISABLED_MESSAGES: Record<PersonalConnector, string> = {
