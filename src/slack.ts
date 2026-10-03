@@ -13,6 +13,8 @@ const STATE_TTL_MS = 10 * 60 * 1000;
 
 interface SlackState {
   userId: string;
+  // Sat når forbindelsen startes fra MCP-loginets connection-side (/oauth/connect).
+  pending?: string;
   exp: number;
 }
 
@@ -43,12 +45,12 @@ export function verifySlackState(value: string): SlackState | null {
 
 // --- OAuth ---
 
-export function getSlackAuthUrl(userId: string, serverUrl: string): string {
+export function getSlackAuthUrl(userId: string, serverUrl: string, pending?: string): string {
   const url = new URL("https://slack.com/oauth/v2/authorize");
   url.searchParams.set("client_id", requireEnv("SLACK_CLIENT_ID"));
   url.searchParams.set("user_scope", SLACK_USER_SCOPES.join(","));
   url.searchParams.set("redirect_uri", `${serverUrl}${SLACK_CALLBACK_PATH}`);
-  url.searchParams.set("state", signState({ userId, exp: Date.now() + STATE_TTL_MS }));
+  url.searchParams.set("state", signState({ userId, pending, exp: Date.now() + STATE_TTL_MS }));
   return url.href;
 }
 

@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="da">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Forbind services · G&amp;A Consulting</title>
+  <meta name="color-scheme" content="light">
+  <meta name="robots" content="noindex">
+  <style>
+    :root {
+      --bg: #f7fbfa;
+      --surface: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #0f766e;
+      --accent-hover: #115e59;
+      --accent-soft: rgba(20, 184, 166, 0.12);
+      --border: #d9e7e4;
+      --shadow: 0 20px 60px rgba(15, 23, 42, 0.08);
+      --microsoft: #2563eb;
+      --google-red: #ea4335;
+      --google-yellow: #fbbc05;
+      --google-green: #34a853;
+      --google-blue: #4285f4;
+      --slack: #4a154b;
+      --error-bg: #fef2f2;
+      --error-border: #fecaca;
+      --error-text: #b91c1c;
+      --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      background:
+        radial-gradient(ellipse 75% 50% at 50% 0%, rgba(20, 184, 166, 0.16), transparent 70%),
+        var(--bg);
+      color: var(--muted);
+      font-family: var(--font);
+      font-size: 15px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      height: 60px;
+      padding: 0 18px;
+      border-bottom: 1px solid rgba(15, 118, 110, 0.12);
+      background: rgba(255, 255, 255, 0.72);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+    }
+
+    .logo {
+      color: var(--text);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      text-decoration: none;
+    }
+
+    main {
+      flex: 1;
+      display: grid;
+      place-items: center;
+      padding: 44px 16px 88px;
+    }
+
+    .panel {
+      width: 100%;
+      max-width: 720px;
+      padding: 34px 22px 28px;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: var(--surface);
+      box-shadow: var(--shadow);
+    }
+
+    h1 {
+      margin: 0;
+      color: var(--text);
+      font-size: 28px;
+      font-weight: 750;
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+    }
+
+    .lead { margin: 8px 0 24px; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+
+    .card {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 18px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: #fff;
+    }
+    .card[hidden] { display: none; }
+    .card.connected { border-color: rgba(15, 118, 110, 0.4); background: #f4fbf9; }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .icon {
+      flex: none;
+      display: grid;
+      place-items: center;
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      font-size: 18px;
+      font-weight: 800;
+      line-height: 1;
+    }
+    .microsoft .icon { background: rgba(37, 99, 235, 0.1); color: var(--microsoft); }
+    .google .icon {
+      background: linear-gradient(90deg, var(--google-blue) 0 25%, var(--google-red) 25% 50%, var(--google-yellow) 50% 75%, var(--google-green) 75% 100%);
+      color: #fff;
+    }
+    .slack .icon { background: rgba(74, 21, 75, 0.1); color: var(--slack); }
+
+    .name {
+      margin: 0;
+      color: var(--text);
+      font-size: 16px;
+      font-weight: 700;
+    }
+    .status {
+      margin-left: auto;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--accent);
+      white-space: nowrap;
+    }
+    .status[hidden] { display: none; }
+
+    .services {
+      margin: 0;
+      flex: 1;
+      font-size: 13px;
+    }
+
+    .connect {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 40px;
+      padding: 0 16px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #fff;
+      color: var(--text);
+      font-weight: 700;
+      text-decoration: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .connect:hover { border-color: var(--accent); box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06); }
+    .connect:focus-visible, .continue:focus-visible {
+      outline: 3px solid var(--accent-soft);
+      outline-offset: 3px;
+    }
+
+    .notice {
+      margin: 0 0 16px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      font-size: 14px;
+    }
+    .notice[hidden] { display: none; }
+    .notice.success { border: 1px solid rgba(15, 118, 110, 0.25); background: var(--accent-soft); color: var(--accent); }
+    .notice.error { border: 1px solid var(--error-border); background: var(--error-bg); color: var(--error-text); }
+
+    .footer {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 24px;
+    }
+
+    .continue {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 48px;
+      border: 0;
+      border-radius: 12px;
+      background: var(--accent);
+      color: #fff;
+      font: inherit;
+      font-size: 16px;
+      font-weight: 700;
+      text-decoration: none;
+      transition: background 0.15s, opacity 0.15s;
+    }
+    .continue:hover { background: var(--accent-hover); }
+    .continue[aria-disabled="true"] { opacity: 0.45; pointer-events: none; }
+
+    .hint { margin: 0; font-size: 13px; text-align: center; }
+
+    @media (min-width: 640px) {
+      header { padding: 0 24px; }
+      .panel { padding: 38px 32px 30px; }
+      .grid { grid-template-columns: repeat(3, 1fr); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      * { transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="logo" href="/">G&amp;A Consulting</a>
+  </header>
+
+  <main>
+    <section class="panel" aria-labelledby="title">
+      <h1 id="title">Forbind dine services</h1>
+      <p class="lead">Forbind de services du vil have AI-adgang til. Du kan altid tilføje flere senere.</p>
+
+      <p class="notice" id="notice" role="status" hidden></p>
+
+      <div class="grid">
+        <article class="card microsoft" data-connector="outlook" data-href="/auth/microsoft/connect">
+          <div class="card-head">
+            <span class="icon" aria-hidden="true">⊞</span>
+            <h2 class="name">Microsoft 365</h2>
+            <span class="status" hidden>✅ Forbundet</span>
+          </div>
+          <p class="services">Outlook, Calendar, OneDrive, Teams, SharePoint, Contacts, Tasks</p>
+          <a class="connect" href="#">Forbind</a>
+        </article>
+
+        <article class="card google" data-connector="google" data-href="/auth/google/login">
+          <div class="card-head">
+            <span class="icon" aria-hidden="true">G</span>
+            <h2 class="name">Google Workspace</h2>
+            <span class="status" hidden>✅ Forbundet</span>
+          </div>
+          <p class="services">Gmail, Calendar, Drive, Contacts, Tasks</p>
+          <a class="connect" href="#">Forbind</a>
+        </article>
+
+        <article class="card slack" data-connector="slack" data-href="/auth/slack/login">
+          <div class="card-head">
+            <span class="icon" aria-hidden="true">#</span>
+            <h2 class="name">Slack</h2>
+            <span class="status" hidden>✅ Forbundet</span>
+          </div>
+          <p class="services">Kanaler, beskeder og søgning</p>
+          <a class="connect" href="#">Forbind</a>
+        </article>
+      </div>
+
+      <div class="footer">
+        <a class="continue" id="continue" href="#" aria-disabled="true">Fortsæt til Claude</a>
+        <p class="hint" id="hint">Forbind mindst én service for at fortsætte.</p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const pending = params.get("pending") ?? "";
+    const notice = document.getElementById("notice");
+    const continueButton = document.getElementById("continue");
+    const hint = document.getElementById("hint");
+
+    const NAMES = { outlook: "Microsoft 365", google: "Google Workspace", slack: "Slack" };
+
+    function show(kind, text) {
+      notice.className = `notice ${kind}`;
+      notice.textContent = text;
+      notice.hidden = false;
+    }
+
+    for (const card of document.querySelectorAll(".card")) {
+      card.querySelector(".connect").href = `${card.dataset.href}?pending=${encodeURIComponent(pending)}`;
+    }
+    continueButton.href = `/oauth/complete?pending=${encodeURIComponent(pending)}`;
+
+    // Resultat fra connect-callbacks: ?outlook=connected, ?google=partial osv.
+    for (const [connector, name] of Object.entries(NAMES)) {
+      const result = params.get(connector);
+      if (result === "connected") show("success", `${name} er forbundet.`);
+      if (result === "partial") show("error", `${name} er forbundet, men nogle tilladelser blev fravalgt. Forbind igen og sæt flueben ved alle.`);
+      if (result === "cancelled") show("error", `Forbindelsen til ${name} blev afbrudt.`);
+      if (result === "error") show("error", `Noget gik galt med ${name}. Prøv igen.`);
+    }
+    history.replaceState(null, "", `${window.location.pathname}?pending=${encodeURIComponent(pending)}`);
+
+    async function refresh() {
+      try {
+        const res = await fetch(`/api/connections?pending=${encodeURIComponent(pending)}`, { cache: "no-store" });
+        if (!res.ok) {
+          show("error", "Login-anmodningen er udløbet. Start forfra fra Claude.");
+          return;
+        }
+        const status = await res.json();
+        let anyConnected = false;
+        for (const card of document.querySelectorAll(".card")) {
+          const connector = card.dataset.connector;
+          const connected = Boolean(status[connector]);
+          // Connectors som organisationen ikke har slået til, vises ikke.
+          card.hidden = Array.isArray(status.enabled) && !status.enabled.includes(connector);
+          card.classList.toggle("connected", connected);
+          card.querySelector(".status").hidden = !connected;
+          card.querySelector(".connect").textContent = connected ? "Forbind igen" : "Forbind";
+          if (connected && !card.hidden) anyConnected = true;
+        }
+        continueButton.setAttribute("aria-disabled", String(!anyConnected));
+        hint.hidden = anyConnected;
+      } catch {
+        show("error", "Kunne ikke få forbindelse til serveren. Prøv igen.");
+      }
+    }
+
+    refresh();
+    // Opdatér når brugeren vender tilbage til fanen.
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") refresh();
+    });
+  </script>
+</body>
+</html>

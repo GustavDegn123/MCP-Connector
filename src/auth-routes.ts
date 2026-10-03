@@ -22,9 +22,19 @@ import {
   type User,
 } from "./users.js";
 import type { PersonalConnector } from "./organizations.js";
+import { connectPageUrl, isPendingToken } from "./oauth.js";
 
 function connectorAllowed(user: User, connector: PersonalConnector): boolean {
   return enabledPersonalConnectors(user).includes(connector);
+}
+
+function pendingParam(value: unknown): string | undefined {
+  return isPendingToken(value) ? value : undefined;
+}
+
+// Startet fra MCP-loginets connection-side: tilbage dertil, ellers til chatten som hidtil.
+function connectDone(pending: string | undefined, connector: PersonalConnector, status: string): string {
+  return pending ? connectPageUrl(pending, { [connector]: status }) : `/chat?${connector}=${status}`;
 }
 
 const PROVIDER = "outlook";
@@ -32,7 +42,7 @@ const STATE_TTL_MS = 10 * 60 * 1000;
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public");
 
 // state -> PKCE verifier + den bruger, der startede flowet. In-memory er nok med én instans.
-const pendingConnects = new Map<string, { verifier: string; userId: string; createdAt: number }>();
+const pendingConnects = new Map<string, { verifier: string; userId: string; pending?: string; createdAt: number }>();
 const crypto = new CryptoProvider();
 
 function prunePendingConnects(): void {
@@ -134,7 +144,7 @@ authRouter.get("/microsoft/connect", async (req, res, next) => {
     prunePendingConnects();
     const { verifier, challenge } = await crypto.generatePkceCodes();
     const state = randomBytes(16).toString("hex");
-    pendingConnects.set(state, { verifier, userId: user.email, createdAt: Date.now() });
+    pendingConnects.set(state, { verifier, userId: user.email, pending: pendingParam(req.query.pending), createdAt: Date.now() });
 
     const url = await createMsalClient().getAuthCodeUrl({
       scopes: SCOPES,
@@ -159,7 +169,7 @@ authRouter.get("/callback", async (req, res, next) => {
     if (state) pendingConnects.delete(state);
 
     if (error) {
-      res.redirect(`/chat?outlook=${error === "access_denied" ? "cancelled" : "error"}`);
+      res.redirect(connectDone(pending?.pending, "outlook", error === "access_denied" ? "cancelled" : "error"));
       return;
     }
 
@@ -169,7 +179,7 @@ authRouter.get("/callback", async (req, res, next) => {
       return;
     }
     if (!code || !pending || pending.userId !== user.email) {
-      res.redirect("/chat?outlook=error");
+      res.redirect(connectDone(pending?.pending, "outlook", "error"));
       return;
     }
     // Kan være slået fra, mens brugeren var hos Microsoft.
@@ -190,12 +200,12 @@ authRouter.get("/callback", async (req, res, next) => {
       tokens = toTokenSet(msal, result);
     } catch (err) {
       console.error("Microsoft code exchange fejlede:", err);
-      res.redirect("/chat?outlook=error");
+      res.redirect(connectDone(pending.pending, "outlook", "error"));
       return;
     }
 
     await upsertTokens(user.email, PROVIDER, tokens.accessToken, tokens.refreshToken, tokens.expiresAt);
-    res.redirect("/chat?outlook=connected");
+    res.redirect(connectDone(pending.pending, "outlook", "connected"));
   } catch (err) {
     next(err);
   }
@@ -215,7 +225,7 @@ authRouter.get("/slack/login", async (req, res, next) => {
       res.status(403).type("text").send(personalConnectorDisabledMessage("slack"));
       return;
     }
-    res.redirect(getSlackAuthUrl(user.email, SERVER_URL));
+    res.redirect(getSlackAuthUrl(user.email, SERVER_URL, pendingParam(req.query.pending)));
   } catch (err) {
     next(err);
   }
@@ -224,12 +234,12 @@ authRouter.get("/slack/login", async (req, res, next) => {
 authRouter.get("/slack/callback", async (req, res, next) => {
   try {
     const { code, state, error } = req.query as Record<string, string | undefined>;
+    const pending = state ? verifySlackState(state) : null;
     if (error) {
-      res.redirect(`/chat?slack=${error === "access_denied" ? "cancelled" : "error"}`);
+      res.redirect(connectDone(pending?.pending, "slack", error === "access_denied" ? "cancelled" : "error"));
       return;
     }
 
-    const pending = state ? verifySlackState(state) : null;
     if (!code || !pending) {
       res.status(400).type("text").send("Ugyldig eller udløbet Slack-anmodning. Start forfra på /auth/slack/login.");
       return;
@@ -255,11 +265,11 @@ authRouter.get("/slack/callback", async (req, res, next) => {
     } catch (err) {
       // Fx en udløbet eller genbrugt code: brugeren sendes tilbage til chatten frem for en fejlside.
       console.error("Slack code exchange fejlede:", err);
-      res.redirect("/chat?slack=error");
+      res.redirect(connectDone(pending.pending, "slack", "error"));
       return;
     }
     await saveSlackToken(pending.userId, slack.teamId, slack.teamName, slack.accessToken);
-    res.redirect("/chat?slack=connected");
+    res.redirect(connectDone(pending.pending, "slack", "connected"));
   } catch (err) {
     next(err);
   }
@@ -278,7 +288,7 @@ authRouter.get("/google/login", async (req, res, next) => {
       res.status(403).type("text").send(personalConnectorDisabledMessage("google"));
       return;
     }
-    res.redirect(getGoogleAuthUrl(user.email));
+    res.redirect(getGoogleAuthUrl(user.email, pendingParam(req.query.pending)));
   } catch (err) {
     next(err);
   }
@@ -287,12 +297,12 @@ authRouter.get("/google/login", async (req, res, next) => {
 authRouter.get("/google/callback", async (req, res, next) => {
   try {
     const { code, state, error } = req.query as Record<string, string | undefined>;
+    const pending = state ? verifyGoogleState(state) : null;
     if (error) {
-      res.redirect(`/chat?google=${error === "access_denied" ? "cancelled" : "error"}`);
+      res.redirect(connectDone(pending?.pending, "google", error === "access_denied" ? "cancelled" : "error"));
       return;
     }
 
-    const pending = state ? verifyGoogleState(state) : null;
     if (!code || !pending) {
       res.status(400).type("text").send("Ugyldig eller udløbet Google-anmodning. Start forfra på /auth/google/login.");
       return;
@@ -317,12 +327,12 @@ authRouter.get("/google/callback", async (req, res, next) => {
       tokens = await exchangeGoogleCode(code);
     } catch (err) {
       console.error("Google code exchange fejlede:", err);
-      res.redirect("/chat?google=error");
+      res.redirect(connectDone(pending.pending, "google", "error"));
       return;
     }
     await saveGoogleTokens(pending.userId, tokens.accessToken, tokens.refreshToken, tokens.expiresAt);
     // Fravalgte tilladelser gør nogle tools ubrugelige; brugeren får besked i stedet for stille fejl senere.
-    res.redirect(`/chat?google=${tokens.missingScopes.length ? "partial" : "connected"}`);
+    res.redirect(connectDone(pending.pending, "google", tokens.missingScopes.length ? "partial" : "connected"));
   } catch (err) {
     next(err);
   }

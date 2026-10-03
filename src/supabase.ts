@@ -178,6 +178,83 @@ export async function markCodeUsed(code: string): Promise<boolean> {
   return (data ?? []).length > 0;
 }
 
+// --- MCP-login med magic link (oauth_pending) ---
+
+// Claudes oprindelige /oauth/authorize-parametre, som skal bruges når auth code udstedes.
+export interface OAuthParams {
+  clientId: string;
+  redirectUri: string;
+  state?: string;
+  codeChallenge: string;
+  codeChallengeMethod: string;
+  scope?: string;
+}
+
+export interface OAuthPending {
+  email: string;
+  params: OAuthParams;
+}
+
+function toOAuthPending(row: { email: string; oauth_params: OAuthParams } | undefined): OAuthPending | null {
+  return row ? { email: row.email, params: row.oauth_params } : null;
+}
+
+// tokenHash: kun en hash gemmes, som i magic_links.
+export async function createOAuthPending(tokenHash: string, email: string, params: OAuthParams, expiresAt: Date): Promise<void> {
+  const { error } = await supabase().from("oauth_pending").insert({
+    token: tokenHash,
+    email,
+    oauth_params: params,
+    used: false,
+    expires_at: expiresAt.toISOString(),
+  });
+
+  if (error) throw new Error(`Kunne ikke gemme OAuth-anmodning: ${error.message}`);
+}
+
+// Atomisk: kun den første, der bruger magic linket, får rækken. Udløbet forlænges, så brugeren
+// har tid til at forbinde services bagefter.
+export async function consumeOAuthPending(tokenHash: string, newExpiresAt: Date): Promise<OAuthPending | null> {
+  const { data, error } = await supabase()
+    .from("oauth_pending")
+    .update({ used: true, expires_at: newExpiresAt.toISOString() })
+    .eq("token", tokenHash)
+    .not("used", "is", true)
+    .gt("expires_at", new Date().toISOString())
+    .select("email, oauth_params");
+
+  if (error) throw new Error(`Kunne ikke verificere login-link: ${error.message}`);
+  return toOAuthPending(data?.[0]);
+}
+
+// Kun allerede brugte (dvs. indloggede) anmodninger kan bruges på connection-siden.
+export async function getOAuthPending(tokenHash: string): Promise<OAuthPending | null> {
+  const { data, error } = await supabase()
+    .from("oauth_pending")
+    .select("email, oauth_params")
+    .eq("token", tokenHash)
+    .eq("used", true)
+    .gt("expires_at", new Date().toISOString())
+    .maybeSingle();
+
+  if (error) throw new Error(`Kunne ikke hente OAuth-anmodning: ${error.message}`);
+  return toOAuthPending(data ?? undefined);
+}
+
+// Atomisk afslutning: kun ét kald får rækken, så der udstedes højst én auth code pr. login.
+export async function deleteOAuthPending(tokenHash: string): Promise<OAuthPending | null> {
+  const { data, error } = await supabase()
+    .from("oauth_pending")
+    .delete()
+    .eq("token", tokenHash)
+    .eq("used", true)
+    .gt("expires_at", new Date().toISOString())
+    .select("email, oauth_params");
+
+  if (error) throw new Error(`Kunne ikke afslutte OAuth-anmodning: ${error.message}`);
+  return toOAuthPending(data?.[0]);
+}
+
 // --- Vores egne tokens (mcp_tokens) ---
 
 export async function createMcpToken(token: McpToken): Promise<void> {

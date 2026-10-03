@@ -12,7 +12,6 @@ export const GOOGLE_SCOPES = [
   "https://www.googleapis.com/auth/tasks",
 ];
 export const GOOGLE_CALLBACK_PATH = "/auth/google/callback";
-export const GOOGLE_IDENTITY_SCOPES = ["openid", "email", "profile"];
 export const GOOGLE_NOT_CONNECTED = "Ingen Google-forbindelse. Forbind din Google-konto via Forbindelser i topmenuen.";
 const GOOGLE_RECONNECT = `Forbind igen via ${SERVER_URL}/auth/google/login.`;
 
@@ -34,6 +33,8 @@ function oauthClient(redirectUri = `${SERVER_URL}${GOOGLE_CALLBACK_PATH}`): Goog
 
 interface GoogleState {
   userId: string;
+  // Sat når forbindelsen startes fra MCP-loginets connection-side (/oauth/connect).
+  pending?: string;
   exp: number;
 }
 
@@ -64,25 +65,14 @@ export function verifyGoogleState(value: string): GoogleState | null {
 
 // --- OAuth ---
 
-export function getGoogleAuthUrl(userId: string): string {
+export function getGoogleAuthUrl(userId: string, pending?: string): string {
   return oauthClient().generateAuthUrl({
     scope: GOOGLE_SCOPES,
     // offline + consent: Google udleverer kun refresh token ved første samtykke, medmindre der spørges igen.
     access_type: "offline",
     prompt: "consent",
     include_granted_scopes: true,
-    state: signState({ userId, exp: Date.now() + STATE_TTL_MS }),
-  });
-}
-
-// MCP-login: identitet + fulde API-scopes, så brugeren får Gmail/Calendar/Drive-adgang i samme flow.
-export function getGoogleIdentityAuthUrl(state: string, redirectUri: string): string {
-  return oauthClient(redirectUri).generateAuthUrl({
-    scope: [...GOOGLE_IDENTITY_SCOPES, ...GOOGLE_SCOPES],
-    access_type: "offline",
-    prompt: "consent",
-    include_granted_scopes: true,
-    state,
+    state: signState({ userId, pending, exp: Date.now() + STATE_TTL_MS }),
   });
 }
 

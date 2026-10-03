@@ -1,34 +1,39 @@
-import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express, { Router, type Request, type Response } from "express";
 import type { OAuthMetadata } from "@modelcontextprotocol/server";
-import { requireEnv, SERVER_URL } from "./env.js";
-import { getUserByEmail, hasAccess } from "./users.js";
-import { createMsalClient, SCOPES as MICROSOFT_SCOPES, toTokenSet } from "./graph.js";
-import { exchangeGoogleCode, getGoogleIdentityAuthUrl, saveGoogleTokens } from "./google.js";
+import * as z from "zod/v4";
+import { SERVER_URL } from "./env.js";
+import { sendMagicLinkEmail } from "./email.js";
+import { getSessionUser, setSessionCookie } from "./session.js";
+import { enabledPersonalConnectors, getConnectorStatus, getUserByEmail, hasAccess, updateLastLogin, type User } from "./users.js";
 import {
+  consumeOAuthPending,
   createClient,
   createCode,
   createMcpToken,
+  createOAuthPending,
   deleteMcpToken,
+  deleteOAuthPending,
   getClient,
   getCode,
   getMcpToken,
+  getOAuthPending,
   markCodeUsed,
-  upsertTokens,
+  type OAuthParams,
+  type OAuthPending,
 } from "./supabase.js";
 
-const PROVIDER = "outlook";
-const MICROSOFT_CALLBACK = `${SERVER_URL}/oauth/callback`;
-const GOOGLE_CALLBACK = `${SERVER_URL}/oauth/callback/google`;
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public");
 
 const SCOPES = ["outlook"];
 // Refresh tokens ligger i mcp_tokens ved siden af access tokens; denne scope adskiller dem.
 export const REFRESH_SCOPE = "mcp:refresh";
 
-const STATE_TTL_MS = 10 * 60 * 1000;
+const MAGIC_LINK_TTL_MS = 15 * 60 * 1000;
+// Efter login: tid til at forbinde services, før brugeren skal starte forfra fra Claude.
+const CONNECT_TTL_MS = 60 * 60 * 1000;
 const CODE_TTL_MS = 10 * 60 * 1000;
 const ACCESS_TOKEN_TTL_S = 3600;
 const REFRESH_TOKEN_TTL_MS = 30 * 24 * 3600 * 1000;
@@ -46,19 +51,6 @@ export const oauthMetadata: OAuthMetadata = {
   scopes_supported: SCOPES,
 };
 
-// Det, vi skal huske fra Claudes /oauth/authorize til Microsofts /oauth/callback.
-type LoginProvider = "microsoft" | "google";
-
-interface PendingAuthorization {
-  clientId: string;
-  redirectUri: string;
-  state?: string;
-  codeChallenge: string;
-  codeChallengeMethod: string;
-  provider: LoginProvider;
-  exp: number;
-}
-
 function str(value: unknown): string | undefined {
   return typeof value === "string" && value !== "" ? value : undefined;
 }
@@ -69,27 +61,21 @@ function safeEqual(a: string, b: string): boolean {
   return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
 }
 
-// State til Microsoft er signeret i stedet for gemt, så den overlever på tværs af
-// Fly-maskiner og suspend – og ikke kan forfalskes med en fremmed redirect_uri.
-function stateKey(): Buffer {
-  return createHash("sha256").update(`oauth-state:${requireEnv("AZURE_CLIENT_SECRET")}`).digest();
+// Kun en hash gemmes i oauth_pending, så et læk af tabellen ikke giver brugbare login-links.
+function hashToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
 }
 
-function signState(data: PendingAuthorization): string {
-  const payload = Buffer.from(JSON.stringify(data)).toString("base64url");
-  const signature = createHmac("sha256", stateKey()).update(payload).digest("base64url");
-  return `${payload}.${signature}`;
+// Pending-tokens er UUID'er; alt andet afvises før databaseopslag og før det sættes i en URL.
+export function isPendingToken(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 }
 
-function verifyState(value: string): PendingAuthorization | null {
-  const [payload, signature] = value.split(".");
-  if (!payload || !signature) return null;
-
-  const expected = createHmac("sha256", stateKey()).update(payload).digest("base64url");
-  if (!safeEqual(signature, expected)) return null;
-
-  const data = JSON.parse(Buffer.from(payload, "base64url").toString()) as PendingAuthorization;
-  return data.exp > Date.now() ? data : null;
+export function connectPageUrl(pending: string, status?: Record<string, string>): string {
+  const url = new URL("/oauth/connect", SERVER_URL);
+  url.searchParams.set("pending", pending);
+  for (const [key, value] of Object.entries(status ?? {})) url.searchParams.set(key, value);
+  return `${url.pathname}${url.search}`;
 }
 
 function redirectWith(res: Response, redirectUri: string, params: Record<string, string | undefined>): void {
@@ -100,86 +86,83 @@ function redirectWith(res: Response, redirectUri: string, params: Record<string,
   res.redirect(url.href);
 }
 
-async function pendingAuthorizationFromRequest(req: Request, res: Response): Promise<PendingAuthorization | null> {
-  const clientId = str(req.query.client_id);
-  const redirectUri = str(req.query.redirect_uri);
-  const state = str(req.query.state);
+type ParamsResult = { ok: true; params: OAuthParams } | { ok: false; status: number; message: string; redirect?: { error: string; description?: string } };
+
+// Validerer Claudes authorize-parametre – både ved GET /oauth/authorize og når formen POSTes tilbage.
+async function validateOAuthParams(input: Record<string, unknown>, requireResponseType: boolean): Promise<ParamsResult> {
+  const clientId = str(input.client_id);
+  const redirectUri = str(input.redirect_uri);
 
   // Uden gyldig klient + redirect_uri må vi ikke redirecte nogen steder hen.
   const client = clientId ? await getClient(clientId) : null;
-  if (!client) {
-    res.status(400).type("text").send("Ukendt client_id.");
-    return null;
-  }
+  if (!client) return { ok: false, status: 400, message: "Ukendt client_id." };
   if (!redirectUri || !client.redirectUris.includes(redirectUri)) {
-    res.status(400).type("text").send("redirect_uri matcher ikke klientens registrerede URIs.");
-    return null;
+    return { ok: false, status: 400, message: "redirect_uri matcher ikke klientens registrerede URIs." };
   }
 
-  if (str(req.query.response_type) !== "code") {
-    redirectWith(res, redirectUri, { error: "unsupported_response_type", state });
-    return null;
-  }
-
-  const codeChallenge = str(req.query.code_challenge);
-  const codeChallengeMethod = str(req.query.code_challenge_method);
-  if (!codeChallenge || codeChallengeMethod !== "S256") {
-    redirectWith(res, redirectUri, {
-      error: "invalid_request",
-      error_description: "PKCE med code_challenge_method=S256 er påkrævet",
-      state,
-    });
-    return null;
-  }
-
-  return {
+  const params: OAuthParams = {
     clientId: client.clientId,
     redirectUri,
-    state,
-    codeChallenge,
-    codeChallengeMethod,
-    provider: "microsoft",
-    exp: Date.now() + STATE_TTL_MS,
+    state: str(input.state),
+    codeChallenge: str(input.code_challenge) ?? "",
+    codeChallengeMethod: str(input.code_challenge_method) ?? "",
+    scope: str(input.scope),
   };
+
+  if (requireResponseType && str(input.response_type) !== "code") {
+    return { ok: false, status: 400, message: "response_type skal være code.", redirect: { error: "unsupported_response_type" } };
+  }
+  if (!params.codeChallenge || params.codeChallengeMethod !== "S256") {
+    return {
+      ok: false,
+      status: 400,
+      message: "PKCE med code_challenge_method=S256 er påkrævet.",
+      redirect: { error: "invalid_request", description: "PKCE med code_challenge_method=S256 er påkrævet" },
+    };
+  }
+  return { ok: true, params };
 }
 
-async function createMcpAuthorizationCode(pending: PendingAuthorization, userId: string): Promise<string> {
+async function createMcpAuthorizationCode(params: OAuthParams, userId: string): Promise<string> {
   const code = randomUUID();
   await createCode({
     code,
-    clientId: pending.clientId,
+    clientId: params.clientId,
     userId,
-    redirectUri: pending.redirectUri,
-    codeChallenge: pending.codeChallenge,
-    codeChallengeMethod: pending.codeChallengeMethod,
+    redirectUri: params.redirectUri,
+    codeChallenge: params.codeChallenge,
+    codeChallengeMethod: params.codeChallengeMethod,
     expiresAt: new Date(Date.now() + CODE_TTL_MS),
   });
   return code;
 }
 
-async function ensureAuthorizedEmail(res: Response, pending: PendingAuthorization, email: string): Promise<boolean> {
-  const user = await getUserByEmail(email);
-  if (!hasAccess(user)) {
-    console.warn(`Afvist login fra: ${email}`);
-    redirectWith(res, pending.redirectUri, {
-      error: "access_denied",
-      error_description: "Email not authorized",
-      state: pending.state,
-    });
-    return false;
+// Afslutter MCP-login: sletter anmodningen (engangs) og sender brugeren tilbage til Claude med en auth code.
+async function completeAuthorization(res: Response, pendingToken: string, email: string): Promise<void> {
+  const pending = await deleteOAuthPending(hashToken(pendingToken));
+  if (!pending || pending.email !== email) {
+    res.status(400).type("text").send("Login-anmodningen er udløbet eller allerede brugt. Start forfra fra Claude.");
+    return;
   }
-  return true;
+  const code = await createMcpAuthorizationCode(pending.params, pending.email);
+  redirectWith(res, pending.params.redirectUri, { code, state: pending.params.state });
 }
 
-async function getGoogleEmail(accessToken: string): Promise<string> {
-  const response = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
-  if (!response.ok) throw new Error(`Kunne ikke hente Google userinfo (${response.status})`);
-  const profile = (await response.json()) as { email?: unknown; verified_email?: unknown };
-  const email = typeof profile.email === "string" ? profile.email.toLowerCase() : undefined;
-  if (!email) throw new Error("Kunne ikke finde brugerens email i Google-svaret");
-  return email;
+async function connectionStatus(email: string): Promise<{ outlook: boolean; google: boolean; slack: boolean }> {
+  const status = (await getConnectorStatus([email])).get(email);
+  return { outlook: Boolean(status?.outlook), google: Boolean(status?.google.connected), slack: Boolean(status?.slack.connected) };
+}
+
+// Connection-siden og dens API kræver både pending-token og en session for samme email –
+// ellers kunne en, der kender pending-URL'en, koble sine egne konti på en andens login.
+async function pendingForSession(req: Request): Promise<{ user: User; pending: OAuthPending; token: string } | null> {
+  const token = req.query.pending;
+  if (!isPendingToken(token)) return null;
+  const user = await getSessionUser(req);
+  if (!user) return null;
+  const pending = await getOAuthPending(hashToken(token));
+  if (!pending || pending.email !== user.email) return null;
+  return { user, pending, token };
 }
 
 function tokenError(res: Response, status: number, error: string, description: string): void {
@@ -280,126 +263,147 @@ oauthRouter.post("/oauth/register", async (req, res, next) => {
   }
 });
 
+// --- Login (identitet) med magic link ---
+
+// Viser email-login; oauth-login.html lægger Claudes parametre i skjulte felter fra query-strengen.
 oauthRouter.get("/oauth/authorize", async (req, res, next) => {
   try {
-    const pending = await pendingAuthorizationFromRequest(req, res);
-    if (!pending) return;
+    const result = await validateOAuthParams(req.query, true);
+    if (!result.ok) {
+      if (result.redirect) {
+        redirectWith(res, str(req.query.redirect_uri)!, {
+          error: result.redirect.error,
+          error_description: result.redirect.description,
+          state: str(req.query.state),
+        });
+      } else {
+        res.status(result.status).type("text").send(result.message);
+      }
+      return;
+    }
     res.sendFile(path.join(PUBLIC_DIR, "oauth-login.html"));
   } catch (err) {
     next(err);
   }
 });
 
-oauthRouter.get("/oauth/authorize/microsoft", async (req, res, next) => {
-  try {
-    const pending = await pendingAuthorizationFromRequest(req, res);
-    if (!pending) return;
-    pending.provider = "microsoft";
+const sendMagicLinkSchema = z.object({ email: z.email().max(320) });
 
-    const url = await createMsalClient().getAuthCodeUrl({
-      scopes: MICROSOFT_SCOPES,
-      redirectUri: MICROSOFT_CALLBACK,
-      responseMode: "query",
-      state: signState(pending),
-    });
-    res.redirect(url);
+oauthRouter.post("/oauth/send-magic-link", async (req, res, next) => {
+  try {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const parsed = sendMagicLinkSchema.safeParse(body);
+    if (!parsed.success) {
+      res.status(400).json({ success: false, message: "Skriv en gyldig email." });
+      return;
+    }
+    const result = await validateOAuthParams(body, false);
+    if (!result.ok) {
+      res.status(400).json({ success: false, message: `${result.message} Start forfra fra Claude.` });
+      return;
+    }
+
+    const user = await getUserByEmail(parsed.data.email);
+    if (!hasAccess(user)) {
+      res.json({ success: false, message: "Ingen adgang" });
+      return;
+    }
+
+    const token = randomUUID();
+    await createOAuthPending(hashToken(token), user.email, result.params, new Date(Date.now() + MAGIC_LINK_TTL_MS));
+
+    const url = new URL("/oauth/magic", SERVER_URL);
+    url.searchParams.set("token", token);
+    // Fallback hvis emailen ikke når frem: linket står i serverloggen.
+    console.log("MCP magic link:", url.href);
+    const { sent } = await sendMagicLinkEmail(user.email, url.href, "login");
+    res.json({ success: true, emailSent: sent });
   } catch (err) {
     next(err);
   }
 });
 
-oauthRouter.get("/oauth/authorize/google", async (req, res, next) => {
-  try {
-    const pending = await pendingAuthorizationFromRequest(req, res);
-    if (!pending) return;
-    pending.provider = "google";
-    res.redirect(getGoogleIdentityAuthUrl(signState(pending), GOOGLE_CALLBACK));
-  } catch (err) {
-    next(err);
-  }
+// GET viser kun en "Log ind"-knap; tokenet bruges først ved POST. Ellers ville link-scannere i mail
+// (fx Outlook Safe Links) bruge engangslinket, før personen selv klikker.
+oauthRouter.get("/oauth/magic", (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.set("Referrer-Policy", "no-referrer");
+  res.sendFile(path.join(PUBLIC_DIR, "magic.html"));
 });
 
-oauthRouter.get("/oauth/callback", async (req, res, next) => {
+oauthRouter.post("/oauth/magic", express.urlencoded({ extended: false }), async (req, res, next) => {
   try {
-    const rawState = str(req.query.state);
-    const pending = rawState ? verifyState(rawState) : null;
+    res.set("Cache-Control", "no-store");
+    const token = req.body?.token;
+    const pending = isPendingToken(token) ? await consumeOAuthPending(hashToken(token), new Date(Date.now() + CONNECT_TTL_MS)) : null;
     if (!pending) {
-      res.status(400).type("text").send("Ugyldig eller udløbet login-anmodning. Start forfra fra Claude.");
-      return;
-    }
-    if (pending.provider !== "microsoft") {
-      res.status(400).type("text").send("Forkert callback til login-provider.");
+      res.status(400).type("text").send("Login-linket er udløbet eller allerede brugt. Start forfra fra Claude.");
       return;
     }
 
-    const microsoftCode = str(req.query.code);
-    if (!microsoftCode) {
-      redirectWith(res, pending.redirectUri, {
+    const user = await getUserByEmail(pending.email);
+    if (!hasAccess(user)) {
+      redirectWith(res, pending.params.redirectUri, {
         error: "access_denied",
-        error_description: str(req.query.error_description) ?? str(req.query.error) ?? "Login blev afbrudt",
-        state: pending.state,
+        error_description: "Email not authorized",
+        state: pending.params.state,
       });
       return;
     }
 
-    const msal = createMsalClient();
-    const result = await msal.acquireTokenByCode({
-      code: microsoftCode,
-      scopes: MICROSOFT_SCOPES,
-      redirectUri: MICROSOFT_CALLBACK,
-    });
-    const tokens = toTokenSet(msal, result);
+    // Sessionen bruges af connection-siden og connect-routes under /auth.
+    setSessionCookie(res, user.email, user.orgId);
+    await updateLastLogin(user.email);
 
-    const claims = result?.idTokenClaims as { email?: string } | undefined;
-    const email = (claims?.email ?? result?.account?.username)?.toLowerCase();
-    if (!email) throw new Error("Kunne ikke finde brugerens email i Microsoft-svaret");
-
-    // Adgang styres af users-tabellen (invite-only); Microsoft-kontoens email skal være inviteret og aktiv.
-    if (!(await ensureAuthorizedEmail(res, pending, email))) return;
-
-    await upsertTokens(email, PROVIDER, tokens.accessToken, tokens.refreshToken, tokens.expiresAt);
-
-    const code = await createMcpAuthorizationCode(pending, email);
-
-    redirectWith(res, pending.redirectUri, { code, state: pending.state });
+    const status = await connectionStatus(user.email);
+    if (status.outlook || status.google || status.slack) {
+      await completeAuthorization(res, token, user.email);
+      return;
+    }
+    res.redirect(connectPageUrl(token));
   } catch (err) {
     next(err);
   }
 });
 
-oauthRouter.get("/oauth/callback/google", async (req, res, next) => {
+// --- Connections efter login ---
+
+oauthRouter.get("/oauth/connect", async (req, res, next) => {
   try {
-    const rawState = str(req.query.state);
-    const pending = rawState ? verifyState(rawState) : null;
-    if (!pending) {
-      res.status(400).type("text").send("Ugyldig eller udløbet login-anmodning. Start forfra fra Claude.");
+    res.set("Cache-Control", "no-store");
+    if (!(await pendingForSession(req))) {
+      res.status(400).type("text").send("Login-anmodningen er udløbet eller tilhører en anden bruger. Start forfra fra Claude.");
       return;
     }
-    if (pending.provider !== "google") {
-      res.status(400).type("text").send("Forkert callback til login-provider.");
+    res.sendFile(path.join(PUBLIC_DIR, "oauth-connect.html"));
+  } catch (err) {
+    next(err);
+  }
+});
+
+oauthRouter.get("/api/connections", async (req, res, next) => {
+  try {
+    res.set("Cache-Control", "no-store");
+    // Med pending skal anmodningen passe til sessionen; uden bruges sessionen alene.
+    const user = req.query.pending !== undefined ? (await pendingForSession(req))?.user : await getSessionUser(req);
+    if (!user) {
+      res.status(401).json({ error: "Ikke logget ind" });
       return;
     }
+    res.json({ ...(await connectionStatus(user.email)), enabled: enabledPersonalConnectors(user) });
+  } catch (err) {
+    next(err);
+  }
+});
 
-    const googleCode = str(req.query.code);
-    if (!googleCode) {
-      redirectWith(res, pending.redirectUri, {
-        error: "access_denied",
-        error_description: str(req.query.error_description) ?? str(req.query.error) ?? "Login blev afbrudt",
-        state: pending.state,
-      });
+oauthRouter.get("/oauth/complete", async (req, res, next) => {
+  try {
+    const session = await pendingForSession(req);
+    if (!session) {
+      res.status(400).type("text").send("Login-anmodningen er udløbet eller tilhører en anden bruger. Start forfra fra Claude.");
       return;
     }
-
-    const tokens = await exchangeGoogleCode(googleCode, GOOGLE_CALLBACK);
-    const email = await getGoogleEmail(tokens.accessToken);
-    if (!(await ensureAuthorizedEmail(res, pending, email))) return;
-
-    // Gem Google API-tokens under samme email som MCP-tokenets userId, så Google-tools finder dem.
-    await saveGoogleTokens(email, tokens.accessToken, tokens.refreshToken, tokens.expiresAt);
-    if (tokens.missingScopes.length) console.warn(`Google-login for ${email} mangler scopes: ${tokens.missingScopes.join(", ")}`);
-
-    const code = await createMcpAuthorizationCode(pending, email);
-    redirectWith(res, pending.redirectUri, { code, state: pending.state });
+    await completeAuthorization(res, session.token, session.user.email);
   } catch (err) {
     next(err);
   }
