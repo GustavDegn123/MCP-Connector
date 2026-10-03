@@ -17,6 +17,7 @@ import { googleContactsTools } from "../connectors/google/contacts.js";
 import { googleTasksTools } from "../connectors/google/tasks.js";
 import { sqlTools } from "../connectors/sql/tools.js";
 import { slackTools } from "../connectors/slack/tools.js";
+import { githubTools } from "../connectors/github/tools.js";
 import { webTools } from "../connectors/web/tools.js";
 import { iotTools } from "../connectors/iot/tools.js";
 import { fileTools } from "../connectors/files/tools.js";
@@ -40,6 +41,7 @@ export const allTools: ConnectorTool[] = [
   ...googleTasksTools,
   ...sqlTools,
   ...slackTools,
+  ...githubTools,
   ...webTools,
   ...iotTools,
   ...fileTools,

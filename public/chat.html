@@ -839,6 +839,11 @@
               <a class="connect-link" id="google-connect" href="/auth/google/login" hidden>Forbind</a>
             </div>
             <div class="connection">
+              <span class="connection-dot" id="github-dot" aria-hidden="true"></span>
+              <span><strong>GitHub</strong><small id="github-status">Tjekker…</small></span>
+              <a class="connect-link" id="github-connect" href="/auth/github/login" hidden>Forbind GitHub</a>
+            </div>
+            <div class="connection">
               <span class="connection-dot" id="sql-dot" aria-hidden="true"></span>
               <span><strong>SQL Server</strong><small id="sql-status">Tjekker…</small></span>
             </div>
@@ -1135,6 +1140,12 @@
       read_slack_messages: "💬 Læser Slack-beskeder…",
       search_slack: "🔍 Søger i Slack…",
       post_slack_message: "💬 Sender Slack-besked…",
+      list_repos: "🐙 Henter repos…",
+      get_repo: "🐙 Henter repo…",
+      list_issues: "🐙 Henter issues…",
+      list_pull_requests: "🐙 Henter pull requests…",
+      search_code: "🔍 Søger i kode…",
+      create_issue: "🐙 Opretter issue…",
       read_webpage: "🌐 Læser webside…",
       search_webpage_links: "🌐 Finder links…",
       equipment_status: "🏭 Henter udstyrsstatus…",
@@ -1185,6 +1196,14 @@
         body: (d) => d.text || "(tom besked)",
         outcome: (ok) => (ok ? "Du bekræftede beskeden." : "Du annullerede beskeden."),
         note: (ok) => (ok ? "[Brugeren bekræftede Slack-beskeden.]" : "[Brugeren annullerede Slack-beskeden.]"),
+      },
+      confirm_create_github_issue: {
+        title: "Opret dette GitHub-issue?",
+        confirmLabel: "Opret",
+        rows: (d) => [["Repo", d.repo], ["Titel", d.title || "(ingen titel)"], ["Labels", Array.isArray(d.labels) ? d.labels.join(", ") : d.labels]],
+        body: (d) => d.body || null,
+        outcome: (ok) => (ok ? "Du bekræftede oprettelsen." : "Du annullerede oprettelsen."),
+        note: (ok) => (ok ? "[Brugeren bekræftede oprettelsen af GitHub-issuet.]" : "[Brugeren annullerede oprettelsen af GitHub-issuet.]"),
       },
       confirm_upload_file: {
         title: "Gem denne fil i OneDrive?",
@@ -1450,6 +1469,7 @@
             case "confirm_send_gmail":
             case "confirm_create_google_event":
             case "confirm_create_google_task":
+            case "confirm_create_github_issue":
               turn.closeBubble();
               showConfirmation(turn, event);
               return "confirm";
@@ -1978,7 +1998,7 @@
         if (link) link.hidden = !canConnect;
       };
       if (!connectors) {
-        for (const key of ["outlook", "slack", "google", "sql"]) set(key, false, "Kunne ikke hente status", false);
+        for (const key of ["outlook", "slack", "google", "github", "sql"]) set(key, false, "Kunne ikke hente status", false);
         return;
       }
       const DISABLED = "Ikke aktiveret af din organisation";
@@ -1998,6 +2018,12 @@
         set("google", Boolean(google.connected), google.connected ? "Google Workspace" : "Ikke forbundet", !google.connected);
       } else {
         set("google", false, DISABLED, false);
+      }
+      const github = connectors.github || {};
+      if (enabled.includes("github")) {
+        set("github", Boolean(github.connected), github.connected ? github.username || "Forbundet" : "Ikke forbundet", !github.connected);
+      } else {
+        set("github", false, DISABLED, false);
       }
       const sql = connectors.sql || {};
       const sqlText = sql.shared ? `${sql.sharedName || "SQL Server"} · Delt af din organisation` : sql.personal ? "Personlig forbindelse" : "Sættes op af administrator";
@@ -2038,8 +2064,8 @@
         const enabled = data.enabledPersonalConnectors || [];
         renderConnectors(data.connectors, enabled);
         const c = data.connectors;
-        if (c && !c.outlook && !c.slack?.connected && !c.google?.connected && !c.sql?.personal && !c.sql?.shared) {
-          const names = enabled.map((k) => ({ outlook: "Outlook", slack: "Slack", google: "Google" })[k]).filter(Boolean);
+        if (c && !c.outlook && !c.slack?.connected && !c.google?.connected && !c.github?.connected && !c.sql?.personal && !c.sql?.shared) {
+          const names = enabled.map((k) => ({ outlook: "Outlook", slack: "Slack", google: "Google", github: "GitHub" })[k]).filter(Boolean);
           $("welcome-hint").textContent = names.length
             ? `Tip: Forbind ${names.join(" eller ")} under Forbindelser nederst i sidepanelet for at komme i gang.`
             : "Din organisation har endnu ikke slået nogen forbindelser til – men du kan altid bede mig læse en webside.";
@@ -2127,6 +2153,11 @@
         partial: ["error", "Google er forbundet, men ikke alle tilladelser blev givet. Forbind igen og sæt flueben ved alle for at bruge alle funktioner."],
         cancelled: ["error", "Forbindelsen til Google blev annulleret."],
         error: ["error", "Google-forbindelsen fejlede. Prøv igen via Forbindelser."],
+      },
+      github: {
+        connected: ["success", "GitHub er forbundet. Du kan nu spørge til dine repos, issues og pull requests."],
+        cancelled: ["error", "Forbindelsen til GitHub blev annulleret."],
+        error: ["error", "GitHub-forbindelsen fejlede. Prøv igen via Forbindelser."],
       },
       error: { admin: ["error", "Admin-siden kræver administrator-adgang."] },
     };

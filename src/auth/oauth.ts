@@ -148,9 +148,14 @@ async function completeAuthorization(res: Response, pendingToken: string, email:
   redirectWith(res, pending.params.redirectUri, { code, state: pending.params.state });
 }
 
-export async function connectionStatus(email: string): Promise<{ outlook: boolean; google: boolean; slack: boolean }> {
+export async function connectionStatus(email: string): Promise<{ outlook: boolean; google: boolean; slack: boolean; github: boolean }> {
   const status = (await getConnectorStatus([email])).get(email);
-  return { outlook: Boolean(status?.outlook), google: Boolean(status?.google.connected), slack: Boolean(status?.slack.connected) };
+  return {
+    outlook: Boolean(status?.outlook),
+    google: Boolean(status?.google.connected),
+    slack: Boolean(status?.slack.connected),
+    github: Boolean(status?.github.connected),
+  };
 }
 
 // Connection-siden og dens API kræver både pending-token og en session for samme email –
@@ -356,7 +361,7 @@ oauthRouter.post("/oauth/magic", express.urlencoded({ extended: false }), async 
     await updateLastLogin(user.email);
 
     const status = await connectionStatus(user.email);
-    if (status.outlook || status.google || status.slack) {
+    if (status.outlook || status.google || status.slack || status.github) {
       await completeAuthorization(res, token, user.email);
       return;
     }

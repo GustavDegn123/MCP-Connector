@@ -133,6 +133,7 @@
       color: #fff;
     }
     .slack .icon { background: rgba(74, 21, 75, 0.1); color: var(--slack); }
+    .github .icon { background: rgba(36, 41, 47, 0.1); color: #24292f; }
 
     .name {
       margin: 0;
@@ -215,7 +216,7 @@
     @media (min-width: 640px) {
       header { padding: 0 24px; }
       .panel { padding: 38px 32px 30px; }
-      .grid { grid-template-columns: repeat(3, 1fr); }
+      .grid { grid-template-columns: repeat(2, 1fr); }
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -265,6 +266,16 @@
           <p class="services">Kanaler, beskeder og søgning</p>
           <a class="connect" href="#">Forbind</a>
         </article>
+
+        <article class="card github" data-connector="github" data-href="/auth/github/login">
+          <div class="card-head">
+            <span class="icon" aria-hidden="true">⌥</span>
+            <h2 class="name">GitHub</h2>
+            <span class="status" hidden>✅ Forbundet</span>
+          </div>
+          <p class="services">Repositories, issues, pull requests, kodesøgning</p>
+          <a class="connect" href="#">Forbind</a>
+        </article>
       </div>
 
       <div class="footer">
@@ -281,7 +292,7 @@
     const continueButton = document.getElementById("continue");
     const hint = document.getElementById("hint");
 
-    const NAMES = { outlook: "Microsoft 365", google: "Google Workspace", slack: "Slack" };
+    const NAMES = { outlook: "Microsoft 365", google: "Google Workspace", slack: "Slack", github: "GitHub" };
 
     function show(kind, text) {
       notice.className = `notice ${kind}`;
