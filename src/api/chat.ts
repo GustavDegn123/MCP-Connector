@@ -11,6 +11,9 @@ import {
   getConversation,
   listConversations,
   renameConversation,
+  searchConversations,
+  titleFromMessages,
+  DEFAULT_TITLE,
   updateConversation,
   type ConversationSummary,
   type StoredMessage,
@@ -718,6 +721,9 @@ chatRouter.post("/api/chat", requireSession, async (req, res) => {
     async (turn, conversation, send) => {
       const userMessages = history.filter((m) => m.role === "user");
       if (userMessages.length !== 1 || !turn.text.trim()) return;
+      // Kun mens titlen stadig er den midlertidige: en AI-titel eller en manuel omdøbning
+      // overskrives ikke, fx når første besked regenereres eller redigeres.
+      if (conversation.title !== titleFromMessages(history) && conversation.title !== DEFAULT_TITLE) return;
       const title = await generateTitle(userMessages[0].content, turn.text.trim());
       if (!title) return;
       const renamed = await renameConversation(conversation.id, userId, title).catch((err) => {
@@ -785,6 +791,16 @@ const idParam = z.uuid();
 chatRouter.get("/api/conversations", requireSession, async (_req, res, next) => {
   try {
     res.json({ conversations: await listConversations(res.locals.userId as string) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Skal stå før /api/conversations/:id, så "search" ikke opfattes som et id.
+chatRouter.get("/api/conversations/search", requireSession, async (req, res, next) => {
+  try {
+    const q = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 200) : "";
+    res.json({ query: q, results: q ? await searchConversations(res.locals.userId as string, q) : [] });
   } catch (err) {
     next(err);
   }

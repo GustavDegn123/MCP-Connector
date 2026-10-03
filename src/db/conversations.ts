@@ -96,6 +96,59 @@ export async function getConversation(id: string, userId: string): Promise<Conve
   return { ...toSummary(data), messages };
 }
 
+export interface ConversationSearchResult extends ConversationSummary {
+  snippet: string;
+}
+
+const SEARCH_SCAN_LIMIT = 300;
+const SNIPPET_LENGTH = 80;
+
+// Søgeord: små bogstaver, uden dubletter; alle ord skal forekomme i samtalen (titel eller beskeder).
+function searchTerms(query: string): string[] {
+  return [...new Set(query.toLowerCase().split(/\s+/).filter(Boolean))].slice(0, 8);
+}
+
+// Uddrag på max 80 tegn omkring første forekomst, så det matchende ord er synligt.
+function snippetAround(text: string, term: string): string {
+  // Markdown-tegn fjernes, så uddraget læses som ren tekst.
+  const flat = text.replace(/[*`#>|]+/g, "").replace(/\s+/g, " ").trim();
+  const index = flat.toLowerCase().indexOf(term);
+  if (index < 0) return flat.slice(0, SNIPPET_LENGTH);
+  const start = Math.max(0, Math.min(index - 20, flat.length - SNIPPET_LENGTH));
+  const snippet = flat.slice(start, start + SNIPPET_LENGTH).trim();
+  return `${start > 0 ? "…" : ""}${snippet}${start + SNIPPET_LENGTH < flat.length ? "…" : ""}`;
+}
+
+// messages er JSONB, som PostgREST ikke kan filtrere på som tekst; derfor søges der her i brugerens
+// seneste samtaler. Nyeste først. Snippet tages fra første besked der matcher, ellers fra titlen.
+export async function searchConversations(userId: string, query: string, limit = 20): Promise<ConversationSearchResult[]> {
+  const terms = searchTerms(query);
+  if (!terms.length) return [];
+
+  const { data, error } = await supabase()
+    .from("conversations")
+    .select("id, title, messages, updated_at")
+    .eq("user_id", userId)
+    .order("updated_at", { ascending: false })
+    .limit(SEARCH_SCAN_LIMIT);
+  if (error) throw new Error(`Kunne ikke søge i samtaler: ${error.message}`);
+
+  const results: ConversationSearchResult[] = [];
+  for (const row of data ?? []) {
+    const summary = toSummary(row);
+    const texts = (Array.isArray(row.messages) ? row.messages : [])
+      .map((m: any) => (typeof m?.content === "string" ? m.content : ""))
+      .filter(Boolean) as string[];
+    const haystack = `${summary.title}\n${texts.join("\n")}`.toLowerCase();
+    if (!terms.every((term) => haystack.includes(term))) continue;
+
+    const match = texts.find((text) => text.toLowerCase().includes(terms[0]));
+    results.push({ ...summary, snippet: match ? snippetAround(match, terms[0]) : snippetAround(texts[0] ?? "", terms[0]) });
+    if (results.length >= limit) break;
+  }
+  return results;
+}
+
 export async function listConversations(userId: string, limit = 30): Promise<ConversationSummary[]> {
   const { data, error } = await supabase()
     .from("conversations")

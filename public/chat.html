@@ -192,6 +192,54 @@
       text-transform: uppercase;
     }
     .conversation-list { margin: 0; padding: 0; list-style: none; }
+
+    /* Søgning */
+    .search {
+      position: relative;
+      display: flex;
+      align-items: center;
+      margin: 0 12px 10px;
+    }
+    .search-icon { position: absolute; left: 10px; color: var(--faint); pointer-events: none; }
+    .search input {
+      width: 100%;
+      height: 36px;
+      padding: 0 32px 0 32px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--bg);
+      color: var(--text);
+      font: inherit;
+      font-size: 14px;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .search input::placeholder { color: var(--faint); }
+    .search input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .search input::-webkit-search-cancel-button { display: none; }
+    .search-clear {
+      position: absolute;
+      right: 4px;
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+    }
+    .conversation-open .snippet {
+      display: -webkit-box;
+      overflow: hidden;
+      margin: 2px 0;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.4;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+    }
+    .conversation-open mark {
+      border-radius: 3px;
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      font-weight: 600;
+    }
+    .search-results .conversation-open { padding-right: 10px; }
     .conversation-item { position: relative; }
     .conversation-open {
       display: block;
@@ -460,6 +508,7 @@
 
     /* Bobler */
     .message {
+      position: relative;
       max-width: 85%;
       padding: 10px 14px;
       border-radius: 18px;
@@ -773,7 +822,82 @@
     }
 
     /* Hover kun på enheder med rigtig mus */
+    /* Handlinger på beskeder (kopiér, regenerér, redigér) */
+    .message-actions {
+      position: absolute;
+      top: -14px;
+      right: 10px;
+      z-index: 2;
+      display: flex;
+      gap: 2px;
+      padding: 2px;
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      background: color-mix(in srgb, var(--card) 88%, transparent);
+      box-shadow: var(--menu-shadow);
+      -webkit-backdrop-filter: blur(6px);
+      backdrop-filter: blur(6px);
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.2s ease, visibility 0.2s ease;
+    }
+    .message.user .message-actions { right: auto; left: 10px; }
+    .message:hover > .message-actions,
+    .message:focus-within > .message-actions,
+    .message.actions-open > .message-actions { opacity: 1; visibility: visible; }
+    .message-action {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--text);
+      font-size: 15px;
+      line-height: 1;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .message-action:disabled { opacity: 0.4; cursor: default; }
+    .action-tip {
+      position: absolute;
+      bottom: calc(100% + 6px);
+      left: 50%;
+      padding: 4px 8px;
+      transform: translateX(-50%);
+      border-radius: 6px;
+      background: var(--text);
+      color: var(--bg);
+      font-size: 12px;
+      font-weight: 500;
+      white-space: nowrap;
+      pointer-events: none;
+      animation: tip-in 0.2s ease;
+    }
+    @keyframes tip-in { from { opacity: 0; } to { opacity: 1; } }
+    .message.user.editing { width: 80%; }
+    .edit-input {
+      display: block;
+      width: 100%;
+      min-height: 1.5em;
+      max-height: 240px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      font-size: 16px;
+      line-height: 1.5;
+      resize: none;
+    }
+    .edit-input:focus-visible { outline: none; }
+    .edit-hint { display: block; margin-top: 6px; font-size: 12px; opacity: 0.8; }
+
     @media (hover: hover) {
+      .message-action:not(:disabled):hover { background: var(--hover); }
       .icon-button:hover { background: var(--hover); color: var(--text); }
       .new-chat:hover { background: var(--accent-hover); }
       .conversation-open:hover { background: var(--hover); }
@@ -813,6 +937,7 @@
       .user-email { display: none; }
       .title { max-width: none; flex: 1; }
       .messages { padding: 16px 12px 24px; }
+      .search input { font-size: 16px; }
       .message { max-width: 92%; }
       .message.assistant.wide { width: 92%; }
       .composer-hint { display: none; }
@@ -843,6 +968,14 @@
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
         Ny samtale
       </button>
+
+      <div class="search" role="search">
+        <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input type="search" id="search" placeholder="Søg i samtaler..." aria-label="Søg i samtaler" autocomplete="off" enterkeyhint="search">
+        <button type="button" class="icon-button search-clear" id="search-clear" aria-label="Ryd søgning" hidden>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
 
       <nav class="conversations" aria-labelledby="history-title">
         <h2 id="history-title">Samtaler</h2>
@@ -1381,15 +1514,166 @@
       messagesEl.hidden = empty;
     }
 
-    function addMessage(role, content) {
+    // ---------- Handlinger på beskeder ----------
+
+    // Rå markdown per assistent-boble, til "Kopiér markdown".
+    const rawMarkdown = new WeakMap();
+
+    function actionButton(icon, label, onClick) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "message-action";
+      button.textContent = icon;
+      button.title = label;
+      button.setAttribute("aria-label", label);
+      button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        onClick(button);
+      });
+      return button;
+    }
+
+    function showTip(button, text) {
+      button.querySelector(".action-tip")?.remove();
+      const tip = document.createElement("span");
+      tip.className = "action-tip";
+      tip.setAttribute("role", "status");
+      tip.textContent = text;
+      button.append(tip);
+      setTimeout(() => tip.remove(), 1500);
+    }
+
+    async function copyText(button, text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        showTip(button, "Kopieret ✓");
+      } catch {
+        showTip(button, "Kunne ikke kopiere");
+      }
+    }
+
+    function addActions(el) {
+      if (el.querySelector(":scope > .message-actions")) return;
+      const bar = document.createElement("div");
+      bar.className = "message-actions";
+      bar.setAttribute("role", "toolbar");
+      if (el.classList.contains("assistant")) {
+        bar.setAttribute("aria-label", "Handlinger for svaret");
+        bar.append(
+          actionButton("📋", "Kopiér", (b) => copyText(b, el.querySelector(".content").innerText.trim())),
+          actionButton("📄", "Kopiér markdown", (b) => copyText(b, rawMarkdown.get(el) ?? "")),
+          actionButton("🔄", "Regenerér", () => regenerate(el)),
+        );
+      } else {
+        bar.setAttribute("aria-label", "Handlinger for beskeden");
+        bar.append(actionButton("✏️", "Redigér", () => startEdit(el)));
+      }
+      el.prepend(bar);
+    }
+
+    // Brugerens besked, som et assistent-svar hører til: nærmeste bruger-boble før svaret.
+    function userBubbleBefore(el) {
+      for (let node = el.previousElementSibling; node; node = node.previousElementSibling) {
+        if (node.matches(".message.user")) return node;
+      }
+      return null;
+    }
+
+    // Sender en bruger-besked igen fra dens plads i samtalen: alt fra beskeden og frem erstattes.
+    function resendFrom(userEl, text) {
+      if (blockedWhileBusy()) return;
+      const index = Number(userEl?.dataset.index);
+      if (!userEl || !Number.isInteger(index) || conversation[index]?.role !== "user") {
+        toast("Beskeden kan ikke sendes igen.", "error");
+        return;
+      }
+      if (conversation.slice(index + 1).some((m) => m.role === "user") && !confirm("De efterfølgende beskeder i samtalen bliver fjernet. Fortsæt?")) return;
+      conversation = conversation.slice(0, index);
+      for (let node = userEl; node; ) {
+        const next = node.nextElementSibling;
+        node.remove();
+        node = next;
+      }
+      send(text, { attach: false });
+    }
+
+    function regenerate(assistantEl) {
+      const userEl = userBubbleBefore(assistantEl);
+      const index = Number(userEl?.dataset.index);
+      resendFrom(userEl, conversation[index]?.content ?? "");
+    }
+
+    function startEdit(el) {
+      if (blockedWhileBusy() || el.classList.contains("editing")) return;
+      const original = conversation[Number(el.dataset.index)]?.content ?? el.querySelector(".text")?.textContent ?? "";
+      const field = document.createElement("textarea");
+      field.className = "edit-input";
+      field.value = original;
+      field.rows = 1;
+      field.setAttribute("aria-label", "Redigér besked");
+      const hint = document.createElement("small");
+      hint.className = "edit-hint";
+      hint.textContent = "Enter sender · Esc annullerer";
+      const saved = [...el.childNodes];
+      el.classList.add("editing");
+      el.replaceChildren(field, hint);
+      const fit = () => {
+        field.style.height = "auto";
+        field.style.height = `${field.scrollHeight}px`;
+      };
+      fit();
+      field.focus();
+      field.setSelectionRange(field.value.length, field.value.length);
+
+      const cancel = () => {
+        el.classList.remove("editing");
+        el.replaceChildren(...saved);
+      };
+      field.addEventListener("input", fit);
+      field.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          cancel();
+        } else if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+          event.preventDefault();
+          const text = field.value.trim();
+          if (!text) return;
+          cancel();
+          resendFrom(el, text);
+        }
+      });
+      field.addEventListener("blur", () => {
+        if (el.isConnected && el.classList.contains("editing")) cancel();
+      });
+    }
+
+    // Touch-enheder har ingen hover: et tryk på boblen viser/skjuler handlingerne.
+    const canHover = window.matchMedia("(hover: hover)");
+    messagesEl.addEventListener("click", (event) => {
+      if (canHover.matches || event.target.closest("a, button, textarea, .message-actions")) return;
+      const bubble = event.target.closest(".message.user, .message.assistant");
+      for (const open of messagesEl.querySelectorAll(".message.actions-open")) if (open !== bubble) open.classList.remove("actions-open");
+      bubble?.classList.toggle("actions-open");
+    });
+
+    // index: brugerbeskedens plads i conversation (bruges til regenerér/redigér).
+    function addMessage(role, content, index) {
       const el = document.createElement("div");
       el.className = `message ${role}`;
       if (role === "assistant") {
         el.innerHTML = `<div class="content md">${renderMarkdown(content)}</div>`;
         if (/<(table|blockquote)/.test(el.innerHTML)) el.classList.add("wide");
+        rawMarkdown.set(el, content);
       } else {
-        el.textContent = content;
+        // Teksten ligger i sit eget element, så toolbaren ikke bliver en del af den.
+        const text = document.createElement("span");
+        text.className = "text";
+        text.textContent = content;
+        el.append(text);
+        if (index !== undefined) el.dataset.index = String(index);
       }
+      if (role === "assistant" || index !== undefined) addActions(el);
       messagesEl.appendChild(el);
       updateWelcome();
       return el;
@@ -1412,8 +1696,8 @@
     }
 
     // Ét svar fra assistenten; kan fylde flere bobler, hvis en bekræftelse ligger midt i.
-    function createTurn({ userIndex }) {
-      const turn = { text: "", notes: [], needsBreak: false, activeTools: 0, userIndex };
+    function createTurn({ userIndex, userEl }) {
+      const turn = { text: "", notes: [], needsBreak: false, activeTools: 0, userIndex, userEl };
 
       turn.newBubble = () => {
         const el = document.createElement("div");
@@ -1544,6 +1828,8 @@
           renderBubble(bubble);
           turn.setStatus(null);
           el.removeAttribute("aria-busy");
+          rawMarkdown.set(el, text.trim());
+          addActions(el);
         }
         updateWelcome();
       };
@@ -1702,6 +1988,11 @@
         turn.closeBubble();
         // Beskeden fjernes fra historikken, så næste forsøg ikke sender den to gange.
         if (conversation.length === turn.userIndex + 1) conversation.pop();
+        // Beskeden er ikke en del af samtalen længere og kan derfor ikke redigeres eller sendes igen herfra.
+        if (turn.userEl) {
+          delete turn.userEl.dataset.index;
+          turn.userEl.querySelector(":scope > .message-actions")?.remove();
+        }
         addError(message, options);
       }
       return "error";
@@ -1783,13 +2074,14 @@
       cancel.addEventListener("click", () => respond(false), { once: true });
     }
 
-    async function send(textOverride) {
+    // attach: false ved regenerér/redigér, så en fil der ligger klar i feltet ikke kommer med.
+    async function send(textOverride, { attach = true } = {}) {
       if (busy || input.disabled) return;
       if (attachment?.status === "uploading") {
         toast("Vent til filen er uploadet.", "error");
         return;
       }
-      const file = attachment?.status === "ready" ? attachment : null;
+      const file = attach && attachment?.status === "ready" ? attachment : null;
       // En fil kan sendes uden tekst; så beder vi om en generel analyse.
       const text = (textOverride ?? input.value).trim() || (file ? "Analysér denne fil." : "");
       if (!text) return;
@@ -1802,12 +2094,12 @@
         addFileCard(file);
         clearAttachment();
       }
-      addMessage("user", text);
       const userMessage = { role: "user", content: text };
       conversation.push(userMessage);
+      const userEl = addMessage("user", text, conversation.length - 1);
 
       setBusy(true);
-      const turn = createTurn({ userIndex: conversation.length - 1 });
+      const turn = createTurn({ userIndex: conversation.length - 1, userEl });
       const outcome = await streamInto(turn, "/api/chat", {
         conversationId: currentId || undefined,
         messages: conversation,
@@ -1937,7 +2229,120 @@
       return format.format(date).replace(/\.$/, "").replace(/\.(\s\d{4})$/, "$1");
     }
 
+    // ---------- Søgning ----------
+
+    const SEARCH_DEBOUNCE_MS = 300;
+    let search = null; // { query, results } mens en søgning er aktiv; null viser den normale liste
+    let searchTimer = 0;
+    let searchController = null;
+
+    // Tekst med søgeordene markeret i <mark>; bygges som DOM-noder, aldrig som HTML.
+    function highlight(text, query) {
+      const terms = [...new Set(query.toLowerCase().split(/\s+/).filter(Boolean))];
+      const fragment = document.createDocumentFragment();
+      if (!terms.length) {
+        fragment.append(text);
+        return fragment;
+      }
+      const pattern = new RegExp(`(${terms.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "gi");
+      for (const part of text.split(pattern)) {
+        if (!part) continue;
+        if (terms.includes(part.toLowerCase())) fragment.append(Object.assign(document.createElement("mark"), { textContent: part }));
+        else fragment.append(part);
+      }
+      return fragment;
+    }
+
+    function renderSearchResults() {
+      const { query, results, loading } = search;
+      $("history-title").textContent = loading && !results ? "Søger…" : "Søgeresultater";
+      const list = $("conversation-list");
+      list.classList.add("search-results");
+      list.replaceChildren(
+        ...(results || []).map((r) => {
+          const li = document.createElement("li");
+          li.className = r.id === currentId ? "conversation-item active" : "conversation-item";
+          const open = document.createElement("button");
+          open.type = "button";
+          open.className = "conversation-open";
+          if (r.id === currentId) open.setAttribute("aria-current", "page");
+          const strong = document.createElement("strong");
+          strong.append(highlight(r.title, query));
+          const snippet = document.createElement("span");
+          snippet.className = "snippet";
+          snippet.append(highlight(r.snippet, query));
+          const small = document.createElement("small");
+          small.textContent = relativeDate(r.updatedAt);
+          open.append(strong, ...(r.snippet ? [snippet] : []), small);
+          open.addEventListener("click", () => openConversation(r.id));
+          li.append(open);
+          return li;
+        }),
+      );
+      const empty = $("list-empty");
+      empty.textContent = search.error || `Ingen samtaler matcher "${query}".`;
+      empty.hidden = !results || results.length > 0;
+    }
+
+    async function runSearch(query) {
+      searchController?.abort();
+      const controller = new AbortController();
+      searchController = controller;
+      try {
+        const res = await fetch(`/api/conversations/search?q=${encodeURIComponent(query)}`, { signal: controller.signal });
+        if (res.status === 401) return void (window.location.href = "/login");
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        if (searchController !== controller || search?.query !== query) return;
+        search = { query, results: data.results };
+      } catch (err) {
+        if (err.name === "AbortError" || searchController !== controller || search?.query !== query) return;
+        search = { query, results: [], error: "Søgningen fejlede. Prøv igen." };
+      }
+      renderConversationList();
+    }
+
+    function onSearchInput() {
+      const query = $("search").value.trim();
+      $("search-clear").hidden = !$("search").value;
+      clearTimeout(searchTimer);
+      if (!query) return closeSearch({ keepFocus: true });
+      // Tidligere resultater bliver stående, indtil de nye er hentet.
+      search = { query, results: search?.results ?? null, loading: true };
+      renderConversationList();
+      searchTimer = setTimeout(() => runSearch(query), SEARCH_DEBOUNCE_MS);
+    }
+
+    function closeSearch({ keepFocus = false } = {}) {
+      clearTimeout(searchTimer);
+      searchController?.abort();
+      searchController = null;
+      const wasActive = search !== null || $("search").value;
+      search = null;
+      $("search").value = "";
+      $("search-clear").hidden = true;
+      if (wasActive) renderConversationList();
+      if (!keepFocus) $("search").blur();
+    }
+
+    $("search").addEventListener("input", onSearchInput);
+    $("search").addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        closeSearch();
+      }
+    });
+    $("search-clear").addEventListener("click", () => {
+      closeSearch({ keepFocus: true });
+      $("search").focus();
+    });
+
     function renderConversationList() {
+      if (search) return renderSearchResults();
+      $("history-title").textContent = "Samtaler";
+      $("conversation-list").classList.remove("search-results");
+      $("list-empty").textContent = "Ingen samtaler endnu.";
       const list = $("conversation-list");
       list.replaceChildren(
         ...conversations.map((c) => {
@@ -2056,7 +2461,7 @@
       currentId = data.id;
       resetChat();
       conversation = data.messages;
-      for (const m of data.messages) addMessage(m.role, m.content);
+      data.messages.forEach((m, i) => addMessage(m.role, m.content, m.role === "user" ? i : undefined));
       setTitle(data.title);
       setUrl();
       renderConversationList();
@@ -2338,6 +2743,8 @@
         if (connectionsEl.open) {
           connectionsEl.open = false;
           connectionsEl.querySelector("summary").focus();
+        } else if (search) {
+          closeSearch();
         } else if (app.classList.contains("open")) {
           setSidebarOpen(false);
         }
