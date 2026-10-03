@@ -3,7 +3,7 @@ import * as z from "zod/v4";
 import { sendMagicLinkEmail } from "../lib/email.js";
 import { createMagicLink } from "../auth/magic-link.js";
 import { requireAdmin, requirePlatformAdmin } from "../auth/session.js";
-import { addOrgConnector, createOrganization, PERSONAL_CONNECTORS, setEnabledPersonalConnectors, getOrgConnector, getOrgConnectors, getOrganization, getOrganizationBySlug, listOrganizations, removeOrgConnector, updateOrganization } from "../db/organizations.js";
+import { addOrgConnector, createOrganization, getSystemPrompt, getTheme, MAX_SYSTEM_PROMPT_CHARS, PERSONAL_CONNECTORS, setEnabledPersonalConnectors, setSystemPrompt, setTheme, getOrgConnector, getOrgConnectors, getOrganization, getOrganizationBySlug, listOrganizations, removeOrgConnector, updateOrganization } from "../db/organizations.js";
 import { testConnectionConfig } from "../connectors/sql/connection.js";
 import { activateUser, createUser, deactivateUser, getConnectorStatus, getUserByEmail, getUserById, getUsersByOrg, listUsers, updateUserRole, type User } from "../db/users.js";
 
@@ -29,9 +29,9 @@ function canAccessOrg(user: User, orgId: string): boolean {
 async function orgDetails(orgId: string) {
   const organization = await getOrganization(orgId);
   if (!organization) return null;
-  const [users, connectors] = await Promise.all([getUsersByOrg(orgId), getOrgConnectors(orgId)]);
+  const [users, connectors, systemPrompt, theme] = await Promise.all([getUsersByOrg(orgId), getOrgConnectors(orgId), getSystemPrompt(orgId), getTheme(orgId)]);
   const status = await getConnectorStatus(users.map((user) => user.email));
-  return { organization, users: users.map((user) => ({ ...publicUser(user), connectors: status.get(user.email) })), connectors };
+  return { organization, users: users.map((user) => ({ ...publicUser(user), connectors: status.get(user.email) })), connectors, systemPrompt, theme };
 }
 
 export const adminRouter = Router();
@@ -75,6 +75,47 @@ adminRouter.put("/api/admin/organizations/:id/personal-connectors", async (req, 
     if (!connectors) return void res.status(404).json({ error: "Organisationen findes ikke." });
     res.json({ connectors });
   } catch (err) { next(err); }
+});
+
+// Org admin (egen org) eller platform admin sætter orgens AI-instruktioner, som chat-assistenten får før standard-promptet.
+adminRouter.put("/api/admin/organizations/:id/system-prompt", async (req, res, next) => {
+  try {
+    const admin = res.locals.user as User;
+    const id = param(req.params.id);
+    if (!idSchema.safeParse(id).success) return void res.status(400).json({ error: "Ugyldigt organisations-id." });
+    if (!canAccessOrg(admin, id)) return void res.status(403).json({ error: "Ingen adgang til organisationen." });
+    const parsed = z.object({ prompt: z.string().max(MAX_SYSTEM_PROMPT_CHARS) }).safeParse(req.body);
+    if (!parsed.success) return void res.status(400).json({ error: `prompt skal være tekst på højst ${MAX_SYSTEM_PROMPT_CHARS} tegn.` });
+    const prompt = await setSystemPrompt(id, parsed.data.prompt.trim());
+    if (prompt === null) return void res.status(404).json({ error: "Organisationen findes ikke." });
+    res.json({ prompt });
+  } catch (err) { next(err); }
+});
+
+adminRouter.get("/api/admin/organizations/:id/theme", async (req, res, next) => {
+  try {
+    const admin = res.locals.user as User;
+    const id = param(req.params.id);
+    if (!idSchema.safeParse(id).success) return void res.status(400).json({ error: "Ugyldigt organisations-id." });
+    if (!canAccessOrg(admin, id)) return void res.status(403).json({ error: "Ingen adgang til organisationen." });
+    if (!(await getOrganization(id))) return void res.status(404).json({ error: "Organisationen findes ikke." });
+    res.json({ theme: await getTheme(id) });
+  } catch (err) { next(err); }
+});
+
+adminRouter.put("/api/admin/organizations/:id/theme", async (req, res, next) => {
+  try {
+    const admin = res.locals.user as User;
+    const id = param(req.params.id);
+    if (!idSchema.safeParse(id).success) return void res.status(400).json({ error: "Ugyldigt organisations-id." });
+    if (!canAccessOrg(admin, id)) return void res.status(403).json({ error: "Ingen adgang til organisationen." });
+    const theme = await setTheme(id, req.body);
+    if (theme === null) return void res.status(404).json({ error: "Organisationen findes ikke." });
+    res.json({ theme });
+  } catch (err) {
+    if (err instanceof Error) return void res.status(400).json({ error: err.message });
+    next(err);
+  }
 });
 
 adminRouter.put("/api/admin/organizations/:id", requirePlatformAdmin, async (req, res, next) => {

@@ -170,8 +170,80 @@
       font: inherit;
       font-size: 16px;
     }
-    input:focus, select:focus { outline: none; border-color: rgba(20, 184, 166, 0.6); }
-    input::placeholder { color: var(--faint); }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: rgba(20, 184, 166, 0.6); }
+    input::placeholder, textarea::placeholder { color: var(--faint); }
+    textarea {
+      width: 100%;
+      min-height: 160px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--bg);
+      color: var(--text);
+      font: inherit;
+      font-size: 15px;
+      line-height: 1.5;
+      resize: vertical;
+    }
+    .prompt-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
+    .char-count { color: var(--faint); font-size: 13px; font-variant-numeric: tabular-nums; }
+    .char-count.over { color: var(--error-text); }
+    .branding-layout { display: grid; gap: 18px; }
+    .branding-fields { display: grid; gap: 10px; }
+    .color-fields { display: grid; gap: 10px; }
+    input[type="color"] {
+      min-width: 64px;
+      padding: 4px;
+      cursor: pointer;
+    }
+    .logo-preview {
+      display: flex;
+      align-items: center;
+      min-height: 44px;
+      color: var(--faint);
+      font-size: 13px;
+    }
+    .logo-preview img {
+      max-width: 180px;
+      max-height: 40px;
+      object-fit: contain;
+    }
+    .theme-preview {
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--bg);
+    }
+    .theme-preview-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 48px;
+      padding: 8px 12px;
+      border-bottom: 1px solid rgba(127, 127, 127, 0.18);
+      font-weight: 700;
+    }
+    .theme-preview-head img {
+      max-width: 110px;
+      max-height: 32px;
+      object-fit: contain;
+    }
+    .theme-preview-body { display: grid; gap: 10px; padding: 14px; }
+    .theme-preview-bubble {
+      justify-self: end;
+      max-width: 75%;
+      padding: 9px 12px;
+      border-radius: 14px 14px 4px 14px;
+      color: #ffffff;
+      font-size: 14px;
+    }
+    .theme-preview-input {
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      color: var(--faint);
+      font-size: 14px;
+    }
     .check {
       display: inline-flex;
       align-items: center;
@@ -361,10 +433,12 @@
       .form-row.invite input[name="email"] { grid-column: 1 / -1; }
       .form-row.settings { grid-template-columns: 2fr 1fr auto auto; align-items: center; }
       .form-row.sql { grid-template-columns: repeat(3, 1fr); }
+      .color-fields { grid-template-columns: repeat(4, 1fr); }
     }
     @media (min-width: 900px) {
       .grid.two { grid-template-columns: 1fr 1fr; align-items: start; }
       .grid.two .card + .card { margin-top: 0; }
+      .branding-layout { grid-template-columns: minmax(0, 1fr) 340px; align-items: start; }
     }
     @media (prefers-reduced-motion: reduce) {
       * { transition: none !important; }
@@ -507,6 +581,49 @@
         </div>
       </section>
 
+      <section class="card" aria-labelledby="prompt-title">
+        <h2 id="prompt-title">AI-instruktioner</h2>
+        <p class="hint">Gives til chat-assistenten før standardinstruktionerne for alle organisationens brugere.</p>
+        <form id="org-prompt" novalidate>
+          <textarea id="system-prompt" name="prompt" aria-labelledby="prompt-title" maxlength="2000" placeholder="Beskriv jeres virksomhed, termer, regler og præferencer for AI-assistenten..."></textarea>
+          <div class="prompt-actions">
+            <span class="char-count" id="prompt-count" aria-live="polite">0 / 2000</span>
+            <button type="submit" class="secondary">Gem</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card" aria-labelledby="branding-title">
+        <h2 id="branding-title">Branding</h2>
+        <p class="hint">Tilpas chatten for denne organisation. Tomme felter bruger standardtemaet.</p>
+        <form id="org-theme" class="branding-layout" novalidate>
+          <div class="branding-fields">
+            <label class="field">Firmanavn<input name="companyName" maxlength="200" autocomplete="off" placeholder="G&A Consulting"></label>
+            <label class="field">Logo URL<input name="logoUrl" maxlength="1000" autocomplete="off" placeholder="https://example.com/logo.png"></label>
+            <div class="logo-preview" id="logo-preview">Ingen logo-preview</div>
+            <div class="color-fields">
+              <label class="field">Primær farve<input name="primaryColor" type="color" value="#0d9488"></label>
+              <label class="field">Accent farve<input name="accentColor" type="color" value="#14b8a6"></label>
+              <label class="field">Header baggrund<input name="headerBg" type="color" value="#ffffff"></label>
+              <label class="field">Header tekst<input name="headerText" type="color" value="#111827"></label>
+            </div>
+            <label class="field">Velkomstbesked<textarea name="welcomeMessage" maxlength="1000" placeholder="Hej! Jeg er G&A Consulting's AI-assistent. Hvad kan jeg hjælpe med?"></textarea></label>
+            <label class="field">Chat placeholder<input name="chatPlaceholder" maxlength="200" autocomplete="off" placeholder="Spørg mig om noget..."></label>
+            <div class="prompt-actions">
+              <span class="char-count" id="theme-count" aria-live="polite">0 / 5000</span>
+              <button type="submit" class="secondary">Gem tema</button>
+            </div>
+          </div>
+          <div class="theme-preview" aria-label="Live preview">
+            <div class="theme-preview-head" id="theme-preview-head"><span id="theme-preview-name">G&A Consulting</span></div>
+            <div class="theme-preview-body">
+              <div class="theme-preview-bubble" id="theme-preview-bubble">Hej, hvordan kan jeg hjælpe?</div>
+              <div class="theme-preview-input" id="theme-preview-input">Spørg mig om noget...</div>
+            </div>
+          </div>
+        </form>
+      </section>
+
       <div class="grid two">
         <section class="card" aria-labelledby="invite-title">
           <h2 id="invite-title">Inviter bruger</h2>
@@ -589,6 +706,16 @@
     const ROLE_NAMES = { platform_admin: "Platform admin", org_admin: "Org admin", user: "Bruger" };
     const PLAN_NAMES = { trial: "Trial", starter: "Starter", professional: "Professional", enterprise: "Enterprise" };
     const CONNECTOR_NAMES = { sql_server: "SQL Server", outlook_shared: "Delt Outlook", slack_shared: "Delt Slack", custom_api: "Custom API" };
+    const DEFAULT_THEME = {
+      companyName: "G&A Consulting",
+      logoUrl: "",
+      primaryColor: "#0d9488",
+      accentColor: "#14b8a6",
+      headerBg: "#ffffff",
+      headerText: "#111827",
+      welcomeMessage: "Hej! Jeg er G&A Consulting's AI-assistent. Hvad kan jeg hjælpe med?",
+      chatPlaceholder: "Spørg mig om noget...",
+    };
     const dateFormat = new Intl.DateTimeFormat("da-DK", { dateStyle: "medium", timeStyle: "short" });
 
     let me = null;
@@ -767,7 +894,11 @@
       window.scrollTo({ top: 0 });
     }
 
-    function renderOrg({ organization: org, users, connectors }) {
+    function renderOrg({ organization: org, users, connectors, systemPrompt, theme }) {
+      $("system-prompt").value = systemPrompt || "";
+      updatePromptCount();
+      fillThemeForm(theme || {});
+
       $("org-name").textContent = org.name;
       $("org-meta").textContent = `${org.slug} · ${PLAN_NAMES[org.plan] || org.plan}`;
       $("org-status").replaceChildren(statusEl(org.active));
@@ -840,6 +971,91 @@
           notify(err.message);
         })
         .finally(() => boxes.forEach((b) => (b.disabled = false)));
+    });
+
+    const MAX_PROMPT_CHARS = 2000;
+    function updatePromptCount() {
+      const length = $("system-prompt").value.length;
+      $("prompt-count").textContent = `${length} / ${MAX_PROMPT_CHARS}`;
+      $("prompt-count").classList.toggle("over", length > MAX_PROMPT_CHARS);
+    }
+    $("system-prompt").addEventListener("input", updatePromptCount);
+
+    function themeFromForm({ includeEmpty = false } = {}) {
+      const f = $("org-theme").elements;
+      const out = {};
+      for (const name of ["companyName", "logoUrl", "primaryColor", "accentColor", "headerBg", "headerText", "welcomeMessage", "chatPlaceholder"]) {
+        const value = f[name].value.trim();
+        if (includeEmpty || value) out[name] = value;
+      }
+      return out;
+    }
+
+    function fillThemeForm(theme) {
+      const f = $("org-theme").elements;
+      f.companyName.value = theme.companyName || "";
+      f.logoUrl.value = theme.logoUrl || "";
+      f.primaryColor.value = theme.primaryColor || DEFAULT_THEME.primaryColor;
+      f.accentColor.value = theme.accentColor || DEFAULT_THEME.accentColor;
+      f.headerBg.value = theme.headerBg || DEFAULT_THEME.headerBg;
+      f.headerText.value = theme.headerText || DEFAULT_THEME.headerText;
+      f.welcomeMessage.value = theme.welcomeMessage || "";
+      f.chatPlaceholder.value = theme.chatPlaceholder || "";
+      updateThemePreview();
+    }
+
+    function updateThemePreview() {
+      const raw = themeFromForm({ includeEmpty: true });
+      const theme = { ...DEFAULT_THEME, ...Object.fromEntries(Object.entries(raw).filter(([, value]) => value)) };
+      const count = JSON.stringify(themeFromForm()).length;
+      $("theme-count").textContent = `${count} / 5000`;
+      $("theme-count").classList.toggle("over", count > 5000);
+
+      $("theme-preview-head").style.background = theme.headerBg;
+      $("theme-preview-head").style.color = theme.headerText;
+      $("theme-preview-bubble").style.background = theme.primaryColor;
+      $("theme-preview-input").style.borderColor = theme.accentColor;
+      $("theme-preview-input").textContent = theme.chatPlaceholder;
+      $("theme-preview-bubble").textContent = theme.welcomeMessage;
+
+      const logoUrl = raw.logoUrl.trim();
+      const logoPreview = $("logo-preview");
+      logoPreview.replaceChildren(logoUrl ? Object.assign(document.createElement("img"), { src: logoUrl, alt: "Logo preview" }) : document.createTextNode("Ingen logo-preview"));
+      const head = $("theme-preview-head");
+      head.replaceChildren();
+      if (logoUrl) head.append(Object.assign(document.createElement("img"), { src: logoUrl, alt: "" }));
+      head.append(el("span", { id: "theme-preview-name", textContent: theme.companyName }));
+    }
+
+    $("org-theme").addEventListener("input", updateThemePreview);
+
+    $("org-theme").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const theme = themeFromForm();
+      if (JSON.stringify(theme).length > 5000) return notify("Temaet må højst fylde 5000 tegn.");
+      run(event.submitter, async () => {
+        const data = await api(`/api/admin/organizations/${encodeURIComponent(currentOrgId)}/theme`, {
+          method: "PUT",
+          body: JSON.stringify(theme),
+        });
+        fillThemeForm(data.theme || {});
+        notify("Temaet er gemt.", "success");
+      });
+    });
+
+    $("org-prompt").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const prompt = $("system-prompt").value;
+      if (prompt.length > MAX_PROMPT_CHARS) return notify(`AI-instruktionerne må højst være ${MAX_PROMPT_CHARS} tegn.`);
+      run(event.submitter, async () => {
+        const data = await api(`/api/admin/organizations/${encodeURIComponent(currentOrgId)}/system-prompt`, {
+          method: "PUT",
+          body: JSON.stringify({ prompt }),
+        });
+        $("system-prompt").value = data.prompt;
+        updatePromptCount();
+        notify(data.prompt ? "AI-instruktionerne er gemt." : "AI-instruktionerne er fjernet.", "success");
+      });
     });
 
     $("org-settings").addEventListener("submit", (event) => {

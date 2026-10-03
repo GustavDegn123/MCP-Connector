@@ -34,7 +34,12 @@ export interface OrgConnector {
   active: boolean;
 }
 
+export type OrganizationTheme = Partial<Record<(typeof THEME_FIELDS)[number], string>>;
+
 const ORG_COLUMNS = "id, name, slug, plan, active, created_by, created_at, enabled_personal_connectors";
+const THEME_FIELDS = ["companyName", "logoUrl", "primaryColor", "accentColor", "headerBg", "headerText", "welcomeMessage", "chatPlaceholder"] as const;
+const THEME_FIELD_SET = new Set<string>(THEME_FIELDS);
+const MAX_THEME_CHARS = 5000;
 
 function toOrganization(row: any): Organization {
   return {
@@ -81,6 +86,66 @@ export async function updateOrganization(orgId: string, updates: Partial<Pick<Or
   const { data, error } = await supabase().from("organizations").update(updates).eq("id", orgId).select(ORG_COLUMNS).maybeSingle();
   if (error) throw new Error(`Kunne ikke opdatere organisation: ${error.message}`);
   return data ? toOrganization(data) : null;
+}
+
+// Orgens egne AI-instruktioner til chat-assistenten; tom streng hvis ingen er sat.
+export const MAX_SYSTEM_PROMPT_CHARS = 2000;
+
+export async function getSystemPrompt(orgId: string): Promise<string> {
+  const { data, error } = await supabase().from("organizations").select("system_prompt").eq("id", orgId).maybeSingle();
+  if (error) throw new Error(`Kunne ikke hente AI-instruktioner: ${error.message}`);
+  return data?.system_prompt ?? "";
+}
+
+// Returnerer det gemte prompt, eller null hvis organisationen ikke findes.
+export async function setSystemPrompt(orgId: string, prompt: string): Promise<string | null> {
+  const { data, error } = await supabase()
+    .from("organizations")
+    .update({ system_prompt: prompt })
+    .eq("id", orgId)
+    .select("system_prompt")
+    .maybeSingle();
+  if (error) throw new Error(`Kunne ikke gemme AI-instruktioner: ${error.message}`);
+  return data ? (data.system_prompt ?? "") : null;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+export function validateTheme(theme: unknown): OrganizationTheme {
+  if (!isPlainObject(theme)) throw new Error("Tema skal være et objekt.");
+  const keys = Object.keys(theme);
+  const unknown = keys.filter((key) => !THEME_FIELD_SET.has(key));
+  if (unknown.length) throw new Error(`Ukendte tema-felter: ${unknown.join(", ")}`);
+  if (JSON.stringify(theme).length > MAX_THEME_CHARS) throw new Error(`Tema må højst fylde ${MAX_THEME_CHARS} tegn.`);
+
+  const cleaned: OrganizationTheme = {};
+  for (const key of THEME_FIELDS) {
+    const value = theme[key];
+    if (value === undefined) continue;
+    if (typeof value !== "string") throw new Error(`${key} skal være tekst.`);
+    cleaned[key] = value;
+  }
+  return cleaned;
+}
+
+export async function getTheme(orgId: string): Promise<OrganizationTheme> {
+  const { data, error } = await supabase().from("organizations").select("theme").eq("id", orgId).maybeSingle();
+  if (error) throw new Error(`Kunne ikke hente tema: ${error.message}`);
+  return isPlainObject(data?.theme) ? validateTheme(data.theme) : {};
+}
+
+export async function setTheme(orgId: string, theme: unknown): Promise<OrganizationTheme | null> {
+  const value = validateTheme(theme);
+  const { data, error } = await supabase()
+    .from("organizations")
+    .update({ theme: value })
+    .eq("id", orgId)
+    .select("theme")
+    .maybeSingle();
+  if (error) throw new Error(`Kunne ikke gemme tema: ${error.message}`);
+  return data ? (isPlainObject(data.theme) ? validateTheme(data.theme) : {}) : null;
 }
 
 export async function getEnabledPersonalConnectors(orgId: string): Promise<PersonalConnector[]> {

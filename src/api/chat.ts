@@ -35,6 +35,8 @@ import { createGoogleTaskSchema, googleTaskListTitle } from "../connectors/googl
 import { postSlackMessageSchema } from "../connectors/slack/tools.js";
 import { createIssueSchema } from "../connectors/github/tools.js";
 import { DEFAULT_TIME_ZONE } from "../lib/format.js";
+import { getSystemPrompt } from "../db/organizations.js";
+import type { User } from "../db/users.js";
 import { executeTool, getAnthropicToolDefinitions, hasTool } from "../tools/registry.js";
 import type { ToolContext } from "../tools/types.js";
 import { personalConnectorBlocked } from "../db/users.js";
@@ -326,16 +328,24 @@ function startStream(res: Response): (event: Record<string, unknown>) => void {
 type Send = ReturnType<typeof startStream>;
 
 // Tool-loopet: streamer hver runde, kører tools og pauser ved send_message indtil brugeren bekræfter.
+// Orgens egne AI-instruktioner (sat i admin); tom streng for brugere uden organisation.
+async function orgSystemPrompt(user: User): Promise<string> {
+  return user.orgId ? (await getSystemPrompt(user.orgId)).trim() : "";
+}
+
 async function streamConversation(
   send: Send,
   ctx: ToolContext,
   messages: Anthropic.MessageParam[],
   signal: AbortSignal,
+  orgPrompt: string,
   systemSuffix = "",
 ): Promise<void> {
   for (let i = 0; i < MAX_ITERATIONS; i++) {
+    // Org-promptet kommer først og sætter konteksten; standard-promptet (inkl. sikkerhedsregler) følger efter.
+    const system = (orgPrompt ? `${orgPrompt}\n\n${systemPrompt()}` : systemPrompt()) + systemSuffix;
     const stream = anthropic().messages.stream(
-      { model: MODEL, max_tokens: MAX_TOKENS, system: systemPrompt() + systemSuffix, tools, messages },
+      { model: MODEL, max_tokens: MAX_TOKENS, system, tools, messages },
       { signal },
     );
     stream.on("text", (text) => send({ type: "text_delta", text }));
@@ -627,7 +637,10 @@ chatRouter.post("/api/chat", requireSession, async (req, res) => {
     res,
     userId,
     "/api/chat",
-    (send, ctx, signal) => streamConversation(send, ctx, messages, signal, fileContext(userId, conversationId, file)),
+    async (send, ctx, signal) => {
+      const orgPrompt = await orgSystemPrompt(res.locals.user as User);
+      await streamConversation(send, ctx, messages, signal, orgPrompt, fileContext(userId, conversationId, file));
+    },
     async (turn) => {
       const reply = turn.text.trim() || (isPaused(turn) ? WAITING_PLACEHOLDER : "(tomt svar)");
       const stored = [...history, { role: "assistant" as const, content: reply }];
@@ -655,6 +668,8 @@ chatRouter.post("/api/chat/confirm", requireSession, async (req, res) => {
     userId,
     "/api/chat/confirm",
     async (send, ctx, signal) => {
+      // Hentes før handlingen, så et fejlet opslag ikke giver en fejl efter fx en sendt mail.
+      const orgPrompt = await orgSystemPrompt(res.locals.user as User);
       let result: Anthropic.ToolResultBlockParam;
       if (confirmed) {
         send({ type: "tool_start", tool: pendingTool.name });
@@ -665,7 +680,7 @@ chatRouter.post("/api/chat/confirm", requireSession, async (req, res) => {
       }
 
       messages.push({ role: "user", content: [...(toolResults as Anthropic.ToolResultBlockParam[]), result] });
-      await streamConversation(send, ctx, messages, signal, fileContext(userId, conversationId));
+      await streamConversation(send, ctx, messages, signal, orgPrompt, fileContext(userId, conversationId));
     },
     async (turn) => {
       if (!conversationId) return null;

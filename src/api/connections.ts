@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { connectionStatus, pendingForSession } from "../auth/oauth.js";
 import { getSessionUser, requireSession } from "../auth/session.js";
+import { getTheme } from "../db/organizations.js";
 import { enabledPersonalConnectors, getConnectorStatus, type User } from "../db/users.js";
 
 export const connectionsRouter = Router();
@@ -28,6 +29,7 @@ connectionsRouter.get("/api/me", requireSession, async (_req, res) => {
     role: user.role,
     organization: user.organization,
     enabledPersonalConnectors: enabledPersonalConnectors(user),
+    theme: user.orgId ? await getTheme(user.orgId) : {},
   };
   try {
     const connectors = (await getConnectorStatus([user.email])).get(user.email);
