@@ -630,6 +630,10 @@
             <input type="checkbox" value="github">
             <span><strong>GitHub</strong><small>Repositories, issues, pull requests og kodesøgning</small></span>
           </label>
+          <label class="toggle">
+            <input type="checkbox" value="economic">
+            <span><strong>e-conomic</strong><small>Kunder, fakturaer og varer; kan oprette og bogføre fakturaer efter bekræftelse</small></span>
+          </label>
         </div>
       </section>
 
@@ -895,6 +899,7 @@
         chip("Slack", c?.slack?.connected, c?.slack?.connected ? `Forbundet: ${c.slack.teamName || "workspace"}` : "Ikke forbundet"),
         chip("Google", c?.google?.connected, c?.google?.connected ? "Forbundet" : "Ikke forbundet"),
         chip("GitHub", c?.github?.connected, c?.github?.connected ? `Forbundet: ${c.github.username || "GitHub"}` : "Ikke forbundet"),
+        chip("e-conomic", c?.economic?.connected, c?.economic?.connected ? `Forbundet: ${c.economic.companyName || "e-conomic"}` : "Ikke forbundet"),
         chip(sql.shared ? "SQL · delt" : "SQL", sql.shared || sql.personal, sql.shared ? `Delt: ${sql.sharedName || "SQL Server"}` : sql.personal ? "Personlig forbindelse" : "Ingen"),
       );
     }
@@ -1063,7 +1068,7 @@
       $("connectors").replaceChildren(...(items.length ? items : [el("p", { className: "empty", textContent: "Ingen delte connectors endnu." })]));
     }
 
-    const PERSONAL_NAMES = { outlook: "Outlook", slack: "Slack", google: "Google Workspace", github: "GitHub" };
+    const PERSONAL_NAMES = { outlook: "Outlook", slack: "Slack", google: "Google Workspace", github: "GitHub", economic: "e-conomic" };
     $("personal-connectors").addEventListener("change", (event) => {
       const boxes = [...$("personal-connectors").querySelectorAll("input")];
       const changed = event.target;

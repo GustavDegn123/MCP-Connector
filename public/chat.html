@@ -363,6 +363,44 @@
       text-decoration: none;
     }
 
+    button.connect-link { border: 0; cursor: pointer; font: inherit; font-size: 13px; }
+    .connect-link.secondary { border: 1px solid var(--border); background: transparent; color: var(--text); }
+
+    .modal {
+      width: min(calc(100% - 32px), 440px);
+      padding: 20px;
+      border: 1px solid var(--card-border);
+      border-radius: 14px;
+      background: var(--card);
+      color: var(--text);
+      box-shadow: var(--card-shadow);
+    }
+    .modal::backdrop { background: var(--overlay); }
+    .modal h2 { margin: 0 0 6px; font-size: 17px; font-weight: 600; }
+    .modal p { margin: 0 0 14px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+    .modal label { display: block; margin-bottom: 12px; font-size: 14px; font-weight: 600; }
+    .modal input {
+      display: block;
+      width: 100%;
+      box-sizing: border-box;
+      margin-top: 6px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--bg);
+      color: var(--text);
+      font: inherit;
+      font-weight: 400;
+    }
+    .modal .form-error {
+      margin: 0 0 12px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--danger-soft);
+      color: var(--danger-text);
+    }
+    .modal .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
     .backdrop {
       position: fixed;
       inset: 0;
@@ -906,6 +944,7 @@
       .conversation-delete:hover { color: var(--danger); background: transparent; }
       .foot-link:hover { background: var(--hover); }
       .connect-link:hover { background: var(--accent-hover); }
+      .connect-link.secondary:hover { background: var(--hover); }
       .title.editable:hover { background: var(--hover); }
       .chip:hover { border-color: var(--accent); }
       .button:hover { background: var(--accent-hover); }
@@ -1013,6 +1052,12 @@
               <a class="connect-link" id="github-connect" href="/auth/github/login" hidden>Forbind GitHub</a>
             </div>
             <div class="connection">
+              <span class="connection-dot" id="economic-dot" aria-hidden="true"></span>
+              <span><strong>e-conomic</strong><small id="economic-status">Tjekker…</small></span>
+              <button type="button" class="connect-link" id="economic-connect" hidden>Forbind</button>
+              <button type="button" class="connect-link secondary" id="economic-disconnect" hidden>Afbryd</button>
+            </div>
+            <div class="connection">
               <span class="connection-dot" id="sql-dot" aria-hidden="true"></span>
               <span><strong>SQL Server</strong><small id="sql-status">Tjekker…</small></span>
             </div>
@@ -1084,6 +1129,24 @@
       </form>
     </section>
   </div>
+
+  <dialog class="modal" id="economic-dialog" aria-labelledby="economic-dialog-title">
+    <form id="economic-form" method="dialog" novalidate>
+      <h2 id="economic-dialog-title">Forbind e-conomic</h2>
+      <p>Indtast API-tokens til jeres e-conomic-aftale. De testes, før de gemmes, og gemmes krypteret. Skriv <strong>demo</strong> i begge felter for at prøve med e-conomics demo-konto (kun læsning).</p>
+      <p class="form-error" id="economic-error" role="alert" hidden></p>
+      <label>App Secret Token
+        <input type="password" name="appSecretToken" autocomplete="off" spellcheck="false" required maxlength="512">
+      </label>
+      <label>Agreement Grant Token
+        <input type="password" name="agreementGrantToken" autocomplete="off" spellcheck="false" required maxlength="512">
+      </label>
+      <div class="actions">
+        <button type="button" class="button secondary" id="economic-cancel">Annullér</button>
+        <button type="submit" class="button" id="economic-save">Forbind</button>
+      </div>
+    </form>
+  </dialog>
 
   <script>
     // ---------- State ----------
@@ -1336,6 +1399,10 @@
         : `${date.format(s)} ${time.format(s)} – ${date.format(e)} ${time.format(e)}`;
     }
 
+    function formatAmount(value) {
+      return new Intl.NumberFormat("da-DK", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
+    }
+
     const CONFIRMATIONS = {
       confirm_send: {
         title: "Send denne mail?",
@@ -1406,6 +1473,33 @@
         body: () => null,
         outcome: (ok) => (ok ? "Du markerede opgaven som fuldført." : "Du annullerede."),
         note: (ok) => (ok ? "[Brugeren bekræftede, at opgaven markeres som fuldført.]" : "[Brugeren annullerede fuldførelsen af opgaven.]"),
+      },
+      confirm_create_economic_draft: {
+        title: "Opret fakturakladde i e-conomic?",
+        confirmLabel: "Opret kladde",
+        rows: (d) => [["Kunde", d.customer], ["Beløb ekskl. moms", typeof d.netTotal === "number" ? formatAmount(d.netTotal) : ""]],
+        body: (d) =>
+          Array.isArray(d.lines)
+            ? d.lines
+                .map((l) => `${l.quantity} × ${l.description}${l.productNumber ? ` (vare ${l.productNumber})` : ""} à ${formatAmount(l.unitNetPrice)}`)
+                .join("\n")
+            : null,
+        outcome: (ok) => (ok ? "Du bekræftede oprettelsen af kladden." : "Du annullerede oprettelsen."),
+        note: (ok) => (ok ? "[Brugeren bekræftede oprettelsen af fakturakladden i e-conomic.]" : "[Brugeren annullerede oprettelsen af fakturakladden i e-conomic.]"),
+      },
+      confirm_book_economic_invoice: {
+        title: "Bogfør fakturaen i e-conomic?",
+        confirmLabel: "Bogfør",
+        rows: (d) => [
+          ["Kladde", d.draftInvoiceNumber ? `Nr. ${d.draftInvoiceNumber}` : ""],
+          ["Kunde", d.customer],
+          ["Dato", d.date],
+          ["Beløb inkl. moms", typeof d.grossAmount === "number" ? `${formatAmount(d.grossAmount)} ${d.currency || ""}`.trim() : ""],
+          ["Bemærk", "⚠️ Bogføring kan ikke fortrydes"],
+        ],
+        body: () => null,
+        outcome: (ok) => (ok ? "Du bekræftede bogføringen." : "Du annullerede bogføringen."),
+        note: (ok) => (ok ? "[Brugeren bekræftede bogføringen af fakturaen i e-conomic.]" : "[Brugeren annullerede bogføringen af fakturaen i e-conomic.]"),
       },
     };
     // Google-handlingerne har samme felter som Microsoft-modstykkerne; kun overskrift og note er anderledes.
@@ -1920,6 +2014,8 @@
             case "confirm_create_google_event":
             case "confirm_create_google_task":
             case "confirm_create_github_issue":
+            case "confirm_create_economic_draft":
+            case "confirm_book_economic_invoice":
               turn.closeBubble();
               showConfirmation(turn, event);
               return "confirm";
@@ -2586,7 +2682,8 @@
         if (link) link.hidden = !canConnect;
       };
       if (!connectors) {
-        for (const key of ["outlook", "slack", "google", "github", "sql"]) set(key, false, "Kunne ikke hente status", false);
+        for (const key of ["outlook", "slack", "google", "github", "economic", "sql"]) set(key, false, "Kunne ikke hente status", false);
+        $("economic-disconnect").hidden = true;
         return;
       }
       const DISABLED = "Ikke aktiveret af din organisation";
@@ -2612,6 +2709,14 @@
         set("github", Boolean(github.connected), github.connected ? github.username || "Forbundet" : "Ikke forbundet", !github.connected);
       } else {
         set("github", false, DISABLED, false);
+      }
+      const economic = connectors.economic || {};
+      if (enabled.includes("economic")) {
+        set("economic", Boolean(economic.connected), economic.connected ? economic.companyName || "Forbundet" : "Ikke forbundet", !economic.connected);
+        $("economic-disconnect").hidden = !economic.connected;
+      } else {
+        set("economic", false, DISABLED, false);
+        $("economic-disconnect").hidden = true;
       }
       const sql = connectors.sql || {};
       const sqlText = sql.shared ? `${sql.sharedName || "SQL Server"} · Delt af din organisation` : sql.personal ? "Personlig forbindelse" : "Sættes op af administrator";
@@ -2679,8 +2784,8 @@
         const enabled = data.enabledPersonalConnectors || [];
         renderConnectors(data.connectors, enabled);
         const c = data.connectors;
-        if (c && !c.outlook && !c.slack?.connected && !c.google?.connected && !c.github?.connected && !c.sql?.personal && !c.sql?.shared) {
-          const names = enabled.map((k) => ({ outlook: "Outlook", slack: "Slack", google: "Google", github: "GitHub" })[k]).filter(Boolean);
+        if (c && !c.outlook && !c.slack?.connected && !c.google?.connected && !c.github?.connected && !c.economic?.connected && !c.sql?.personal && !c.sql?.shared) {
+          const names = enabled.map((k) => ({ outlook: "Outlook", slack: "Slack", google: "Google", github: "GitHub", economic: "e-conomic" })[k]).filter(Boolean);
           $("welcome-hint").textContent = names.length
             ? `Tip: Forbind ${names.join(" eller ")} under Forbindelser nederst i sidepanelet for at komme i gang.`
             : "Din organisation har endnu ikke slået nogen forbindelser til – men du kan altid bede mig læse en webside.";
@@ -2739,7 +2844,8 @@
         event.preventDefault();
         newConversation();
       }
-      if (event.key === "Escape") {
+      // Dialogen lukker selv på Escape; resten af siden skal ikke reagere.
+      if (event.key === "Escape" && !economicDialog.open) {
         if (connectionsEl.open) {
           connectionsEl.open = false;
           connectionsEl.querySelector("summary").focus();
@@ -2754,6 +2860,76 @@
     // ---------- Start ----------
 
     // Tilbage fra en connector-OAuth (eller en afvist admin-side): vis resultatet én gang.
+    // ---------- e-conomic: tokens indtastes her, da e-conomic ikke bruger OAuth ----------
+
+    async function refreshConnectors() {
+      try {
+        const res = await fetch("/api/me", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        me = data;
+        renderConnectors(data.connectors, data.enabledPersonalConnectors || []);
+      } catch {}
+    }
+
+    const economicDialog = $("economic-dialog");
+    const economicForm = $("economic-form");
+    const economicError = $("economic-error");
+
+    $("economic-connect").addEventListener("click", () => {
+      connectionsEl.open = false;
+      economicForm.reset();
+      economicError.hidden = true;
+      economicDialog.showModal();
+    });
+    $("economic-cancel").addEventListener("click", () => economicDialog.close());
+
+    economicForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const appSecretToken = economicForm.elements.appSecretToken.value.trim();
+      const agreementGrantToken = economicForm.elements.agreementGrantToken.value.trim();
+      if (!appSecretToken || !agreementGrantToken) {
+        economicError.textContent = "Udfyld begge tokens.";
+        economicError.hidden = false;
+        return;
+      }
+      const save = $("economic-save");
+      save.disabled = true;
+      save.textContent = "Tester forbindelsen…";
+      economicError.hidden = true;
+      try {
+        const res = await fetch("/api/economic-connection", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ appSecretToken, agreementGrantToken }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) throw new Error(data.error || "Kunne ikke forbinde til e-conomic.");
+        economicDialog.close();
+        $("welcome-hint").hidden = true;
+        toast(`${data.message || "e-conomic er forbundet"}. Du kan nu spørge til kunder, fakturaer og varer.`);
+        refreshConnectors();
+      } catch (err) {
+        economicError.textContent = err.message;
+        economicError.hidden = false;
+      } finally {
+        save.disabled = false;
+        save.textContent = "Forbind";
+      }
+    });
+
+    $("economic-disconnect").addEventListener("click", async () => {
+      if (!window.confirm("Afbryd forbindelsen til e-conomic? Dine tokens slettes.")) return;
+      try {
+        const res = await fetch("/api/economic-connection", { method: "DELETE" });
+        if (!res.ok) throw new Error();
+        toast("e-conomic-forbindelsen er afbrudt.");
+        refreshConnectors();
+      } catch {
+        toast("Kunne ikke afbryde e-conomic-forbindelsen.", "error");
+      }
+    });
+
     const RESULT_MESSAGES = {
       outlook: {
         connected: ["success", "Microsoft 365 er forbundet. Du kan nu spørge til mail, kalender, filer, kontakter og opgaver."],

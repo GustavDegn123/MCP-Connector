@@ -365,6 +365,62 @@ export async function deleteSqlConnection(userId: string): Promise<boolean> {
   return (data ?? []).length > 0;
 }
 
+// --- e-conomic-forbindelser (economic_connections) ---
+
+// Tokens er krypteret (se connectors/economic/auth.ts); denne fil ser kun ciphertext.
+export interface EconomicConnectionRow {
+  userId: string;
+  appSecretToken: string;
+  agreementGrantToken: string;
+  companyName: string | null;
+}
+
+export async function getEconomicConnection(userId: string): Promise<EconomicConnectionRow | null> {
+  const { data, error } = await supabase()
+    .from("economic_connections")
+    .select("user_id, app_secret_token, agreement_grant_token, company_name")
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (error) throw new Error(`Kunne ikke hente e-conomic-forbindelse: ${error.message}`);
+  if (!data) return null;
+
+  return {
+    userId: data.user_id,
+    appSecretToken: data.app_secret_token,
+    agreementGrantToken: data.agreement_grant_token,
+    companyName: data.company_name,
+  };
+}
+
+export async function upsertEconomicConnection(row: EconomicConnectionRow): Promise<void> {
+  const { error } = await supabase()
+    .from("economic_connections")
+    .upsert(
+      {
+        user_id: row.userId,
+        app_secret_token: row.appSecretToken,
+        agreement_grant_token: row.agreementGrantToken,
+        company_name: row.companyName,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id" },
+    );
+
+  if (error) throw new Error(`Kunne ikke gemme e-conomic-forbindelse: ${error.message}`);
+}
+
+export async function deleteEconomicConnection(userId: string): Promise<boolean> {
+  const { data, error } = await supabase()
+    .from("economic_connections")
+    .delete()
+    .eq("user_id", userId)
+    .select("user_id");
+
+  if (error) throw new Error(`Kunne ikke slette e-conomic-forbindelse: ${error.message}`);
+  return (data ?? []).length > 0;
+}
+
 // --- Slack user tokens (slack_tokens) ---
 
 export interface SlackTokenRow {

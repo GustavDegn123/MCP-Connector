@@ -2,7 +2,16 @@ import { Router } from "express";
 import * as z from "zod/v4";
 import { requireSession } from "../auth/session.js";
 import { encryptSecret, testConnectionConfig } from "../connectors/sql/connection.js";
-import { deleteSqlConnection, getSqlConnection, upsertSqlConnection } from "../db/supabase.js";
+import { testEconomicTokens } from "../connectors/economic/auth.js";
+import { personalConnectorBlocked } from "../db/users.js";
+import {
+  deleteEconomicConnection,
+  deleteSqlConnection,
+  getEconomicConnection,
+  getSqlConnection,
+  upsertEconomicConnection,
+  upsertSqlConnection,
+} from "../db/supabase.js";
 
 const sqlConnectionSchema = z.object({
   host: z.string().trim().min(1).max(255),
@@ -11,6 +20,11 @@ const sqlConnectionSchema = z.object({
   username: z.string().trim().min(1).max(128),
   password: z.string().min(1).max(1024),
   encrypt: z.boolean().default(true),
+});
+
+const economicConnectionSchema = z.object({
+  appSecretToken: z.string().trim().min(1).max(512),
+  agreementGrantToken: z.string().trim().min(1).max(512),
 });
 
 export const settingsRouter = Router();
@@ -61,5 +75,62 @@ settingsRouter.delete("/api/sql-connection", requireSession, async (_req, res) =
   } catch (err) {
     console.error("Fejl i DELETE /api/sql-connection:", err);
     res.status(500).json({ success: false, error: "Kunne ikke slette SQL-forbindelsen." });
+  }
+});
+
+// --- e-conomic: tokens returneres aldrig; kun om forbindelsen findes og firmanavnet ---
+
+settingsRouter.get("/api/economic-connection", requireSession, async (_req, res) => {
+  try {
+    const row = await getEconomicConnection(res.locals.userId as string);
+    res.json(row ? { configured: true, companyName: row.companyName } : { configured: false });
+  } catch (err) {
+    console.error("Fejl i GET /api/economic-connection:", err);
+    res.status(500).json({ error: "Kunne ikke hente e-conomic-forbindelsen." });
+  }
+});
+
+// Tokens testes mod /self før de gemmes, så forkerte tokens aldrig overskriver en virkende forbindelse.
+settingsRouter.post("/api/economic-connection", requireSession, async (req, res) => {
+  const parsed = economicConnectionSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, error: z.prettifyError(parsed.error) });
+    return;
+  }
+
+  const blocked = await personalConnectorBlocked(res.locals.userId as string, "economic");
+  if (blocked) {
+    res.status(403).json({ success: false, error: blocked });
+    return;
+  }
+
+  const tokens = parsed.data;
+  const test = await testEconomicTokens(tokens);
+  if (!test.success) {
+    res.status(400).json({ success: false, error: `Kunne ikke forbinde: ${test.message}` });
+    return;
+  }
+
+  try {
+    await upsertEconomicConnection({
+      userId: res.locals.userId as string,
+      appSecretToken: encryptSecret(tokens.appSecretToken),
+      agreementGrantToken: encryptSecret(tokens.agreementGrantToken),
+      companyName: test.companyName ?? null,
+    });
+    res.json({ success: true, message: test.message });
+  } catch (err) {
+    console.error("Fejl i POST /api/economic-connection:", err);
+    res.status(500).json({ success: false, error: "Forbindelsen virker, men kunne ikke gemmes." });
+  }
+});
+
+settingsRouter.delete("/api/economic-connection", requireSession, async (_req, res) => {
+  try {
+    const deleted = await deleteEconomicConnection(res.locals.userId as string);
+    res.json({ success: true, deleted });
+  } catch (err) {
+    console.error("Fejl i DELETE /api/economic-connection:", err);
+    res.status(500).json({ success: false, error: "Kunne ikke slette e-conomic-forbindelsen." });
   }
 });

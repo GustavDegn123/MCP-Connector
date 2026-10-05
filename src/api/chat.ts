@@ -37,6 +37,12 @@ import { sendGmailSchema } from "../connectors/google/gmail.js";
 import { createGoogleTaskSchema, googleTaskListTitle } from "../connectors/google/tasks.js";
 import { postSlackMessageSchema } from "../connectors/slack/tools.js";
 import { createIssueSchema } from "../connectors/github/tools.js";
+import {
+  bookInvoiceSchema,
+  createDraftInvoiceSchema,
+  economicCustomerName,
+  economicDraftSummary,
+} from "../connectors/economic/tools.js";
 import { DEFAULT_TIME_ZONE } from "../lib/format.js";
 import { getAiConfig, getSystemPrompt } from "../db/organizations.js";
 import { logUsage } from "../db/usage.js";
@@ -178,6 +184,31 @@ const CONFIRM_TOOLS = {
     cancelled: "Brugeren annullerede oprettelsen af GitHub-issuet.",
     notes: ["[Brugeren bekræftede oprettelsen af GitHub-issuet.]", "[Brugeren annullerede oprettelsen af GitHub-issuet.]"],
   },
+  create_draft_invoice: {
+    event: "confirm_create_economic_draft",
+    details: async (input: unknown, ctx: ToolContext) => {
+      const parsed = createDraftInvoiceSchema.safeParse(input);
+      if (!parsed.success) return input;
+      const { customerNumber, lines } = parsed.data;
+      const name = await economicCustomerName(ctx.userId, customerNumber);
+      const netTotal = lines.reduce((sum, line) => sum + line.quantity * line.unitNetPrice, 0);
+      return { customer: name ? `${name} (nr. ${customerNumber})` : `Kunde ${customerNumber}`, lines, netTotal };
+    },
+    cancelled: "Brugeren annullerede oprettelsen af fakturakladden.",
+    notes: ["[Brugeren bekræftede oprettelsen af fakturakladden i e-conomic.]", "[Brugeren annullerede oprettelsen af fakturakladden i e-conomic.]"],
+  },
+  book_invoice: {
+    event: "confirm_book_economic_invoice",
+    details: async (input: unknown, ctx: ToolContext) => {
+      const parsed = bookInvoiceSchema.safeParse(input);
+      if (!parsed.success) return input;
+      const { draftInvoiceNumber } = parsed.data;
+      const draft = await economicDraftSummary(ctx.userId, draftInvoiceNumber);
+      return { draftInvoiceNumber, ...draft };
+    },
+    cancelled: "Brugeren annullerede bogføringen af fakturaen.",
+    notes: ["[Brugeren bekræftede bogføringen af fakturaen i e-conomic.]", "[Brugeren annullerede bogføringen af fakturaen i e-conomic.]"],
+  },
 } as const satisfies Record<string, ConfirmTool>;
 type ConfirmToolName = keyof typeof CONFIRM_TOOLS;
 const CONFIRM_TOOL_NAMES = Object.keys(CONFIRM_TOOLS) as [ConfirmToolName, ...ConfirmToolName[]];
@@ -215,14 +246,14 @@ function systemPrompt(): string {
   }).format(new Date());
   return (
     "Du er en hjælpsom AI-assistent med adgang til brugerens Microsoft 365 (mail, kalender, OneDrive, SharePoint, kontakter, opgaver, Teams), " +
-    "Google Workspace (Gmail, Calendar, Drive, Contacts, Tasks), eventuel Slack, eventuel GitHub (repos, issues, pull requests, kodesøgning), eventuel SQL Server-database, og IoT-sensordata. Du kan også læse websider. " +
+    "Google Workspace (Gmail, Calendar, Drive, Contacts, Tasks), eventuel Slack, eventuel GitHub (repos, issues, pull requests, kodesøgning), eventuel SQL Server-database, eventuel e-conomic (kunder, fakturaer, varer), og IoT-sensordata. Du kan også læse websider. " +
     "Svar på dansk medmindre brugeren skriver på et andet sprog. " +
     "Når du skriver SQL-forespørgsler, brug altid schema-kvalificerede tabelnavne (fx dbo.Tabel). Vis resultater i overskuelige tabeller. " +
     `Lige nu er det ${now} (${DEFAULT_TIME_ZONE}); kalendertider er i denne tidszone. ` +
     // Brugeren har typisk kun én af tjenesterne forbundet; Claude kan ikke se hvilken på forhånd.
     "Brug Google-tools (Gmail, google_*) når brugeren nævner Gmail eller Google, og Microsoft-tools når brugeren nævner Outlook, Teams eller OneDrive. " +
     "Er det uklart, så prøv den ene; svarer den, at der ingen forbindelse er, så brug den anden. " +
-    "Når du kalder send_message, send_gmail, create_event, create_google_event, post_slack_message, upload_file, create_task, create_google_task, complete_task eller create_issue, " +
+    "Når du kalder send_message, send_gmail, create_event, create_google_event, post_slack_message, upload_file, create_task, create_google_task, complete_task, create_issue, create_draft_invoice eller book_invoice, " +
     "bliver brugeren bedt om at bekræfte, før handlingen udføres. " +
     "Du har adgang til sensordata fra produktionsudstyr (equipment_status, get_sensor_readings, detect_anomalies, equipment_history); " +
     "start med equipment_status, hvis du ikke kender enhedernes id'er. " +
