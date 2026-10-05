@@ -5,8 +5,7 @@ import express, { Router } from "express";
 import { CryptoProvider } from "@azure/msal-node";
 import * as z from "zod/v4";
 import { createMsalClient, SCOPES, toTokenSet } from "../connectors/microsoft/auth.js";
-import { sendMagicLinkEmail } from "../lib/email.js";
-import { createMagicLink, verifyMagicLink } from "./magic-link.js";
+import { verifyMagicLink } from "./magic-link.js";
 import { upsertTokens } from "../db/supabase.js";
 import { requireEnv, SERVER_URL } from "../lib/env.js";
 import { clearSessionCookie, getSessionUser, setSessionCookie } from "./session.js";
@@ -81,12 +80,9 @@ authRouter.post("/send-magic-link", async (req, res, next) => {
       return;
     }
 
-    const link = await createMagicLink(user.email, "login");
-    // Fallback hvis emailen ikke når frem: linket står i serverloggen.
-    console.log("Magic link:", link);
-    const { sent } = await sendMagicLinkEmail(user.email, link, "login");
-    const localDevelopment = /^http:\/\/(localhost|127\.0\.0\.1)(?::\d+)?$/i.test(SERVER_URL);
-    res.json({ success: true, emailSent: sent, ...(localDevelopment ? { link } : {}) });
+    setSessionCookie(res, user.email, user.orgId);
+    await updateLastLogin(user.email);
+    res.json({ success: true, loggedIn: true, redirect: "/chat" });
   } catch (err) {
     next(err);
   }

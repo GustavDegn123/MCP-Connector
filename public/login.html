@@ -158,12 +158,12 @@
   <main>
     <div class="panel">
       <h1>Log ind</h1>
-      <p class="lead">Vi sender dig et link, så du kan logge ind uden password.</p>
+      <p class="lead">Skriv den email, du er inviteret med, for at komme ind.</p>
 
       <form id="form" novalidate>
         <label for="email">Email</label>
         <input id="email" name="email" type="email" autocomplete="email" inputmode="email" placeholder="navn@firma.dk" required autofocus>
-        <button type="submit" id="submit">Send login-link</button>
+        <button type="submit" id="submit">Log ind</button>
       </form>
 
       <p class="notice" id="notice" role="status" hidden></p>
@@ -183,16 +183,6 @@
       notice.hidden = false;
     }
 
-    // Kun lokalt: serveren returnerer linket, så man kan logge ind uden at vente på mailen.
-    function appendDevelopmentLink(link) {
-      const anchor = document.createElement("a");
-      anchor.href = link;
-      anchor.textContent = "Åbn login-link (lokal udvikling)";
-      anchor.style.color = "inherit";
-      anchor.style.fontWeight = "600";
-      notice.append(document.createElement("br"), anchor);
-    }
-
     // Fejl fra /auth/magic sendes hertil som ?error=…
     const error = new URLSearchParams(window.location.search).get("error");
     if (error === "invalid") show("error", "Linket er udløbet eller allerede brugt. Bed om et nyt nedenfor.");
@@ -209,7 +199,7 @@
       }
 
       submit.disabled = true;
-      submit.textContent = "Sender…";
+      submit.textContent = "Logger ind…";
       try {
         const res = await fetch("/auth/send-magic-link", {
           method: "POST",
@@ -218,13 +208,8 @@
         });
         const data = await res.json().catch(() => ({}));
         if (data.success) {
-          if (data.emailSent) {
-            show("success", "Vi har sendt et login-link til din email. Tjek din indbakke.");
-          } else {
-            show("error", "Email kunne ikke sendes. Kontakt din administrator.");
-          }
-          if (data.link) appendDevelopmentLink(data.link);
-          form.hidden = true;
+          show("success", "Du er logget ind. Sender dig videre…");
+          window.location.href = data.redirect || "/chat";
         } else if (res.ok) {
           show("error", "Denne email har ikke adgang. Kontakt din administrator.");
         } else {
@@ -234,7 +219,7 @@
         show("error", "Kunne ikke få forbindelse til serveren. Prøv igen.");
       } finally {
         submit.disabled = false;
-        submit.textContent = "Send login-link";
+        submit.textContent = "Log ind";
       }
     });
   </script>

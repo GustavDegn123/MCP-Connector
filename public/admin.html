@@ -1353,7 +1353,7 @@
           $("invite-for").textContent = `Invite-link til ${data.user.email} (${role}):`;
           $("invite-note").textContent = `${existingNote}Linket er også sendt på email. ${validity}`;
         } else {
-          notify(`Email kunne ikke sendes til ${data.user.email}. Kopiér linket herunder og send det manuelt.`);
+          notify(`Email-afsendelse er slået fra. Kopiér linket herunder og send det manuelt.`);
           $("invite-for").textContent = `Send dette link manuelt til ${data.user.email} (${role}):`;
           $("invite-note").textContent = `${existingNote}${validity}`;
         }
