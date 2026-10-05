@@ -69,6 +69,23 @@ export async function updateConversation(
   return data ? toSummary(data) : null;
 }
 
+// e-conomic-overblikket gemmes for sig, så en manglende kolonne (migration 007) aldrig kan vælte selve samtalen.
+export async function getConversationEconomicOverview(id: string, userId: string): Promise<string | null> {
+  const { data, error } = await supabase()
+    .from("conversations")
+    .select("economic_overview")
+    .eq("id", id)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) throw new Error(`Kunne ikke hente e-conomic-overblik: ${error.message}`);
+  return data?.economic_overview ?? null;
+}
+
+export async function setConversationEconomicOverview(id: string, userId: string, overview: string): Promise<void> {
+  const { error } = await supabase().from("conversations").update({ economic_overview: overview }).eq("id", id).eq("user_id", userId);
+  if (error) throw new Error(`Kunne ikke gemme e-conomic-overblik: ${error.message}`);
+}
+
 export async function renameConversation(id: string, userId: string, title: string): Promise<ConversationSummary | null> {
   const { data, error } = await supabase()
     .from("conversations")
