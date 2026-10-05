@@ -24,7 +24,7 @@ const amount = (value: number) =>
 const dateFormat = new Intl.DateTimeFormat("da-DK", { dateStyle: "long", timeZone: DEFAULT_TIME_ZONE });
 
 // Hele dage mellem forfaldsdatoen og i dag (dansk tid), uden at tidszoner flytter datoen.
-function daysOverdue(dueDate: string): number {
+export function daysOverdue(dueDate: string): number {
   const today = new Intl.DateTimeFormat("sv-SE", { timeZone: DEFAULT_TIME_ZONE }).format(new Date());
   return Math.round((Date.parse(today) - Date.parse(dueDate)) / 86_400_000);
 }

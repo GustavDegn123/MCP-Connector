@@ -1500,6 +1500,14 @@
         outcome: (ok) => (ok ? "Du bekræftede oprettelsen af kladden." : "Du annullerede oprettelsen."),
         note: (ok) => (ok ? "[Brugeren bekræftede oprettelsen af fakturakladden i e-conomic.]" : "[Brugeren annullerede oprettelsen af fakturakladden i e-conomic.]"),
       },
+      confirm_payment_reminder: {
+        title: "Send denne betalingspåmindelse?",
+        confirmLabel: "Send påmindelse",
+        rows: (d) => [["Kunde", d.customer], ["Til", d.to], ["Emne", d.subject], ["Sendes via", d.from]],
+        body: (d) => d.body || null,
+        outcome: (ok) => (ok ? "Du bekræftede afsendelsen af påmindelsen." : "Du annullerede påmindelsen."),
+        note: (ok) => (ok ? "[Brugeren bekræftede afsendelsen af betalingspåmindelsen.]" : "[Brugeren annullerede betalingspåmindelsen.]"),
+      },
       confirm_book_economic_invoice: {
         title: "Bogfør fakturaen i e-conomic?",
         confirmLabel: "Bogfør",
@@ -2029,6 +2037,7 @@
             case "confirm_create_github_issue":
             case "confirm_create_economic_draft":
             case "confirm_book_economic_invoice":
+            case "confirm_payment_reminder":
               turn.closeBubble();
               showConfirmation(turn, event);
               return "confirm";

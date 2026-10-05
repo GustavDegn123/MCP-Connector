@@ -46,6 +46,7 @@ import {
   economicDraftSummary,
 } from "../connectors/economic/tools.js";
 import { getEconomicOverview } from "../connectors/economic/overview.js";
+import { preparePaymentReminder } from "../connectors/economic/reminder.js";
 import { DEFAULT_TIME_ZONE } from "../lib/format.js";
 import { getAiConfig, getSystemPrompt } from "../db/organizations.js";
 import { logUsage } from "../db/usage.js";
@@ -64,9 +65,16 @@ async function lookupToken(ctx: ToolContext): Promise<string | undefined> {
   return ctx.accessToken().catch(() => undefined);
 }
 
+// Resultatet af prepare: vis et kort (evt. med justeret input), eller svar AI'en direkte uden at spørge brugeren.
+type PreparedConfirm =
+  | { kind: "confirm"; input: unknown; details: unknown }
+  | { kind: "answer"; result: string; isError: boolean };
+
 interface ConfirmTool {
   event: string;
   details: (input: unknown, ctx: ToolContext) => unknown;
+  // Valgfrit i stedet for details: når kortet kræver opslag, der kan vise, at der intet er at bekræfte.
+  prepare?: (input: unknown, ctx: ToolContext) => Promise<PreparedConfirm>;
   cancelled: string;
   notes: readonly [string, string];
 }
@@ -212,6 +220,13 @@ const CONFIRM_TOOLS = {
     cancelled: "Brugeren annullerede bogføringen af fakturaen.",
     notes: ["[Brugeren bekræftede bogføringen af fakturaen i e-conomic.]", "[Brugeren annullerede bogføringen af fakturaen i e-conomic.]"],
   },
+  send_payment_reminder: {
+    event: "confirm_payment_reminder",
+    details: (input: unknown) => input,
+    prepare: preparePaymentReminder,
+    cancelled: "Brugeren annullerede betalingspåmindelsen. Mailen er ikke sendt.",
+    notes: ["[Brugeren bekræftede afsendelsen af betalingspåmindelsen.]", "[Brugeren annullerede betalingspåmindelsen.]"],
+  },
 } as const satisfies Record<string, ConfirmTool>;
 type ConfirmToolName = keyof typeof CONFIRM_TOOLS;
 const CONFIRM_TOOL_NAMES = Object.keys(CONFIRM_TOOLS) as [ConfirmToolName, ...ConfirmToolName[]];
@@ -256,7 +271,7 @@ function systemPrompt(): string {
     // Brugeren har typisk kun én af tjenesterne forbundet; Claude kan ikke se hvilken på forhånd.
     "Brug Google-tools (Gmail, google_*) når brugeren nævner Gmail eller Google, og Microsoft-tools når brugeren nævner Outlook, Teams eller OneDrive. " +
     "Er det uklart, så prøv den ene; svarer den, at der ingen forbindelse er, så brug den anden. " +
-    "Når du kalder send_message, send_gmail, create_event, create_google_event, post_slack_message, upload_file, create_task, create_google_task, complete_task, create_issue, create_draft_invoice eller book_invoice, " +
+    "Når du kalder send_message, send_gmail, create_event, create_google_event, post_slack_message, upload_file, create_task, create_google_task, complete_task, create_issue, create_draft_invoice, book_invoice eller send_payment_reminder, " +
     "bliver brugeren bedt om at bekræfte, før handlingen udføres. " +
     "Du har adgang til sensordata fra produktionsudstyr (equipment_status, get_sensor_readings, detect_anomalies, equipment_history); " +
     "start med equipment_status, hvis du ikke kender enhedernes id'er. " +
@@ -457,13 +472,29 @@ async function streamConversation(
     const toolResults = results.filter((r): r is Anthropic.ToolResultBlockParam => r !== null);
 
     if (pending && isConfirmTool(pending.name)) {
+      const confirmTool: ConfirmTool = CONFIRM_TOOLS[pending.name];
+      let input = pending.input;
+      let details: unknown;
+      if (confirmTool.prepare) {
+        send({ type: "tool_start", tool: pending.name });
+        const prepared = await confirmTool.prepare(pending.input, ctx);
+        send({ type: "tool_result", tool: pending.name });
+        if (prepared.kind === "answer") {
+          // Intet at bekræfte (fx ingen forfaldne fakturaer): Claude får svaret, og samtalen fortsætter.
+          toolResults.push({ type: "tool_result", tool_use_id: pending.id, content: prepared.result, is_error: prepared.isError });
+          messages.push({ role: "user", content: toolResults });
+          continue;
+        }
+        ({ input, details } = prepared);
+      } else {
+        details = await confirmTool.details(pending.input, ctx);
+      }
       // Klienten sender samtalen retur til /api/chat/confirm; serveren gemmer intet.
-      const confirmTool = CONFIRM_TOOLS[pending.name];
       send({
         type: confirmTool.event,
-        details: await confirmTool.details(pending.input, ctx),
+        details,
         messages,
-        pendingTool: { id: pending.id, name: pending.name, input: pending.input },
+        pendingTool: { id: pending.id, name: pending.name, input },
         toolResults,
       });
       return;

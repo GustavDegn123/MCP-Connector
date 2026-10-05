@@ -221,12 +221,17 @@ export async function withEconomicClient(userId: string, fn: (client: EconomicCl
   try {
     return await fn(createEconomicClient(tokens));
   } catch (err) {
-    if (!(err instanceof EconomicApiError)) throw err;
-    if (err.status === 401) throw new Error("e-conomic afviste dine API-tokens. Tjek dem og forbind igen via Forbindelser i topmenuen.");
-    // Demo-aftalen og læseadgang svarer 403 på skriveoperationer.
-    if (err.status === 403) throw new Error(`e-conomic tillader ikke handlingen: ${err.message}`);
-    if (err.status === 404) throw new Error(`e-conomic fandt det ikke: ${err.message}`);
-    if (err.status === 400) throw new Error(`e-conomic afviste anmodningen: ${err.message}`);
-    throw new Error(`e-conomic-fejl (${err.status}): ${err.message}`);
+    throw economicError(err);
   }
+}
+
+// Oversætter API-fejl til beskeder, brugeren kan handle på; andre fejl returneres uændret.
+export function economicError(err: unknown): unknown {
+  if (!(err instanceof EconomicApiError)) return err;
+  if (err.status === 401) return new Error("e-conomic afviste dine API-tokens. Tjek dem og forbind igen via Forbindelser i topmenuen.");
+  // Demo-aftalen og læseadgang svarer 403 på skriveoperationer.
+  if (err.status === 403) return new Error(`e-conomic tillader ikke handlingen: ${err.message}`);
+  if (err.status === 404) return new Error(`e-conomic fandt det ikke: ${err.message}`);
+  if (err.status === 400) return new Error(`e-conomic afviste anmodningen: ${err.message}`);
+  return new Error(`e-conomic-fejl (${err.status}): ${err.message}`);
 }

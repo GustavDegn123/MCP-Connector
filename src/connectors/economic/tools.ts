@@ -2,6 +2,7 @@ import * as z from "zod/v4";
 import type { ConnectorTool, ToolSpec } from "../../tools/types.js";
 import { DEFAULT_TIME_ZONE } from "../../lib/format.js";
 import { personalConnectorBlocked } from "../../db/users.js";
+import { sendPaymentReminder, sendPaymentReminderSchema } from "./reminder.js";
 import {
   DEFAULT_PAGE_SIZE,
   type EconomicClient,
@@ -547,4 +548,13 @@ export const economicTools: ConnectorTool[] = [
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
     run: bookInvoice,
   }),
+  // Kører selv opslag og afsendelse (kræver ctx til Outlook-tokenet), så den bruger ikke defineEconomicTool.
+  {
+    name: "send_payment_reminder",
+    description:
+      "Sender en betalingspåmindelse til en kunde baseret på deres forfaldne fakturaer. Kræver at brugeren har forbundet både e-conomic og en email-connector (Outlook eller Gmail).",
+    schema: sendPaymentReminderSchema,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    run: sendPaymentReminder,
+  },
 ];
