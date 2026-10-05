@@ -134,6 +134,7 @@
     }
     .slack .icon { background: rgba(74, 21, 75, 0.1); color: var(--slack); }
     .github .icon { background: rgba(36, 41, 47, 0.1); color: #24292f; }
+    .economic .icon { background: rgba(0, 122, 94, 0.1); color: #007a5e; }
 
     .name {
       margin: 0;
@@ -276,6 +277,16 @@
           <p class="services">Repositories, issues, pull requests, kodesøgning</p>
           <a class="connect" href="#">Forbind</a>
         </article>
+
+        <article class="card economic" data-connector="economic" data-href="/auth/economic/login">
+          <div class="card-head">
+            <span class="icon" aria-hidden="true">kr</span>
+            <h2 class="name">e-conomic</h2>
+            <span class="status" hidden>✅ Forbundet</span>
+          </div>
+          <p class="services">Kunder, fakturaer og varer</p>
+          <a class="connect" href="#">Forbind</a>
+        </article>
       </div>
 
       <div class="footer">
@@ -292,7 +303,7 @@
     const continueButton = document.getElementById("continue");
     const hint = document.getElementById("hint");
 
-    const NAMES = { outlook: "Microsoft 365", google: "Google Workspace", slack: "Slack", github: "GitHub" };
+    const NAMES = { outlook: "Microsoft 365", google: "Google Workspace", slack: "Slack", github: "GitHub", economic: "e-conomic" };
 
     function show(kind, text) {
       notice.className = `notice ${kind}`;
@@ -312,6 +323,7 @@
       if (result === "partial") show("error", `${name} er forbundet, men nogle tilladelser blev fravalgt. Forbind igen og sæt flueben ved alle.`);
       if (result === "cancelled") show("error", `Forbindelsen til ${name} blev afbrudt.`);
       if (result === "error") show("error", `Noget gik galt med ${name}. Prøv igen.`);
+      if (result === "expired") show("error", `Forbindelsen til ${name} skal startes herfra. Klik Forbind og prøv igen.`);
     }
     history.replaceState(null, "", `${window.location.pathname}?pending=${encodeURIComponent(pending)}`);
 

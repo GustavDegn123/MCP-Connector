@@ -14,6 +14,14 @@ import { exchangeSlackCode, getSlackAuthUrl, saveSlackToken, SLACK_CALLBACK_PATH
 import { exchangeGoogleCode, getGoogleAuthUrl, saveGoogleTokens, verifyGoogleState } from "../connectors/google/auth.js";
 import { exchangeGitHubCode, getGitHubAuthUrl, getGitHubUsername, saveGitHubToken, verifyGitHubState } from "../connectors/github/auth.js";
 import {
+  ECONOMIC_STATE_COOKIE,
+  ECONOMIC_STATE_TTL_MS,
+  getEconomicInstallUrl,
+  saveEconomicGrant,
+  signEconomicState,
+  verifyEconomicState,
+} from "../connectors/economic/auth.js";
+import {
   createUser,
   enabledPersonalConnectors,
   getUserByEmail,
@@ -397,6 +405,75 @@ authRouter.get("/github/callback", async (req, res, next) => {
     }
     await saveGitHubToken(pending.userId, accessToken, username);
     res.redirect(connectDone(pending.pending, "github", "connected"));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// --- Connector: e-conomic. Ingen code exchange: e-conomic sender kundens grant token direkte som ?token= ---
+
+const economicCookieOptions = {
+  httpOnly: true,
+  secure: SERVER_URL.startsWith("https://"),
+  // lax: cookien sendes med, når e-conomic redirecter brugeren tilbage (top-level GET).
+  sameSite: "lax" as const,
+  path: "/auth/economic",
+};
+
+authRouter.get("/economic/login", async (req, res, next) => {
+  try {
+    const user = await getSessionUser(req);
+    if (!user) {
+      res.redirect("/login");
+      return;
+    }
+    if (!connectorAllowed(user, "economic")) {
+      res.status(403).type("text").send(personalConnectorDisabledMessage("economic"));
+      return;
+    }
+    const state = signEconomicState({ userId: user.email, pending: pendingParam(req.query.pending), exp: Date.now() + ECONOMIC_STATE_TTL_MS });
+    res.cookie(ECONOMIC_STATE_COOKIE, state, { ...economicCookieOptions, maxAge: ECONOMIC_STATE_TTL_MS });
+    res.redirect(getEconomicInstallUrl());
+  } catch (err) {
+    next(err);
+  }
+});
+
+authRouter.get("/economic/callback", async (req, res, next) => {
+  try {
+    const pending = verifyEconomicState(req.cookies?.[ECONOMIC_STATE_COOKIE]);
+    res.clearCookie(ECONOMIC_STATE_COOKIE, economicCookieOptions);
+
+    const user = await getSessionUser(req);
+    if (!user) {
+      res.redirect("/login");
+      return;
+    }
+    // Kun et flow, som denne bruger selv har startet her, må gemme et token (se EconomicState).
+    if (!pending || pending.userId !== user.email) {
+      res.redirect(connectDone(pending?.pending, "economic", "expired"));
+      return;
+    }
+
+    const token = req.query.token;
+    if (typeof token !== "string" || !token.trim() || token.length > 512) {
+      // Uden token har brugeren typisk afvist adgangen i e-conomic.
+      res.redirect(connectDone(pending.pending, "economic", "cancelled"));
+      return;
+    }
+    // Kan være slået fra (eller brugeren deaktiveret), mens brugeren var hos e-conomic.
+    if (!hasAccess(user) || !connectorAllowed(user, "economic")) {
+      res.status(403).type("text").send(personalConnectorDisabledMessage("economic"));
+      return;
+    }
+
+    const result = await saveEconomicGrant(user.email, token.trim());
+    if (!result.success) {
+      console.error("e-conomic grant token kunne ikke verificeres:", result.message);
+      res.redirect(connectDone(pending.pending, "economic", "error"));
+      return;
+    }
+    res.redirect(connectDone(pending.pending, "economic", "connected"));
   } catch (err) {
     next(err);
   }

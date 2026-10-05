@@ -1,5 +1,7 @@
-import { getEconomicConnection } from "../../db/supabase.js";
-import { decryptSecret } from "../../lib/encryption.js";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { getEconomicConnection, upsertEconomicConnection } from "../../db/supabase.js";
+import { decryptSecret, encryptSecret } from "../../lib/encryption.js";
+import { requireEnv, SERVER_URL } from "../../lib/env.js";
 export { encryptSecret } from "../../lib/encryption.js";
 
 export const ECONOMIC_NOT_CONNECTED = "Ingen e-conomic-forbindelse. Forbind e-conomic med dine API-tokens via Forbindelser i topmenuen.";
@@ -22,6 +24,69 @@ export async function getEconomicTokens(userId: string): Promise<EconomicTokens 
     appSecretToken: decryptSecret(row.appSecretToken),
     agreementGrantToken: decryptSecret(row.agreementGrantToken),
   };
+}
+
+// --- Installation (e-conomics "OAuth"): kunden godkender appen og sendes tilbage med ?token=<grant token> ---
+
+export const ECONOMIC_CALLBACK_PATH = "/auth/economic/callback";
+export const ECONOMIC_STATE_COOKIE = "economic_connect";
+export const ECONOMIC_STATE_TTL_MS = 10 * 60 * 1000;
+const INSTALL_URL = "https://secure.e-conomic.com/secure/api1/requestaccess.aspx";
+
+// e-conomic sender ingen state tilbage, så flowet bindes til brugeren med en signeret cookie, sat når det startes.
+// Uden den kunne et link med en fremmed aftales token koble brugerens konto på den aftale.
+export interface EconomicState {
+  userId: string;
+  // Sat når forbindelsen startes fra MCP-loginets connection-side (/oauth/connect).
+  pending?: string;
+  exp: number;
+}
+
+function stateKey(): Buffer {
+  return createHmac("sha256", requireEnv("ECONOMIC_APP_SECRET_TOKEN")).update("economic-connect-state").digest();
+}
+
+export function signEconomicState(data: EconomicState): string {
+  const payload = Buffer.from(JSON.stringify(data)).toString("base64url");
+  return `${payload}.${createHmac("sha256", stateKey()).update(payload).digest("base64url")}`;
+}
+
+export function verifyEconomicState(value: unknown): EconomicState | null {
+  if (typeof value !== "string") return null;
+  const [payload, signature] = value.split(".");
+  if (!payload || !signature) return null;
+
+  const expected = Buffer.from(createHmac("sha256", stateKey()).update(payload).digest("base64url"));
+  const actual = Buffer.from(signature);
+  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return null;
+
+  try {
+    const data = JSON.parse(Buffer.from(payload, "base64url").toString()) as EconomicState;
+    return typeof data.userId === "string" && data.exp > Date.now() ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+export function getEconomicInstallUrl(): string {
+  const url = new URL(INSTALL_URL);
+  url.searchParams.set("appPublicToken", requireEnv("ECONOMIC_APP_PUBLIC_TOKEN"));
+  url.searchParams.set("redirectUrl", process.env.ECONOMIC_REDIRECT_URL || `${SERVER_URL}${ECONOMIC_CALLBACK_PATH}`);
+  return url.href;
+}
+
+// Grant tokens fra installationen hører til vores app, så app secret tages fra miljøet. Tokens testes før de gemmes.
+export async function saveEconomicGrant(userId: string, agreementGrantToken: string): Promise<{ success: boolean; message: string }> {
+  const tokens = { appSecretToken: requireEnv("ECONOMIC_APP_SECRET_TOKEN"), agreementGrantToken };
+  const test = await testEconomicTokens(tokens);
+  if (!test.success) return test;
+  await upsertEconomicConnection({
+    userId,
+    appSecretToken: encryptSecret(tokens.appSecretToken),
+    agreementGrantToken: encryptSecret(tokens.agreementGrantToken),
+    companyName: test.companyName ?? null,
+  });
+  return test;
 }
 
 // --- API ---

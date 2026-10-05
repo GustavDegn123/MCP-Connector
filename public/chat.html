@@ -399,6 +399,16 @@
       background: var(--danger-soft);
       color: var(--danger-text);
     }
+    .modal .install { display: flex; align-items: center; justify-content: center; margin-bottom: 18px; text-decoration: none; }
+    .modal .divider {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .modal .divider::before, .modal .divider::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
     .modal .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 
     .backdrop {
@@ -1133,7 +1143,10 @@
   <dialog class="modal" id="economic-dialog" aria-labelledby="economic-dialog-title">
     <form id="economic-form" method="dialog" novalidate>
       <h2 id="economic-dialog-title">Forbind e-conomic</h2>
-      <p>Indtast API-tokens til jeres e-conomic-aftale. De testes, før de gemmes, og gemmes krypteret. Skriv <strong>demo</strong> i begge felter for at prøve med e-conomics demo-konto (kun læsning).</p>
+      <p>Log ind i e-conomic og godkend adgangen til jeres aftale. Du sendes tilbage hertil bagefter.</p>
+      <a class="button install" href="/auth/economic/login">Godkend i e-conomic</a>
+      <p class="divider">eller indtast API-tokens manuelt</p>
+      <p>Tokens testes, før de gemmes, og gemmes krypteret. Skriv <strong>demo</strong> i begge felter for at prøve med e-conomics demo-konto (kun læsning).</p>
       <p class="form-error" id="economic-error" role="alert" hidden></p>
       <label>App Secret Token
         <input type="password" name="appSecretToken" autocomplete="off" spellcheck="false" required maxlength="512">
@@ -1143,7 +1156,7 @@
       </label>
       <div class="actions">
         <button type="button" class="button secondary" id="economic-cancel">Annullér</button>
-        <button type="submit" class="button" id="economic-save">Forbind</button>
+        <button type="submit" class="button secondary" id="economic-save">Gem tokens</button>
       </div>
     </form>
   </dialog>
@@ -2914,7 +2927,7 @@
         economicError.hidden = false;
       } finally {
         save.disabled = false;
-        save.textContent = "Forbind";
+        save.textContent = "Gem tokens";
       }
     });
 
@@ -2951,6 +2964,12 @@
         connected: ["success", "GitHub er forbundet. Du kan nu spørge til dine repos, issues og pull requests."],
         cancelled: ["error", "Forbindelsen til GitHub blev annulleret."],
         error: ["error", "GitHub-forbindelsen fejlede. Prøv igen via Forbindelser."],
+      },
+      economic: {
+        connected: ["success", "e-conomic er forbundet. Du kan nu spørge til kunder, fakturaer og varer."],
+        cancelled: ["error", "Forbindelsen til e-conomic blev annulleret."],
+        expired: ["error", "e-conomic-forbindelsen skal startes fra Forbindelser. Prøv igen derfra."],
+        error: ["error", "e-conomic-forbindelsen fejlede. Prøv igen via Forbindelser."],
       },
       error: { admin: ["error", "Admin-siden kræver administrator-adgang."] },
     };
