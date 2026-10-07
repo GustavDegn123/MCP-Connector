@@ -1,71 +1,3 @@
-:root {
-  --bg: #ffffff;
-  --sidebar: #f8f9fa;
-  --border: #e5e7eb;
-  --text: #111827;
-  --muted: #6b7280;
-  --faint: #9ca3af;
-  --primary: #0d9488;
-  --accent: #14b8a6;
-  /* Orgens header-farver (sat inline som --org-header-*) gælder kun i lyst tema. */
-  --header-bg: var(--org-header-bg, #ffffff);
-  --header-text: var(--org-header-text, #111827);
-  --header-border: var(--border);
-  --accent-base: var(--primary);
-  --accent-hover: #0f766e;
-  --accent-text: #0f766e;
-  --accent-soft: rgba(13, 148, 136, 0.1);
-  --on-accent: #ffffff;
-  --bubble-user: var(--primary);
-  --bubble-ai: #f3f4f6;
-  --card: #ffffff;
-  --card-border: #e5e7eb;
-  --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-  --hover: #f3f4f6;
-  --active: #e5e7eb;
-  --code-bg: #e9ebee;
-  --table-bg: #ffffff;
-  --table-head: #f3f4f6;
-  --danger: #ef4444;
-  --danger-soft: rgba(239, 68, 68, 0.08);
-  --danger-text: #b91c1c;
-  --overlay: rgba(17, 24, 39, 0.4);
-  --menu-shadow: 0 12px 32px -8px rgba(17, 24, 39, 0.18);
-  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --sidebar-w: 280px;
-  color-scheme: light;
-}
-[data-theme="dark"] {
-  --bg: #09090b;
-  --sidebar: #111113;
-  --border: rgba(255, 255, 255, 0.1);
-  --text: #f9fafb;
-  --muted: #9ca3af;
-  --faint: #6b7280;
-  --header-bg: #111113;
-  --header-text: #f9fafb;
-  --header-border: rgba(255, 255, 255, 0.1);
-  --accent-base: var(--primary);
-  --accent-hover: #14b8a6;
-  --accent-text: #2dd4bf;
-  --accent-soft: rgba(20, 184, 166, 0.12);
-  --bubble-ai: #1f2023;
-  --card: #1f2023;
-  --card-border: rgba(255, 255, 255, 0.1);
-  --card-shadow: none;
-  --hover: rgba(255, 255, 255, 0.06);
-  --active: rgba(255, 255, 255, 0.1);
-  --code-bg: #141416;
-  --table-bg: #1f2023;
-  --table-head: #2a2a2e;
-  --danger-soft: rgba(239, 68, 68, 0.12);
-  --danger-text: #fca5a5;
-  --overlay: rgba(0, 0, 0, 0.6);
-  --menu-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.7);
-  color-scheme: dark;
-}
-
 [hidden] { display: none !important; }
 html, body { height: 100%; }
 body {
@@ -424,7 +356,6 @@ button.connect-link { border: 0; cursor: pointer; font: inherit; font-size: 13px
   color: var(--header-text);
 }
 .topbar .icon-button, .sidebar-head .icon-button { color: inherit; opacity: 0.75; }
-.topbar .user-email { color: inherit; opacity: 0.7; }
 .topbar .icon-button:hover, .sidebar-head .icon-button:hover { opacity: 1; }
 .menu-button { display: none; }
 .app.collapsed .menu-button { display: inline-grid; }
@@ -457,14 +388,6 @@ button.connect-link { border: 0; cursor: pointer; font: inherit; font-size: 13px
   font-weight: 600;
 }
 .topbar-spacer { flex: 1; }
-.user-email {
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 240px;
-}
 
 .toast {
   position: absolute;
@@ -966,7 +889,6 @@ textarea::placeholder { color: var(--faint); }
   .collapse-button { display: none; }
   .icon-button { width: 44px; height: 44px; }
   .conversation-delete { width: 40px; height: 40px; }
-  .user-email { display: none; }
   .title { max-width: none; flex: 1; }
   .messages { padding: 16px 12px 24px; }
   .search input { font-size: 16px; }

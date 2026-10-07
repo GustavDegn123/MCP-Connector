@@ -1522,9 +1522,7 @@ function renderThemeToggle() {
   $("theme-toggle").setAttribute("aria-label", dark ? "Skift til lyst tema" : "Skift til mørkt tema");
 }
 $("theme-toggle").addEventListener("click", () => {
-  const dark = document.documentElement.dataset.theme !== "dark";
-  document.documentElement.dataset.theme = dark ? "dark" : "light";
-  try { localStorage.setItem("theme", dark ? "dark" : "light"); } catch {}
+  setColorScheme(getColorScheme() === "dark" ? "light" : "dark");
   renderThemeToggle();
 });
 renderThemeToggle();
@@ -1626,7 +1624,7 @@ fetch("/api/me")
     if (!data) return;
     me = data;
     applyTheme(data.theme || {});
-    $("user-email").textContent = data.email || "";
+    initUserMenu(data);
     if (data.organization) {
       const org = $("org-name");
       org.replaceChildren(document.createTextNode("Organisation: "), Object.assign(document.createElement("strong"), { textContent: data.organization.name }));
@@ -1634,6 +1632,7 @@ fetch("/api/me")
     }
     const isAdmin = ["platform_admin", "org_admin"].includes(data.role);
     $("admin-link").hidden = !isAdmin;
+    $("admin-link").href = data.role === "platform_admin" ? "/settings#all-orgs" : "/settings#users";
     $("admin-label").textContent = data.role === "org_admin" ? "Brugere" : "Admin";
 
     const name = firstName(data);

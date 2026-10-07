@@ -182,3 +182,10 @@ export async function deleteConversation(id: string, userId: string): Promise<bo
   if (error) throw new Error(`Kunne ikke slette samtale: ${error.message}`);
   return (data ?? []).length > 0;
 }
+
+// Antal samtaler på platformen (til platform-statistik).
+export async function countConversations(): Promise<number> {
+  const { count, error } = await supabase().from("conversations").select("id", { count: "exact", head: true });
+  if (error) throw new Error(`Kunne ikke tælle samtaler: ${error.message}`);
+  return count ?? 0;
+}

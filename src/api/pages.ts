@@ -59,7 +59,22 @@ pagesRouter.get("/chat", async (req, res, next) => {
   }
 });
 
-pagesRouter.get("/admin", async (req, res, next) => {
+// Indstillinger for alle indloggede brugere; sektionerne vises efter rolle (og API'et tjekker rollen igen).
+pagesRouter.get(["/settings", "/settings.html"], async (req, res, next) => {
+  try {
+    if (!(await getSessionUser(req))) {
+      res.redirect("/login");
+      return;
+    }
+    res.set("Cache-Control", "no-store");
+    res.sendFile(path.join(PUBLIC_DIR, "settings.html"));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Den gamle admin-side er en del af indstillingerne nu; bogmærker sendes videre.
+pagesRouter.get(["/admin", "/admin.html"], async (req, res, next) => {
   try {
     const user = await getSessionUser(req);
     if (!user) {
@@ -70,7 +85,7 @@ pagesRouter.get("/admin", async (req, res, next) => {
       res.redirect("/chat?error=admin");
       return;
     }
-    res.sendFile(path.join(PUBLIC_DIR, "admin.html"));
+    res.redirect(user.role === "platform_admin" ? "/settings#all-orgs" : "/settings#organization");
   } catch (err) {
     next(err);
   }

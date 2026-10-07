@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="da" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Indstillinger · G&A Consulting</title>
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230d9488'/%3E%3Cpath d='M12 7v6M20 7v6M9 13h14v3a7 7 0 0 1-14 0zM16 23v3' stroke='white' stroke-width='2.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <script src="/js/theme-init.js"></script>
+  <link rel="stylesheet" href="/css/common.css">
+  <link rel="stylesheet" href="/css/settings.css">
+</head>
+<body>
+  <div class="settings-app" id="app">
+    <header class="topbar">
+      <button type="button" class="icon-button menu-button" id="menu" aria-label="Vis menu" aria-controls="nav" aria-expanded="false">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <a class="logo" href="/chat" id="brand-link"><span id="brand-name">G&A Consulting</span></a>
+      <span class="topbar-title">Indstillinger</span>
+      <span class="topbar-spacer"></span>
+      <a class="back-link" href="/chat">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+        <span>Til chatten</span>
+      </a>
+      <div class="user-menu" id="user-menu" hidden>
+        <button type="button" class="user-menu-button" aria-haspopup="true" aria-expanded="false" aria-controls="user-menu-list">
+          <span class="avatar" aria-hidden="true"></span>
+          <span class="user-menu-label"></span>
+        </button>
+        <div class="user-menu-list" id="user-menu-list" hidden>
+          <div class="user-menu-head"><span class="user-menu-name"></span><span class="user-menu-email"></span></div>
+          <a href="/settings">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+            Indstillinger
+          </a>
+          <a href="/auth/logout">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg>
+            Log ud
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <div class="settings-body">
+      <nav class="settings-nav" id="nav" aria-label="Indstillinger">
+        <div class="nav-group">
+          <h2>Konto</h2>
+          <a href="#profile" data-section="profile">Profil</a>
+          <a href="#connections" data-section="connections">Forbindelser</a>
+          <a href="#appearance" data-section="appearance">Udseende</a>
+          <a href="#subscription" data-section="subscription">Abonnement</a>
+          <a href="#support" data-section="support">Support &amp; feedback</a>
+        </div>
+
+        <div class="nav-group" data-role="admin" hidden>
+          <h2>Organisation</h2>
+          <label class="org-context" id="org-context" hidden>
+            <span>Org-kontekst</span>
+            <select id="org-context-select" aria-label="Vælg organisation">
+              <option value="">Vælg organisation…</option>
+            </select>
+          </label>
+          <a href="#organization" data-section="organization">Organisation</a>
+          <a href="#users" data-section="users">Brugere</a>
+          <a href="#api" data-section="api">API &amp; integrationer</a>
+          <a href="#usage" data-section="usage">Forbrug</a>
+        </div>
+
+        <div class="nav-group" data-role="platform" hidden>
+          <h2>Platform</h2>
+          <a href="#all-orgs" data-section="all-orgs">Alle organisationer</a>
+          <a href="#all-users" data-section="all-users">Alle brugere</a>
+          <a href="#platform-stats" data-section="platform-stats">Platform-statistik</a>
+        </div>
+      </nav>
+
+      <div class="backdrop" id="backdrop"></div>
+
+      <main class="settings-main" id="main" tabindex="-1">
+        <p class="notice" id="notice" role="alert" hidden></p>
+
+        <!-- ===== Profil ===== -->
+        <section class="section" id="section-profile" aria-labelledby="profile-title" hidden>
+          <header class="section-head">
+            <h1 id="profile-title">Profil</h1>
+            <p>Dine oplysninger, som de vises for din organisation.</p>
+          </header>
+          <div class="card">
+            <div class="profile-row">
+              <span class="avatar large" id="profile-avatar" aria-hidden="true"></span>
+              <div class="profile-avatar-actions">
+                <strong>Profilbillede</strong>
+                <small class="muted">PNG, JPG, SVG eller WebP, max 2 MB.</small>
+                <div class="button-row">
+                  <button type="button" class="secondary small" id="avatar-upload">Upload billede</button>
+                  <button type="button" class="danger small" id="avatar-remove" hidden>Fjern</button>
+                </div>
+                <input type="file" id="avatar-file" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden>
+              </div>
+            </div>
+          </div>
+          <form class="card form-stack" id="profile-form" novalidate>
+            <label class="field">Navn<input name="displayName" maxlength="200" autocomplete="name" placeholder="Dit navn"></label>
+            <label class="field">Email<input name="email" type="email" readonly aria-readonly="true"></label>
+            <div class="meta-row">
+              <span>Rolle: <strong id="profile-role"></strong></span>
+              <span id="profile-org-wrap">Organisation: <strong id="profile-org"></strong></span>
+            </div>
+            <div class="actions"><button type="submit">Gem</button></div>
+          </form>
+        </section>
+
+        <!-- ===== Forbindelser ===== -->
+        <section class="section" id="section-connections" aria-labelledby="connections-title" hidden>
+          <header class="section-head">
+            <h1 id="connections-title">Forbindelser</h1>
+            <p>Forbind dine egne konti, så assistenten kan arbejde med dine data. Du kan afbryde når som helst.</p>
+          </header>
+          <div class="connection-list" id="connection-list"></div>
+        </section>
+
+        <!-- ===== Udseende ===== -->
+        <section class="section" id="section-appearance" aria-labelledby="appearance-title" hidden>
+          <header class="section-head">
+            <h1 id="appearance-title">Udseende</h1>
+            <p>Gælder i denne browser.</p>
+          </header>
+          <div class="card form-stack">
+            <fieldset class="choice-group">
+              <legend>Tema</legend>
+              <label class="choice"><input type="radio" name="scheme" value="light"><span><strong>Lyst</strong><small>Standard</small></span></label>
+              <label class="choice"><input type="radio" name="scheme" value="dark"><span><strong>Mørkt</strong><small>Skånsomt om aftenen</small></span></label>
+            </fieldset>
+            <label class="field">Sprog
+              <select id="language">
+                <option value="da" selected>Dansk</option>
+                <option value="en" disabled>English (kommer snart)</option>
+              </select>
+            </label>
+          </div>
+        </section>
+
+        <!-- ===== Abonnement ===== -->
+        <section class="section" id="section-subscription" aria-labelledby="subscription-title" hidden>
+          <header class="section-head">
+            <h1 id="subscription-title">Abonnement</h1>
+            <p>Betaling håndteres ikke her endnu. Kontakt os, hvis du vil ændre noget.</p>
+          </header>
+          <div class="card">
+            <div class="stats">
+              <div class="stat"><small>Nuværende plan</small><strong id="plan-name">–</strong><span id="plan-org"></span></div>
+              <div class="stat"><small>Faktureringsperiode</small><strong>Månedlig</strong><span id="plan-period"></span></div>
+            </div>
+            <div class="button-row spaced">
+              <button type="button" data-soon="Opgradering">Opgradér</button>
+              <button type="button" class="secondary" data-soon="Skift af betalingsmetode">Skift betalingsmetode</button>
+              <button type="button" class="danger" data-soon="Opsigelse">Opsig</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===== Support ===== -->
+        <section class="section" id="section-support" aria-labelledby="support-title" hidden>
+          <header class="section-head">
+            <h1 id="support-title">Support &amp; feedback</h1>
+            <p>Brug for hjælp? Skriv til <a href="mailto:gd@junu.io">gd@junu.io</a> eller se <a href="/#kontakt">kontaktsiden</a>.</p>
+          </header>
+          <form class="card form-stack" id="feedback-form" novalidate>
+            <label class="field">Feedback
+              <textarea name="message" maxlength="5000" required placeholder="Hvad virker godt, og hvad kan blive bedre?"></textarea>
+            </label>
+            <div class="actions spread">
+              <span class="char-count" id="feedback-count" aria-live="polite">0 / 5000</span>
+              <button type="submit">Send feedback</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- ===== Organisation (org admin+) ===== -->
+        <section class="section" id="section-organization" aria-labelledby="organization-title" hidden>
+          <header class="section-head">
+            <h1 id="organization-title">Organisation</h1>
+            <p id="org-meta"></p>
+          </header>
+          <p class="empty-state" data-needs-org>Vælg en organisation i menuen til venstre.</p>
+          <div data-org-content>
+            <form class="card" id="org-settings" novalidate data-platform-only hidden>
+              <h2>Stamdata</h2>
+              <p class="hint">En inaktiv organisation lukker alle dens brugere ude med det samme.</p>
+              <div class="form-row settings">
+                <label class="field">Navn<input name="name" required maxlength="200" autocomplete="off"></label>
+                <label class="field">Plan
+                  <select name="plan">
+                    <option value="trial">Trial</option>
+                    <option value="starter">Starter</option>
+                    <option value="professional">Professional</option>
+                    <option value="enterprise">Enterprise</option>
+                  </select>
+                </label>
+                <label class="check"><input type="checkbox" name="active"> Aktiv</label>
+                <button type="submit" class="secondary">Gem</button>
+              </div>
+            </form>
+
+            <section class="card" aria-labelledby="branding-title">
+              <h2 id="branding-title">Tema og branding</h2>
+              <p class="hint">Tilpas chatten for organisationen. Tomme felter bruger standardtemaet.</p>
+              <form id="org-theme" class="branding-layout" novalidate>
+                <div class="branding-fields">
+                  <label class="field">Firmanavn<input name="companyName" maxlength="200" autocomplete="off" placeholder="G&A Consulting"></label>
+                  <div class="field">
+                    <span>Logo</span>
+                    <input type="hidden" name="logoUrl">
+                    <div class="logo-row">
+                      <div class="logo-preview" id="logo-preview">Intet logo</div>
+                      <div class="button-row">
+                        <button type="button" class="secondary small" id="logo-upload">Upload logo</button>
+                        <button type="button" class="danger small" id="logo-remove" hidden>Fjern logo</button>
+                      </div>
+                    </div>
+                    <input type="file" id="logo-file" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden>
+                    <small class="muted">PNG, JPG, SVG eller WebP, max 2 MB. Gemmes med det samme.</small>
+                  </div>
+                  <div class="color-fields">
+                    <label class="field">Primær farve<input name="primaryColor" type="color" value="#0d9488"></label>
+                    <label class="field">Accent farve<input name="accentColor" type="color" value="#14b8a6"></label>
+                    <label class="field">Header baggrund<input name="headerBg" type="color" value="#ffffff"></label>
+                    <label class="field">Header tekst<input name="headerText" type="color" value="#111827"></label>
+                  </div>
+                  <label class="field">Velkomstbesked<textarea name="welcomeMessage" maxlength="1000" placeholder="Hej! Jeg er G&A Consulting's AI-assistent. Hvad kan jeg hjælpe med?"></textarea></label>
+                  <label class="field">Chat placeholder<input name="chatPlaceholder" maxlength="200" autocomplete="off" placeholder="Spørg mig om noget..."></label>
+                  <div class="actions spread">
+                    <span class="char-count" id="theme-count" aria-live="polite">0 / 5000</span>
+                    <button type="submit" class="secondary">Gem tema</button>
+                  </div>
+                </div>
+                <div class="theme-preview" aria-label="Live preview">
+                  <div class="theme-preview-head" id="theme-preview-head"><span>G&A Consulting</span></div>
+                  <div class="theme-preview-body">
+                    <div class="theme-preview-bubble" id="theme-preview-bubble">Hej, hvordan kan jeg hjælpe?</div>
+                    <div class="theme-preview-input" id="theme-preview-input">Spørg mig om noget...</div>
+                  </div>
+                </div>
+              </form>
+            </section>
+
+            <section class="card" aria-labelledby="prompt-title">
+              <h2 id="prompt-title">AI-instruktioner (system prompt)</h2>
+              <p class="hint">Gives til chat-assistenten før standardinstruktionerne for alle organisationens brugere.</p>
+              <form id="org-prompt" novalidate>
+                <textarea id="system-prompt" name="prompt" aria-labelledby="prompt-title" maxlength="2000" placeholder="Beskriv jeres virksomhed, termer, regler og præferencer for AI-assistenten..."></textarea>
+                <div class="actions spread">
+                  <span class="char-count" id="prompt-count" aria-live="polite">0 / 2000</span>
+                  <button type="submit" class="secondary">Gem</button>
+                </div>
+              </form>
+            </section>
+
+            <section class="card" aria-labelledby="personal-title">
+              <h2 id="personal-title">Personlige connectors</h2>
+              <p class="hint">Bestem hvilke tjenester brugerne selv må forbinde med deres egen konto. Slår du en fra, stopper den også for brugere, der allerede har forbundet.</p>
+              <div class="toggles" id="personal-connectors">
+                <label class="toggle"><input type="checkbox" value="outlook"><span><strong>Outlook</strong><small>Mail og kalender</small></span></label>
+                <label class="toggle"><input type="checkbox" value="slack"><span><strong>Slack</strong><small>Kanaler, søgning og beskeder</small></span></label>
+                <label class="toggle"><input type="checkbox" value="google"><span><strong>Google Workspace</strong><small>Gmail, kalender, Drive, kontakter og opgaver</small></span></label>
+                <label class="toggle"><input type="checkbox" value="github"><span><strong>GitHub</strong><small>Repositories, issues, pull requests og kodesøgning</small></span></label>
+                <label class="toggle"><input type="checkbox" value="economic"><span><strong>e-conomic</strong><small>Kunder, fakturaer og varer; kan oprette og bogføre fakturaer efter bekræftelse</small></span></label>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <!-- ===== Brugere (org admin+) ===== -->
+        <section class="section" id="section-users" aria-labelledby="users-title" hidden>
+          <header class="section-head">
+            <h1 id="users-title">Brugere</h1>
+            <p id="org-users-summary"></p>
+          </header>
+          <p class="empty-state" data-needs-org>Vælg en organisation i menuen til venstre.</p>
+          <div data-org-content>
+            <section class="card" aria-labelledby="invite-title">
+              <h2 id="invite-title">Invitér bruger</h2>
+              <p class="hint">Personen får et login-link på email. Linket gælder i 24 timer og kan bruges én gang.</p>
+              <form class="form-row invite" id="invite" novalidate>
+                <input name="email" type="email" required placeholder="navn@firma.dk" aria-label="Email" autocomplete="off">
+                <input name="displayName" placeholder="Navn (valgfrit)" aria-label="Navn" autocomplete="off">
+                <select name="role" aria-label="Rolle">
+                  <option value="user">Bruger</option>
+                  <option value="org_admin">Org admin</option>
+                </select>
+                <button type="submit">Send invitation</button>
+              </form>
+              <div class="invite-result" id="invite-result" hidden>
+                <p id="invite-for"></p>
+                <div class="copy-row">
+                  <input id="invite-link" type="text" readonly aria-label="Invite-link">
+                  <button type="button" class="secondary" id="copy-invite">Kopiér</button>
+                </div>
+                <small id="invite-note"></small>
+              </div>
+            </section>
+
+            <section class="card flush" aria-label="Brugere i organisationen">
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Bruger</th>
+                      <th scope="col">Rolle</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Sidst logget ind</th>
+                      <th scope="col">Forbindelser</th>
+                      <th scope="col"><span class="visually-hidden">Handlinger</span></th>
+                    </tr>
+                  </thead>
+                  <tbody id="org-users"></tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <!-- ===== API & integrationer (org admin+) ===== -->
+        <section class="section" id="section-api" aria-labelledby="api-title" hidden>
+          <header class="section-head">
+            <h1 id="api-title">API &amp; integrationer</h1>
+            <p>AI-model, Anthropic API key og forbindelsen til Claude.</p>
+          </header>
+          <p class="empty-state" data-needs-org>Vælg en organisation i menuen til venstre.</p>
+          <div data-org-content>
+            <section class="card" aria-labelledby="mcp-title">
+              <h2 id="mcp-title">MCP endpoint</h2>
+              <p class="hint">Tilføj som custom connector i Claude (Indstillinger → Connectors). Brugerne logger ind med deres egen email.</p>
+              <div class="copy-row">
+                <input id="mcp-url" type="text" readonly aria-label="MCP endpoint URL">
+                <button type="button" class="secondary" id="copy-mcp">Kopiér</button>
+              </div>
+            </section>
+
+            <section class="card" aria-labelledby="ai-config-title">
+              <h2 id="ai-config-title">AI-konfiguration</h2>
+              <p class="hint" id="ai-config-hint">Tomme felter bruger platformens standard (Haiku 4.5, 4096 tokens og vores API key).</p>
+              <form id="ai-config" class="form-stack" novalidate>
+                <fieldset class="toggles">
+                  <legend class="field-label">Tier</legend>
+                  <label class="toggle"><input type="radio" name="tier" value="hosted"><span><strong>Hosted</strong><small>Vi administrerer</small></span></label>
+                  <label class="toggle"><input type="radio" name="tier" value="byo"><span><strong>BYO</strong><small>Kundens egen key</small></span></label>
+                </fieldset>
+                <div class="field">
+                  <span>Anthropic API key · <strong class="mono" id="ai-key-status">Ikke sat</strong></span>
+                  <div class="copy-row" data-platform-only hidden>
+                    <input name="apiKey" type="password" placeholder="sk-ant-..." aria-label="Ny API key" autocomplete="new-password">
+                    <button type="button" class="secondary" id="ai-key-update">Opdater key</button>
+                  </div>
+                  <small class="muted">Keyen vises aldrig i fuld længde.</small>
+                </div>
+                <label class="field">Model
+                  <select name="model">
+                    <option value="">Platform default</option>
+                    <option value="claude-haiku-4-5-20251001">Haiku 4.5 (billigst)</option>
+                    <option value="claude-sonnet-5">Sonnet 5 (balanceret)</option>
+                    <option value="claude-opus-5-5">Opus 5.5 (kraftigst)</option>
+                  </select>
+                </label>
+                <label class="field">Max tokens<input name="maxTokens" type="number" min="1024" max="8192" step="1" placeholder="4096"></label>
+                <div class="actions" data-platform-only hidden><button type="submit" class="secondary">Gem</button></div>
+              </form>
+            </section>
+
+            <section class="card" aria-labelledby="shared-title">
+              <h2 id="shared-title">Delte connectors</h2>
+              <p class="hint" id="shared-hint">Bruges af alle i organisationen og går forud for personlige forbindelser.</p>
+              <div class="connector-list" id="shared-connectors"></div>
+              <form class="connector-form" id="connector-form" novalidate data-platform-only hidden>
+                <h3>Tilføj SQL Server</h3>
+                <div class="form-row sql">
+                  <input name="displayName" required placeholder="Visningsnavn, fx ERP" aria-label="Visningsnavn" autocomplete="off">
+                  <input name="host" required placeholder="Host" aria-label="Host" autocomplete="off">
+                  <input name="port" type="number" value="1433" min="1" max="65535" aria-label="Port">
+                  <input name="database" required placeholder="Database" aria-label="Database" autocomplete="off">
+                  <input name="username" required placeholder="Brugernavn" aria-label="Brugernavn" autocomplete="off">
+                  <input name="password" type="password" required placeholder="Password" aria-label="Password" autocomplete="new-password">
+                </div>
+                <div class="form-row submit-row">
+                  <label class="check"><input type="checkbox" name="encrypt" checked> Krypteret forbindelse (TLS)</label>
+                  <button type="submit">Test og tilføj</button>
+                </div>
+                <p class="hint">Forbindelsen testes, før den gemmes. Passwordet krypteres og vises aldrig igen.</p>
+              </form>
+            </section>
+          </div>
+        </section>
+
+        <!-- ===== Forbrug (org admin+) ===== -->
+        <section class="section" id="section-usage" aria-labelledby="usage-title" hidden>
+          <header class="section-head">
+            <h1 id="usage-title">Forbrug</h1>
+            <p id="usage-hint">Henter…</p>
+          </header>
+          <p class="empty-state" data-needs-org>Vælg en organisation i menuen til venstre.</p>
+          <div data-org-content>
+            <section class="card" aria-labelledby="usage-month-title">
+              <h2 id="usage-month-title">Denne måned</h2>
+              <div class="stats" id="usage-stats"></div>
+              <h3 class="subhead">Mest brugte tools denne måned</h3>
+              <ol class="usage-tools" id="usage-tools"></ol>
+            </section>
+
+            <section class="card" aria-labelledby="usage-chart-title">
+              <div class="card-head">
+                <h2 id="usage-chart-title">Tokens per dag</h2>
+                <label class="inline-select">Periode
+                  <select id="usage-period">
+                    <option value="month">Denne måned</option>
+                    <option value="week">Sidste 7 dage</option>
+                    <option value="day">I dag</option>
+                  </select>
+                </label>
+              </div>
+              <div class="bars" id="usage-bars" role="list" aria-labelledby="usage-chart-title"></div>
+              <div class="bars-axis" id="usage-axis"></div>
+            </section>
+
+            <section class="card flush" aria-labelledby="usage-users-title">
+              <h2 class="card-title-pad" id="usage-users-title">Per bruger i perioden</h2>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Bruger</th>
+                      <th scope="col" class="num">Tokens</th>
+                      <th scope="col" class="num">AI-kald</th>
+                      <th scope="col" class="num">Tool-kald</th>
+                      <th scope="col" class="num">Est. pris</th>
+                    </tr>
+                  </thead>
+                  <tbody id="usage-users"></tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <!-- ===== Alle organisationer (platform admin) ===== -->
+        <section class="section" id="section-all-orgs" aria-labelledby="all-orgs-title" hidden>
+          <header class="section-head">
+            <h1 id="all-orgs-title">Alle organisationer</h1>
+            <p id="orgs-summary">Henter…</p>
+          </header>
+          <section class="card" aria-labelledby="create-org-title">
+            <h2 id="create-org-title">Opret organisation</h2>
+            <p class="hint">Opret orgen, tilføj delte connectors, og invitér derefter en org admin.</p>
+            <form class="form-row org" id="create-org" novalidate>
+              <label class="field">Navn<input name="name" required maxlength="200" autocomplete="off" placeholder="Firma A/S"></label>
+              <label class="field">Slug<input name="slug" required maxlength="100" autocomplete="off" placeholder="firma" pattern="[a-z0-9]+(-[a-z0-9]+)*"></label>
+              <label class="field">Plan
+                <select name="plan">
+                  <option value="trial">Trial</option>
+                  <option value="starter">Starter</option>
+                  <option value="professional">Professional</option>
+                  <option value="enterprise">Enterprise</option>
+                </select>
+              </label>
+              <button type="submit">Opret</button>
+            </form>
+          </section>
+          <section class="card flush" aria-label="Organisationer">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Navn</th>
+                    <th scope="col">Plan</th>
+                    <th scope="col" class="num">Brugere</th>
+                    <th scope="col" class="num">Connectors</th>
+                    <th scope="col" class="num">Tokens (md.)</th>
+                    <th scope="col" class="num">Est. pris (md.)</th>
+                    <th scope="col">Status</th>
+                  </tr>
+                </thead>
+                <tbody id="orgs"></tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
+        <!-- ===== Alle brugere (platform admin) ===== -->
+        <section class="section" id="section-all-users" aria-labelledby="all-users-title" hidden>
+          <header class="section-head">
+            <h1 id="all-users-title">Alle brugere</h1>
+            <p id="users-summary">Henter…</p>
+          </header>
+          <section class="card flush" aria-label="Alle brugere">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Bruger</th>
+                    <th scope="col">Organisation</th>
+                    <th scope="col">Rolle</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Sidst logget ind</th>
+                    <th scope="col">Forbindelser</th>
+                    <th scope="col"><span class="visually-hidden">Handling</span></th>
+                  </tr>
+                </thead>
+                <tbody id="all-users"></tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
+        <!-- ===== Platform-statistik (platform admin) ===== -->
+        <section class="section" id="section-platform-stats" aria-labelledby="platform-stats-title" hidden>
+          <header class="section-head">
+            <h1 id="platform-stats-title">Platform-statistik</h1>
+            <p id="platform-month">Henter…</p>
+          </header>
+          <section class="card">
+            <div class="stats" id="platform-stats"></div>
+            <h3 class="subhead">Mest brugte tools denne måned</h3>
+            <ol class="usage-tools" id="platform-tools"></ol>
+          </section>
+          <section class="card flush" aria-labelledby="platform-orgs-title">
+            <h2 class="card-title-pad" id="platform-orgs-title">Forbrug per organisation denne måned</h2>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Organisation</th>
+                    <th scope="col" class="num">Tokens</th>
+                    <th scope="col" class="num">AI-kald</th>
+                    <th scope="col" class="num">Est. pris</th>
+                  </tr>
+                </thead>
+                <tbody id="platform-orgs"></tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <dialog class="modal" id="economic-dialog" aria-labelledby="economic-dialog-title">
+    <form id="economic-form" method="dialog" novalidate>
+      <h2 id="economic-dialog-title">Forbind e-conomic</h2>
+      <p>Log ind i e-conomic og godkend adgangen til jeres aftale. Du sendes tilbage hertil bagefter.</p>
+      <a class="button" href="/auth/economic/login?return=settings">Godkend i e-conomic</a>
+      <p class="divider">eller indtast API-tokens manuelt</p>
+      <p>Tokens testes, før de gemmes, og gemmes krypteret. Skriv <strong>demo</strong> i begge felter for at prøve med e-conomics demo-konto (kun læsning).</p>
+      <p class="form-error" id="economic-error" role="alert" hidden></p>
+      <label class="field">App Secret Token
+        <input type="password" name="appSecretToken" autocomplete="off" spellcheck="false" required maxlength="512">
+      </label>
+      <label class="field">Agreement Grant Token
+        <input type="password" name="agreementGrantToken" autocomplete="off" spellcheck="false" required maxlength="512">
+      </label>
+      <div class="actions">
+        <button type="button" class="secondary" id="economic-cancel">Annullér</button>
+        <button type="submit" id="economic-save">Gem tokens</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/js/common.js"></script>
+  <script src="/js/settings.js"></script>
+</body>
+</html>

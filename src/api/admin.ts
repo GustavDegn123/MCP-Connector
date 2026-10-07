@@ -9,6 +9,7 @@ import { currentMonthRange, getOrgUsage, getOrgUsageSummary, getPlatformUsageSum
 import { deleteOrgLogo, isLogoMimeType, logoContentMatches, MAX_LOGO_BYTES, uploadOrgLogo } from "../db/logos.js";
 import { testConnectionConfig } from "../connectors/sql/connection.js";
 import { activateUser, createUser, deactivateUser, getConnectorStatus, getUserByEmail, getUserById, getUsersByOrg, listUsers, updateUserRole, type User } from "../db/users.js";
+import { countConversations } from "../db/conversations.js";
 
 const idSchema = z.uuid();
 const orgSchema = z.object({ name: z.string().trim().min(1).max(200), slug: z.string().trim().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(100), plan: z.enum(["trial", "starter", "professional", "enterprise"]).default("trial") });
@@ -21,11 +22,11 @@ function param(value: string | string[]): string {
   return Array.isArray(value) ? value[0] ?? "" : value;
 }
 
-function publicUser(user: User) {
+export function publicUser(user: User) {
   return { id: user.id, email: user.email, displayName: user.displayName, role: user.role, orgId: user.orgId, organization: user.organization, active: user.active, createdAt: user.createdAt, lastLoginAt: user.lastLoginAt };
 }
 
-function canAccessOrg(user: User, orgId: string): boolean {
+export function canAccessOrg(user: User, orgId: string): boolean {
   return user.role === "platform_admin" || (user.role === "org_admin" && user.orgId === orgId);
 }
 
@@ -126,10 +127,12 @@ function maskedAiConfig({ apiKey, ...rest }: AiConfig) {
   return { ...rest, apiKey: apiKey ? `sk-ant-...${apiKey.slice(-4)}` : "Ikke sat", hasApiKey: Boolean(apiKey) };
 }
 
-adminRouter.get("/api/admin/organizations/:id/ai-config", requirePlatformAdmin, async (req, res, next) => {
+// Org admin (egen org) ser den maskerede konfiguration; kun platform admin kan ændre den.
+adminRouter.get("/api/admin/organizations/:id/ai-config", async (req, res, next) => {
   try {
     const id = param(req.params.id);
     if (!idSchema.safeParse(id).success) return void res.status(400).json({ error: "Ugyldigt organisations-id." });
+    if (!canAccessOrg(res.locals.user as User, id)) return void res.status(403).json({ error: "Ingen adgang til organisationen." });
     if (!(await getOrganization(id))) return void res.status(404).json({ error: "Organisationen findes ikke." });
     res.json({ aiConfig: maskedAiConfig(await getAiConfig(id)) });
   } catch (err) { next(err); }
@@ -282,23 +285,28 @@ adminRouter.get("/api/admin/organizations/:orgId/users", async (req, res, next) 
   } catch (err) { next(err); }
 });
 
+// Fælles for /api/admin/organizations/:orgId/invite og /api/org/invite. Kalderen har tjekket adgang til orgen.
+export async function inviteUser(admin: User, orgId: string, body: unknown, res: Response): Promise<void> {
+  const parsed = inviteSchema.safeParse(body);
+  if (!parsed.success) return void res.status(400).json({ error: z.prettifyError(parsed.error) });
+  const existing = await getUserByEmail(parsed.data.email);
+  if (existing && existing.orgId !== orgId) return void res.status(409).json({ error: "Emailen tilhører allerede en anden organisation." });
+  if (existing && !existing.active) return void res.status(409).json({ error: "Brugeren findes, men er deaktiveret." });
+  const user = existing ?? await createUser(parsed.data.email, parsed.data.displayName || null, parsed.data.role, admin.id, orgId);
+  const link = await createMagicLink(user.email, "invite");
+  // Fallback hvis emailen ikke når frem: linket står i serverloggen og returneres til admin.
+  console.log(`Invite link til ${user.email}: ${link}`);
+  const organization = await getOrganization(orgId);
+  const { sent, error } = await sendMagicLinkEmail(user.email, link, "invite", organization?.name);
+  res.json({ link, emailSent: sent, emailError: error, existing: Boolean(existing), user: publicUser(user) });
+}
+
 adminRouter.post("/api/admin/organizations/:orgId/invite", async (req, res, next) => {
   try {
     const admin = res.locals.user as User;
     if (!idSchema.safeParse(req.params.orgId).success) return void res.status(400).json({ error: "Ugyldigt organisations-id." });
     if (!canAccessOrg(admin, req.params.orgId)) return void res.status(403).json({ error: "Ingen adgang til organisationen." });
-    const parsed = inviteSchema.safeParse(req.body);
-    if (!parsed.success) return void res.status(400).json({ error: z.prettifyError(parsed.error) });
-    const existing = await getUserByEmail(parsed.data.email);
-    if (existing && existing.orgId !== req.params.orgId) return void res.status(409).json({ error: "Emailen tilhører allerede en anden organisation." });
-    if (existing && !existing.active) return void res.status(409).json({ error: "Brugeren findes, men er deaktiveret." });
-    const user = existing ?? await createUser(parsed.data.email, parsed.data.displayName || null, parsed.data.role, admin.id, req.params.orgId);
-    const link = await createMagicLink(user.email, "invite");
-    // Fallback hvis emailen ikke når frem: linket står i serverloggen og returneres til admin.
-    console.log(`Invite link til ${user.email}: ${link}`);
-    const organization = await getOrganization(param(req.params.orgId));
-    const { sent, error } = await sendMagicLinkEmail(user.email, link, "invite", organization?.name);
-    res.json({ link, emailSent: sent, emailError: error, existing: Boolean(existing), user: publicUser(user) });
+    await inviteUser(admin, param(req.params.orgId), req.body, res);
   } catch (err) { next(err); }
 });
 
@@ -334,3 +342,23 @@ async function setActive(id: string, active: boolean, res: Response): Promise<vo
 
 adminRouter.post("/api/admin/users/:id/deactivate", async (req, res, next) => { try { await setActive(req.params.id, false, res); } catch (err) { next(err); } });
 adminRouter.post("/api/admin/users/:id/activate", async (req, res, next) => { try { await setActive(req.params.id, true, res); } catch (err) { next(err); } });
+
+// Platform-statistik: forbrug denne måned, brugere og samtaler.
+const ACTIVE_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
+adminRouter.get("/api/admin/platform-stats", requirePlatformAdmin, async (_req, res, next) => {
+  try {
+    const [usage, users, organizations, conversations] = await Promise.all([getPlatformUsageSummary(), listUsers(), listOrganizations(), countConversations()]);
+    const since = Date.now() - ACTIVE_WINDOW_MS;
+    res.json({
+      usage: { month: usage.month, totalTokens: usage.totalTokens, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, apiCalls: usage.apiCalls, estimatedCostUsd: usage.estimatedCostUsd, topTools: usage.topTools },
+      users: {
+        total: users.length,
+        active: users.filter((u) => u.active).length,
+        activeLast30Days: users.filter((u) => u.active && u.lastLoginAt && u.lastLoginAt.getTime() >= since).length,
+      },
+      organizations: { total: organizations.length, active: organizations.filter((o) => o.active).length },
+      conversations: { total: conversations },
+    });
+  } catch (err) { next(err); }
+});

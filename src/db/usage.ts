@@ -18,6 +18,8 @@ export interface UsageReport {
   // Én post per UTC-dag i perioden, også dage uden forbrug.
   daily: (UsageTotals & { date: string })[];
   tools: { toolName: string; calls: number }[];
+  // Forbrug pr. bruger (email) i perioden, flest tokens først.
+  users: (UsageTotals & { userId: string; estimatedCostUsd: number })[];
 }
 
 export interface UsageSummary {
@@ -133,7 +135,21 @@ function buildReport(rows: UsageRow[], start: Date, end: Date): UsageReport {
     totals,
     daily: [...daily].map(([date, day]) => ({ date, ...day })),
     tools: toolRanking(rows),
+    users: usageByUser(rows),
   };
+}
+
+function usageByUser(rows: UsageRow[]): UsageReport["users"] {
+  const byUser = new Map<string, UsageTotals & { cost: number }>();
+  for (const row of rows) {
+    let entry = byUser.get(row.user_id);
+    if (!entry) byUser.set(row.user_id, (entry = { ...emptyTotals(), cost: 0 }));
+    addRow(entry, row);
+    if (!row.tool_name) entry.cost += estimateCostUsd(row.model, row.input_tokens ?? 0, row.output_tokens ?? 0);
+  }
+  return [...byUser]
+    .map(([userId, { cost, ...totals }]) => ({ userId, ...totals, estimatedCostUsd: Math.round(cost * 100) / 100 }))
+    .sort((a, b) => b.totalTokens - a.totalTokens || a.userId.localeCompare(b.userId));
 }
 
 export async function getOrgUsage(orgId: string, startDate: Date, endDate: Date): Promise<UsageReport> {

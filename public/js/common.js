@@ -1,4 +1,4 @@
-// Delte hjælpere til login- og OAuth-siderne.
+// Delte hjælpere. Login- og OAuth-siderne bruger showNotice; chat og indstillinger resten.
 
 // Viser en besked i #notice; kind er "success" eller "error".
 function showNotice(kind, text) {
@@ -6,4 +6,83 @@ function showNotice(kind, text) {
   notice.className = `notice ${kind}`;
   notice.textContent = text;
   notice.hidden = false;
+}
+
+// ---------- Lyst/mørkt tema (theme-init.js sætter det før første paint) ----------
+
+function getColorScheme() {
+  return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+}
+
+function setColorScheme(scheme) {
+  document.documentElement.dataset.theme = scheme === "dark" ? "dark" : "light";
+  try { localStorage.setItem("theme", getColorScheme()); } catch {}
+  document.dispatchEvent(new CustomEvent("colorschemechange"));
+}
+
+// Orgens farver fra /api/me (theme); kun lyst tema bruger header-farverne, se common.css.
+function applyOrgColors(theme = {}) {
+  const style = document.documentElement.style;
+  if (theme.primaryColor) style.setProperty("--primary", theme.primaryColor);
+  if (theme.accentColor) style.setProperty("--accent", theme.accentColor);
+  if (theme.headerBg) style.setProperty("--org-header-bg", theme.headerBg);
+  if (theme.headerText) style.setProperty("--org-header-text", theme.headerText);
+}
+
+// ---------- Bruger ----------
+
+function userDisplayName(user) {
+  return user?.displayName?.trim() || (user?.email || "").split("@")[0];
+}
+
+function userInitials(user) {
+  const name = user?.displayName?.trim();
+  const parts = name ? name.split(/\s+/) : (user?.email || "").split("@")[0].split(/[._-]+/);
+  const letters = parts.filter(Boolean).map((p) => p[0]);
+  return ((letters[0] || "") + (letters.length > 1 ? letters.at(-1) : "")).toUpperCase() || "?";
+}
+
+// Fylder en .avatar med profilbillede eller initialer.
+function renderAvatar(element, user) {
+  if (user?.avatarUrl) {
+    element.replaceChildren(Object.assign(document.createElement("img"), { src: user.avatarUrl, alt: "" }));
+  } else {
+    element.textContent = userInitials(user);
+  }
+}
+
+// Brugermenu i headeren (#user-menu): navn/initialer med dropdown til indstillinger og log ud.
+function initUserMenu(user) {
+  const root = document.getElementById("user-menu");
+  if (!root) return;
+  const button = root.querySelector(".user-menu-button");
+  const menu = root.querySelector(".user-menu-list");
+  renderAvatar(root.querySelector(".avatar"), user);
+  root.querySelector(".user-menu-label").textContent = userDisplayName(user);
+  root.querySelector(".user-menu-name").textContent = userDisplayName(user);
+  root.querySelector(".user-menu-email").textContent = user.email || "";
+  button.setAttribute("aria-label", `Brugermenu for ${userDisplayName(user)}`);
+  root.hidden = false;
+
+  if (root.dataset.ready) return;
+  root.dataset.ready = "true";
+  const setOpen = (open) => {
+    menu.hidden = !open;
+    button.setAttribute("aria-expanded", String(open));
+  };
+  button.addEventListener("click", () => {
+    setOpen(menu.hidden);
+    if (!menu.hidden) menu.querySelector("a")?.focus();
+  });
+  document.addEventListener("click", (event) => {
+    if (!menu.hidden && !root.contains(event.target)) setOpen(false);
+  });
+  // Escape lukker kun menuen; siden selv skal ikke også reagere.
+  root.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !menu.hidden) {
+      event.stopPropagation();
+      setOpen(false);
+      button.focus();
+    }
+  });
 }

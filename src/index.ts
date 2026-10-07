@@ -4,10 +4,12 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import cookieParser from "cookie-parser";
 import { createMcpExpressApp, mcpAuthMetadataRouter } from "@modelcontextprotocol/express";
+import { accountRouter } from "./api/account.js";
 import { adminRouter } from "./api/admin.js";
 import { chatRouter } from "./api/chat.js";
 import { connectionsRouter } from "./api/connections.js";
 import { MCP_URL, mcpRouter } from "./api/mcp.js";
+import { orgRouter } from "./api/org.js";
 import { pagesRouter } from "./api/pages.js";
 import { settingsRouter } from "./api/settings.js";
 import { oauthMetadata, oauthRouter } from "./auth/oauth.js";
@@ -21,7 +23,7 @@ const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..",
 const app = createMcpExpressApp({ host: "0.0.0.0", jsonLimit: "1mb" });
 app.use(cookieParser());
 
-// Sider der kræver login (/chat, /admin, /login) før static, så de ikke serveres direkte.
+// Sider der kræver login (/chat, /settings, /admin, /login) før static, så de ikke serveres direkte.
 app.use(pagesRouter);
 // Landing page på GET /.
 app.use(express.static(PUBLIC_DIR));
@@ -44,6 +46,8 @@ app.use("/auth", authRouter);
 app.use(chatRouter);
 app.use(settingsRouter);
 app.use(adminRouter);
+app.use(orgRouter);
+app.use(accountRouter);
 app.use(connectionsRouter);
 app.use(mcpRouter);
 

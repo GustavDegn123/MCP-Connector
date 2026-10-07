@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import express, { Router } from "express";
+import express, { Router, type Request } from "express";
 import { CryptoProvider } from "@azure/msal-node";
 import * as z from "zod/v4";
 import { createMsalClient, SCOPES, toTokenSet } from "../connectors/microsoft/auth.js";
@@ -40,9 +40,14 @@ function pendingParam(value: unknown): string | undefined {
   return isPendingToken(value) ? value : undefined;
 }
 
-// Startet fra MCP-loginets connection-side: tilbage dertil, ellers til chatten som hidtil.
-function connectDone(pending: string | undefined, connector: PersonalConnector, status: string): string {
-  return pending ? connectPageUrl(pending, { [connector]: status }) : `/chat?${connector}=${status}`;
+// Startet med ?return=settings fra indstillingssiden: cookien husker det hen over providerens redirect.
+const RETURN_COOKIE = "connect_return";
+
+// Startet fra MCP-loginets connection-side: tilbage dertil; fra indstillinger: tilbage dertil; ellers til chatten.
+function connectDone(req: Request, pending: string | undefined, connector: PersonalConnector, status: string): string {
+  if (pending) return connectPageUrl(pending, { [connector]: status });
+  if (req.cookies?.[RETURN_COOKIE] === "settings") return `/settings?${connector}=${status}#connections`;
+  return `/chat?${connector}=${status}`;
 }
 
 const PROVIDER = "outlook";
@@ -61,6 +66,17 @@ function prunePendingConnects(): void {
 }
 
 export const authRouter = Router();
+
+// Start-routes for personlige connectors. Hver start sætter eller rydder retur-cookien, så et senere flow fra chatten ikke ender i indstillinger.
+const CONNECT_START_PATHS = new Set(["/microsoft/connect", "/slack/login", "/google/login", "/github/login", "/economic/login"]);
+authRouter.use((req, res, next) => {
+  if (req.method === "GET" && CONNECT_START_PATHS.has(req.path)) {
+    const options = { httpOnly: true, sameSite: "lax" as const, secure: SERVER_URL.startsWith("https://"), path: "/" };
+    if (req.query.return === "settings") res.cookie(RETURN_COOKIE, "settings", { ...options, maxAge: STATE_TTL_MS });
+    else res.clearCookie(RETURN_COOKIE, options);
+  }
+  next();
+});
 
 // --- Login med magic link ---
 
@@ -174,7 +190,7 @@ authRouter.get("/callback", async (req, res, next) => {
     if (state) pendingConnects.delete(state);
 
     if (error) {
-      res.redirect(connectDone(pending?.pending, "outlook", error === "access_denied" ? "cancelled" : "error"));
+      res.redirect(connectDone(req, pending?.pending, "outlook", error === "access_denied" ? "cancelled" : "error"));
       return;
     }
 
@@ -184,7 +200,7 @@ authRouter.get("/callback", async (req, res, next) => {
       return;
     }
     if (!code || !pending || pending.userId !== user.email) {
-      res.redirect(connectDone(pending?.pending, "outlook", "error"));
+      res.redirect(connectDone(req, pending?.pending, "outlook", "error"));
       return;
     }
     // Kan være slået fra, mens brugeren var hos Microsoft.
@@ -205,12 +221,12 @@ authRouter.get("/callback", async (req, res, next) => {
       tokens = toTokenSet(msal, result);
     } catch (err) {
       console.error("Microsoft code exchange fejlede:", err);
-      res.redirect(connectDone(pending.pending, "outlook", "error"));
+      res.redirect(connectDone(req, pending.pending, "outlook", "error"));
       return;
     }
 
     await upsertTokens(user.email, PROVIDER, tokens.accessToken, tokens.refreshToken, tokens.expiresAt);
-    res.redirect(connectDone(pending.pending, "outlook", "connected"));
+    res.redirect(connectDone(req, pending.pending, "outlook", "connected"));
   } catch (err) {
     next(err);
   }
@@ -241,7 +257,7 @@ authRouter.get("/slack/callback", async (req, res, next) => {
     const { code, state, error } = req.query as Record<string, string | undefined>;
     const pending = state ? verifySlackState(state) : null;
     if (error) {
-      res.redirect(connectDone(pending?.pending, "slack", error === "access_denied" ? "cancelled" : "error"));
+      res.redirect(connectDone(req, pending?.pending, "slack", error === "access_denied" ? "cancelled" : "error"));
       return;
     }
 
@@ -270,11 +286,11 @@ authRouter.get("/slack/callback", async (req, res, next) => {
     } catch (err) {
       // Fx en udløbet eller genbrugt code: brugeren sendes tilbage til chatten frem for en fejlside.
       console.error("Slack code exchange fejlede:", err);
-      res.redirect(connectDone(pending.pending, "slack", "error"));
+      res.redirect(connectDone(req, pending.pending, "slack", "error"));
       return;
     }
     await saveSlackToken(pending.userId, slack.teamId, slack.teamName, slack.accessToken);
-    res.redirect(connectDone(pending.pending, "slack", "connected"));
+    res.redirect(connectDone(req, pending.pending, "slack", "connected"));
   } catch (err) {
     next(err);
   }
@@ -304,7 +320,7 @@ authRouter.get("/google/callback", async (req, res, next) => {
     const { code, state, error } = req.query as Record<string, string | undefined>;
     const pending = state ? verifyGoogleState(state) : null;
     if (error) {
-      res.redirect(connectDone(pending?.pending, "google", error === "access_denied" ? "cancelled" : "error"));
+      res.redirect(connectDone(req, pending?.pending, "google", error === "access_denied" ? "cancelled" : "error"));
       return;
     }
 
@@ -332,12 +348,12 @@ authRouter.get("/google/callback", async (req, res, next) => {
       tokens = await exchangeGoogleCode(code);
     } catch (err) {
       console.error("Google code exchange fejlede:", err);
-      res.redirect(connectDone(pending.pending, "google", "error"));
+      res.redirect(connectDone(req, pending.pending, "google", "error"));
       return;
     }
     await saveGoogleTokens(pending.userId, tokens.accessToken, tokens.refreshToken, tokens.expiresAt);
     // Fravalgte tilladelser gør nogle tools ubrugelige; brugeren får besked i stedet for stille fejl senere.
-    res.redirect(connectDone(pending.pending, "google", tokens.missingScopes.length ? "partial" : "connected"));
+    res.redirect(connectDone(req, pending.pending, "google", tokens.missingScopes.length ? "partial" : "connected"));
   } catch (err) {
     next(err);
   }
@@ -367,7 +383,7 @@ authRouter.get("/github/callback", async (req, res, next) => {
     const { code, state, error } = req.query as Record<string, string | undefined>;
     const pending = state ? verifyGitHubState(state) : null;
     if (error) {
-      res.redirect(connectDone(pending?.pending, "github", error === "access_denied" ? "cancelled" : "error"));
+      res.redirect(connectDone(req, pending?.pending, "github", error === "access_denied" ? "cancelled" : "error"));
       return;
     }
     if (!code || !pending) {
@@ -396,11 +412,11 @@ authRouter.get("/github/callback", async (req, res, next) => {
       username = await getGitHubUsername(accessToken);
     } catch (err) {
       console.error("GitHub code exchange fejlede:", err);
-      res.redirect(connectDone(pending.pending, "github", "error"));
+      res.redirect(connectDone(req, pending.pending, "github", "error"));
       return;
     }
     await saveGitHubToken(pending.userId, accessToken, username);
-    res.redirect(connectDone(pending.pending, "github", "connected"));
+    res.redirect(connectDone(req, pending.pending, "github", "connected"));
   } catch (err) {
     next(err);
   }
@@ -447,14 +463,14 @@ authRouter.get("/economic/callback", async (req, res, next) => {
     }
     // Kun et flow, som denne bruger selv har startet her, må gemme et token (se EconomicState).
     if (!pending || pending.userId !== user.email) {
-      res.redirect(connectDone(pending?.pending, "economic", "expired"));
+      res.redirect(connectDone(req, pending?.pending, "economic", "expired"));
       return;
     }
 
     const token = req.query.token;
     if (typeof token !== "string" || !token.trim() || token.length > 512) {
       // Uden token har brugeren typisk afvist adgangen i e-conomic.
-      res.redirect(connectDone(pending.pending, "economic", "cancelled"));
+      res.redirect(connectDone(req, pending.pending, "economic", "cancelled"));
       return;
     }
     // Kan være slået fra (eller brugeren deaktiveret), mens brugeren var hos e-conomic.
@@ -466,10 +482,10 @@ authRouter.get("/economic/callback", async (req, res, next) => {
     const result = await saveEconomicGrant(user.email, token.trim());
     if (!result.success) {
       console.error("e-conomic grant token kunne ikke verificeres:", result.message);
-      res.redirect(connectDone(pending.pending, "economic", "error"));
+      res.redirect(connectDone(req, pending.pending, "economic", "error"));
       return;
     }
-    res.redirect(connectDone(pending.pending, "economic", "connected"));
+    res.redirect(connectDone(req, pending.pending, "economic", "connected"));
   } catch (err) {
     next(err);
   }

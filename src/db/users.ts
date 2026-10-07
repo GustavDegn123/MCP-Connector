@@ -142,6 +142,22 @@ export async function updateUserRole(userId: string, role: Role): Promise<User |
   return data ? toUser(data) : null;
 }
 
+export async function updateDisplayName(userId: string, displayName: string | null): Promise<User | null> {
+  const { data, error } = await supabase().from("users").update({ display_name: displayName }).eq("id", userId).select(USER_COLUMNS).maybeSingle();
+  if (error) throw new Error(`Kunne ikke opdatere navn: ${error.message}`);
+  return data ? toUser(data) : null;
+}
+
+// Sletter brugeren, så den mister adgang. Invitationer fra brugeren beholdes uden afsender.
+// Fejler (foreign key), hvis brugeren har oprettet en organisation; så må den deaktiveres i stedet.
+export async function deleteUser(userId: string): Promise<boolean> {
+  const unlink = await supabase().from("users").update({ invited_by: null }).eq("invited_by", userId);
+  if (unlink.error) throw new Error(`Kunne ikke fjerne invitationer: ${unlink.error.message}`);
+  const { data, error } = await supabase().from("users").delete().eq("id", userId).select("id");
+  if (error) throw new Error(error.code === "23503" ? "FOREIGN_KEY" : `Kunne ikke slette bruger: ${error.message}`);
+  return (data ?? []).length > 0;
+}
+
 async function setActive(userId: string, active: boolean): Promise<User | null> {
   const { data, error } = await supabase().from("users").update({ active }).eq("id", userId).select(USER_COLUMNS).maybeSingle();
   if (error) throw new Error(`Kunne ikke opdatere bruger: ${error.message}`);

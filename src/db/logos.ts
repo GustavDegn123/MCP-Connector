@@ -1,6 +1,7 @@
 import { supabase } from "./supabase.js";
 
-// Org-logoer ligger i den offentlige Supabase Storage-bucket "logos" som {orgId}/logo.{ext}.
+// Org-logoer ligger i den offentlige Supabase Storage-bucket "logos" som {orgId}/logo.{ext};
+// profilbilleder i samme bucket som avatars/{userId}/avatar.{ext}.
 const BUCKET = "logos";
 
 export const LOGO_TYPES = {
@@ -33,26 +34,55 @@ export function logoContentMatches(type: LogoMimeType, data: Buffer): boolean {
   }
 }
 
-async function removeExisting(orgId: string): Promise<void> {
-  const { data, error } = await supabase().storage.from(BUCKET).list(orgId);
-  if (error) throw new Error(`Kunne ikke hente eksisterende logo: ${error.message}`);
-  const paths = (data ?? []).map((file) => `${orgId}/${file.name}`);
-  if (!paths.length) return;
-  const removed = await supabase().storage.from(BUCKET).remove(paths);
-  if (removed.error) throw new Error(`Kunne ikke slette logo: ${removed.error.message}`);
+async function listFolder(folder: string): Promise<string[]> {
+  const { data, error } = await supabase().storage.from(BUCKET).list(folder);
+  if (error) throw new Error(`Kunne ikke hente eksisterende billede: ${error.message}`);
+  return (data ?? []).map((file) => `${folder}/${file.name}`);
 }
 
-// Erstatter orgens logo (også et med anden filtype) og returnerer den offentlige URL.
-export async function uploadOrgLogo(orgId: string, type: LogoMimeType, data: Buffer): Promise<string> {
-  await removeExisting(orgId);
-  const path = `${orgId}/logo.${LOGO_TYPES[type]}`;
+async function removeExisting(folder: string): Promise<void> {
+  const paths = await listFolder(folder);
+  if (!paths.length) return;
+  const removed = await supabase().storage.from(BUCKET).remove(paths);
+  if (removed.error) throw new Error(`Kunne ikke slette billede: ${removed.error.message}`);
+}
+
+// Erstatter billedet i mappen (også et med anden filtype) og returnerer den offentlige URL.
+async function replaceImage(folder: string, name: string, type: LogoMimeType, data: Buffer): Promise<string> {
+  await removeExisting(folder);
+  const path = `${folder}/${name}.${LOGO_TYPES[type]}`;
   const { error } = await supabase().storage.from(BUCKET).upload(path, data, { contentType: type, upsert: true, cacheControl: "3600" });
-  if (error) throw new Error(`Kunne ikke uploade logo: ${error.message}`);
+  if (error) throw new Error(`Kunne ikke uploade billede: ${error.message}`);
   const { publicUrl } = supabase().storage.from(BUCKET).getPublicUrl(path).data;
-  // Samme sti genbruges ved nyt logo; versionen sikrer, at browsere og CDN henter det nye.
+  // Samme sti genbruges ved nyt billede; versionen sikrer, at browsere og CDN henter det nye.
   return `${publicUrl}?v=${Date.now()}`;
+}
+
+export async function uploadOrgLogo(orgId: string, type: LogoMimeType, data: Buffer): Promise<string> {
+  return replaceImage(orgId, "logo", type, data);
 }
 
 export async function deleteOrgLogo(orgId: string): Promise<void> {
   await removeExisting(orgId);
+}
+
+const avatarFolder = (userId: string) => `avatars/${userId}`;
+
+export async function uploadAvatar(userId: string, type: LogoMimeType, data: Buffer): Promise<string> {
+  return replaceImage(avatarFolder(userId), "avatar", type, data);
+}
+
+export async function deleteAvatar(userId: string): Promise<void> {
+  await removeExisting(avatarFolder(userId));
+}
+
+// Profilbilledet findes kun i Storage (ingen kolonne i users); null hvis brugeren ikke har et.
+export async function getAvatarUrl(userId: string): Promise<string | null> {
+  const { data, error } = await supabase().storage.from(BUCKET).list(avatarFolder(userId));
+  if (error) throw new Error(`Kunne ikke hente profilbillede: ${error.message}`);
+  const file = data?.[0];
+  if (!file) return null;
+  const { publicUrl } = supabase().storage.from(BUCKET).getPublicUrl(`${avatarFolder(userId)}/${file.name}`).data;
+  const version = file.updated_at ? Date.parse(file.updated_at) : 0;
+  return version ? `${publicUrl}?v=${version}` : publicUrl;
 }

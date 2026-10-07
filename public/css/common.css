@@ -1,3 +1,141 @@
-/* Delt af alle sider. Farver og fonts ligger pr. sidefamilie, da siderne har hver sit tema
-   (auth.css: mørk login/magic, oauth.css: lyse OAuth-sider, chat.css, admin.css, landing.css). */
+/* Delt af alle sider. Login-, OAuth- og landingssiden har egne farver (auth.css, oauth.css, landing.css). */
 *, *::before, *::after { box-sizing: border-box; }
+
+/* App-tema for chat og indstillinger (sider med data-theme på <html>; theme-init.js sætter mørkt tema).
+   Orgens farver sættes inline som --primary, --accent og --org-header-*. */
+:root[data-theme] {
+  --bg: #ffffff;
+  --sidebar: #f8f9fa;
+  --border: #e5e7eb;
+  --text: #111827;
+  --muted: #6b7280;
+  --faint: #9ca3af;
+  --primary: #0d9488;
+  --accent: #14b8a6;
+  /* Orgens header-farver (sat inline som --org-header-*) gælder kun i lyst tema. */
+  --header-bg: var(--org-header-bg, #ffffff);
+  --header-text: var(--org-header-text, #111827);
+  --header-border: var(--border);
+  --accent-base: var(--primary);
+  --accent-hover: #0f766e;
+  --accent-text: #0f766e;
+  --accent-soft: rgba(13, 148, 136, 0.1);
+  --on-accent: #ffffff;
+  --bubble-user: var(--primary);
+  --bubble-ai: #f3f4f6;
+  --card: #ffffff;
+  --card-border: #e5e7eb;
+  --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  --hover: #f3f4f6;
+  --active: #e5e7eb;
+  --code-bg: #e9ebee;
+  --table-bg: #ffffff;
+  --table-head: #f3f4f6;
+  --danger: #ef4444;
+  --danger-soft: rgba(239, 68, 68, 0.08);
+  --danger-text: #b91c1c;
+  --overlay: rgba(17, 24, 39, 0.4);
+  --menu-shadow: 0 12px 32px -8px rgba(17, 24, 39, 0.18);
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --sidebar-w: 280px;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #09090b;
+  --sidebar: #111113;
+  --border: rgba(255, 255, 255, 0.1);
+  --text: #f9fafb;
+  --muted: #9ca3af;
+  --faint: #6b7280;
+  --header-bg: #111113;
+  --header-text: #f9fafb;
+  --header-border: rgba(255, 255, 255, 0.1);
+  --accent-base: var(--primary);
+  --accent-hover: #14b8a6;
+  --accent-text: #2dd4bf;
+  --accent-soft: rgba(20, 184, 166, 0.12);
+  --bubble-ai: #1f2023;
+  --card: #1f2023;
+  --card-border: rgba(255, 255, 255, 0.1);
+  --card-shadow: none;
+  --hover: rgba(255, 255, 255, 0.06);
+  --active: rgba(255, 255, 255, 0.1);
+  --code-bg: #141416;
+  --table-bg: #1f2023;
+  --table-head: #2a2a2e;
+  --danger-soft: rgba(239, 68, 68, 0.12);
+  --danger-text: #fca5a5;
+  --overlay: rgba(0, 0, 0, 0.6);
+  --menu-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.7);
+  color-scheme: dark;
+}
+
+/* ---------- Brugermenu i headeren (chat og indstillinger) ---------- */
+.user-menu { position: relative; flex: none; }
+.user-menu-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 240px;
+  height: 36px;
+  padding: 0 8px 0 4px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.user-menu-button > span:not(.avatar) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.85; }
+.avatar {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--on-accent);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.avatar.large { width: 72px; height: 72px; font-size: 26px; }
+.user-menu-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 60;
+  min-width: 220px;
+  padding: 6px;
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: var(--menu-shadow);
+  color: var(--text);
+}
+.user-menu-head { display: grid; padding: 8px 10px 10px; border-bottom: 1px solid var(--border); margin-bottom: 6px; }
+.user-menu-name { font-weight: 600; font-size: 14px; }
+.user-menu-email { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+.user-menu-list a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: inherit;
+  font-size: 14px;
+  text-decoration: none;
+}
+@media (hover: hover) {
+  .user-menu-button:hover { background: var(--hover); }
+  .user-menu-list a:hover { background: var(--hover); }
+}
+@media (max-width: 767px) {
+  .user-menu-button { height: 44px; padding: 0 4px; }
+  .user-menu-button > span:not(.avatar) { display: none; }
+}
