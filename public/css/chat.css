@@ -483,11 +483,25 @@ main {
 }
 .message.assistant {
   align-self: flex-start;
+  /* Samme højde som tænke-indikatoren, så boblen ikke hopper, når første tekst kommer. */
+  min-height: 46px;
   border-radius: 20px 20px 20px 6px;
   background: var(--bubble-ai);
 }
 /* Tekst der er streamet ind, men endnu ikke renderet som markdown */
-.streaming-text { white-space: pre-wrap; animation: none; }
+/* Blinkende cursor for enden af teksten, mens svaret streamer (sættes ind af chat.js). */
+.stream-cursor {
+  display: inline-block;
+  width: 0.5em;
+  height: 1.1em;
+  margin-left: 2px;
+  border-radius: 1px;
+  background: var(--muted);
+  vertical-align: text-bottom;
+  opacity: 0.6;
+  animation: cursor-blink 1s step-end infinite;
+}
+@keyframes cursor-blink { 50% { opacity: 0; } }
 .message.assistant.wide { width: 85%; }
 .message.error {
   align-self: flex-start;
@@ -912,5 +926,6 @@ textarea::placeholder { color: var(--faint); }
 
 @media (prefers-reduced-motion: reduce) {
   .dots span { animation: none; opacity: 0.7; }
+  .stream-cursor { animation: none; }
   *, *::before, *::after { transition: none !important; }
 }

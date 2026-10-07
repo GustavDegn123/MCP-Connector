@@ -382,9 +382,15 @@ const THINKING_LABELS = ["Analyserer dit spørgsmål...", "Finder den bedste til
 const AFTER_TOOL_LABELS = ["Gennemgår resultatet...", "Finder den bedste tilgang...", "Forbereder svar..."];
 const STATUS_ROTATE_MS = 2000;
 const STATUS_FADE_MS = 300;
-// Under streaming tilføjes ny tekst råt; markdown renderes kun ved pauser, tool-events og stream-slut.
-const RENDER_IDLE_MS = 150;
-const SCROLL_THROTTLE_MS = 100;
+// Streaming: modtaget tekst vises i et jævnt tempo (udjævner netværksbursts) og renderes som markdown
+// én gang per frame. Andel af efterslæbet der vises per frame, og mindste antal tegn per frame.
+const REVEAL_CATCHUP = 0.12;
+const REVEAL_MIN_CHARS = 2;
+// Tager en markdown-render længere end dette (meget lange svar), renderes der højst hvert SLOW_RENDER_INTERVAL_MS.
+const SLOW_RENDER_MS = 6;
+const SLOW_RENDER_INTERVAL_MS = 100;
+// Andel af afstanden til bunden der scrolles per frame, når chatten følger med under streaming.
+const FOLLOW_EASE = 0.2;
 
 // ---------- Småting: toast, scroll, input ----------
 
@@ -407,8 +413,7 @@ const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 // et smooth scroll er undervejs i op til et par hundrede ms og ville ellers ligne "brugeren scrollede op".
 let followBottom = true;
 let userScrollAt = 0;
-let lastScrollAt = 0;
-let scrollTimer = 0;
+let followFrame = 0;
 for (const type of ["wheel", "touchmove", "mousedown", "keydown"]) {
   scroller.addEventListener(type, (event) => {
     userScrollAt = Date.now();
@@ -423,24 +428,29 @@ scroller.addEventListener("scroll", () => {
 
 function scrollToBottom(smooth = true) {
   followBottom = true;
-  lastScrollAt = Date.now();
   scroller.scrollTo({ top: scroller.scrollHeight, behavior: smooth && !reducedMotion.matches ? "smooth" : "auto" });
   $("jump").hidden = true;
 }
 
-// Smooth scroll mod bunden højst hvert 100 ms under streaming, ikke ved hvert chunk.
+// Under streaming glider chatten med ned i takt med teksten: en eased bevægelse per frame, i stedet for
+// gentagne scrollTo({ behavior: "smooth" }), som hver især genstarter animationen og får den til at hakke.
 function noteNewContent() {
   if (!followBottom) {
     $("jump").hidden = false;
     return;
   }
-  if (scrollTimer) return;
-  const wait = Math.max(0, SCROLL_THROTTLE_MS - (Date.now() - lastScrollAt));
-  scrollTimer = setTimeout(() => {
-    scrollTimer = 0;
-    // Brugeren er i gang med at scrolle selv; vent til næste stykke tekst.
-    if (followBottom && Date.now() - userScrollAt > 300) scrollToBottom();
-  }, wait);
+  if (!followFrame) followFrame = requestAnimationFrame(followStep);
+}
+
+function followStep() {
+  followFrame = 0;
+  // Brugeren er i gang med at scrolle selv; vent til næste stykke tekst.
+  if (!followBottom || Date.now() - userScrollAt < 300) return;
+  const target = scroller.scrollHeight - scroller.clientHeight;
+  const distance = target - scroller.scrollTop;
+  if (distance < 1) return;
+  scroller.scrollTop = reducedMotion.matches || distance < 2 ? target : scroller.scrollTop + Math.max(1, distance * FOLLOW_EASE);
+  followFrame = requestAnimationFrame(followStep);
 }
 $("jump").addEventListener("click", () => scrollToBottom(true));
 
@@ -669,8 +679,8 @@ function createTurn({ userIndex, userEl }) {
     status.className = "status";
     el.append(content, status);
     messagesEl.appendChild(el);
-    // shown: antal tegn af text der er i DOM'en; tail: rå tekst efter seneste markdown-render.
-    turn.bubble = { el, content, status, text: "", rendered: 0, shown: 0, tail: null, frame: 0, idleTimer: 0, rotateTimer: 0 };
+    // text: modtaget; shown: hvor meget af den der er vist; painted: hvor meget der står i DOM'en.
+    turn.bubble = { el, content, status, text: "", shown: 0, painted: 0, lastPaint: 0, slow: false, closing: false, frame: 0, rotateTimer: 0 };
     turn.setStatus(""); // tænke-indikator, indtil første token kommer
     updateWelcome();
     scrollToBottom();
@@ -713,44 +723,80 @@ function createTurn({ userIndex, userEl }) {
     }, STATUS_ROTATE_MS);
   };
 
-  // Markdown-render af boblens tekst op til upTo (default: det hele). Resten vises råt i en tail.
-  function renderBubble(bubble, upTo = bubble.text.length) {
-    if (upTo === bubble.text.length) {
-      cancelAnimationFrame(bubble.frame);
-      clearTimeout(bubble.idleTimer);
-      bubble.frame = 0;
+  // Markdown af det viste. Under streaming lukkes en åben **fed** eller `kode` i sidste linje midlertidigt,
+  // så formateringen vises med det samme i stedet for at springe på plads, når den lukkes.
+  function paint(bubble, final) {
+    let text = bubble.text.slice(0, bubble.shown).replace(/^\s+/, "");
+    if (!final) {
+      const lastLine = text.slice(text.lastIndexOf("\n") + 1);
+      // Ikke inde i en kodeblok: der er backticks og stjerner bare tekst.
+      const inFence = (text.match(/^\s*(```|~~~)/gm) || []).length % 2 === 1;
+      // En tabel vises først, når header og separator-linje er komplette; ellers står den som rå |-tekst og hopper.
+      const block = text.slice(text.lastIndexOf("\n\n") + 1);
+      const tableStart = block.search(/^\s*\|/m);
+      if (!inFence && tableStart !== -1 && !/^\s*\|.*\n\s*\|?\s*:?-{3,}[-|:\s]*\n/m.test(block.slice(tableStart))) {
+        text = text.slice(0, text.length - block.length + tableStart).replace(/\s+$/, "");
+      } else if (!inFence) {
+        const code = (lastLine.match(/`/g) || []).length % 2 === 1;
+        if (code) text += "`";
+        else if ((lastLine.match(/\*\*/g) || []).length % 2 === 1 && !/\*\*\s*$/.test(lastLine)) text += "**";
+      }
     }
-    bubble.content.innerHTML = renderMarkdown(bubble.text.slice(0, upTo).replace(/^\s+/, ""));
+    const started = performance.now();
+    bubble.content.innerHTML = renderMarkdown(text);
+    bubble.slow = performance.now() - started > SLOW_RENDER_MS;
+    bubble.lastPaint = performance.now();
+    bubble.painted = bubble.shown;
     bubble.el.classList.toggle("wide", /<(table|blockquote)/.test(bubble.content.innerHTML));
-    bubble.rendered = upTo;
-    bubble.shown = upTo;
-    bubble.tail = null;
+    if (!final && text) addCursor(bubble.content);
   }
 
-  // Én DOM-opdatering per frame. Færdige blokke (afsluttet af en tom linje) renderes som markdown,
-  // så kun det afsnit der skrives lige nu står som rå tekst; det giver ét reflow per afsnit i stedet
-  // for ét stort til sidst. Ny tekst i det aktuelle afsnit tilføjes som ren tekst uden re-parse.
-  function flushBubble(bubble) {
+  // Cursoren sættes ind sidst i det sidste tekst-element (afsnit, punkt, overskrift eller kode).
+  function addCursor(content) {
+    let node = content.lastElementChild;
+    while (node && /^(UL|OL|BLOCKQUOTE)$/.test(node.tagName) && node.lastElementChild) node = node.lastElementChild;
+    if (node?.tagName === "PRE") node = node.querySelector("code") || node;
+    const cursor = document.createElement("span");
+    cursor.className = "stream-cursor";
+    cursor.setAttribute("aria-hidden", "true");
+    (node && /^(P|LI|H3|H4|CODE|PRE)$/.test(node.tagName) ? node : content).append(cursor);
+  }
+
+  function schedule(bubble) {
+    if (!bubble.frame) bubble.frame = requestAnimationFrame(() => tick(bubble));
+  }
+
+  // Én DOM-opdatering per frame: vis lidt mere af den modtagne tekst og render den som markdown.
+  function tick(bubble) {
     bubble.frame = 0;
-    const boundary = bubble.text.lastIndexOf("\n\n");
-    if (boundary > bubble.rendered) renderBubble(bubble, boundary);
-    if (bubble.shown < bubble.text.length) {
-      const added = bubble.text.slice(bubble.shown);
-      if (!bubble.tail) {
-        bubble.tail = document.createElement("span");
-        bubble.tail.className = "streaming-text";
-        const last = bubble.content.lastElementChild;
-        // Et nyt afsnit starter som egen blok; ellers fortsætter teksten i samme afsnit/punkt,
-        // så den ikke hopper til en ny linje før næste render.
-        const newBlock = !last || /^\s*\n/.test(added);
-        if (newBlock) bubble.tail.style.display = "block";
-        (!newBlock && /^(P|LI|H3|H4)$/.test(last.tagName) ? last : bubble.content).append(bubble.tail);
-        bubble.tail.textContent = newBlock ? added.replace(/^\s+/, "") : added;
-      } else {
-        bubble.tail.textContent += added;
-      }
-      bubble.shown = bubble.text.length;
+    if (!bubble.el.isConnected) return;
+    const length = bubble.text.length;
+    if (bubble.shown < length) {
+      const backlog = length - bubble.shown;
+      const step = reducedMotion.matches ? backlog : Math.max(REVEAL_MIN_CHARS, Math.ceil(backlog * REVEAL_CATCHUP));
+      bubble.shown = Math.min(length, bubble.shown + step);
+      // Klip ikke et emoji (surrogatpar) over.
+      const code = bubble.text.charCodeAt(bubble.shown - 1);
+      if (bubble.shown < length && code >= 0xd800 && code <= 0xdbff) bubble.shown++;
     }
+    if (bubble.closing && bubble.shown === length) {
+      finish(bubble);
+      return;
+    }
+    if (bubble.painted !== bubble.shown && (!bubble.slow || performance.now() - bubble.lastPaint >= SLOW_RENDER_INTERVAL_MS)) {
+      paint(bubble, false);
+      noteNewContent();
+    }
+    if (bubble.shown < length || bubble.painted !== bubble.shown) schedule(bubble);
+  }
+
+  // Den endelige render, når al tekst er vist: uden cursor og uden midlertidigt lukket formatering.
+  function finish(bubble) {
+    cancelAnimationFrame(bubble.frame);
+    bubble.frame = 0;
+    bubble.shown = bubble.text.length;
+    paint(bubble, true);
+    bubble.el.removeAttribute("aria-busy");
     noteNewContent();
   }
 
@@ -762,34 +808,30 @@ function createTurn({ userIndex, userEl }) {
     const bubble = turn.bubble;
     bubble.text += text;
     if (turn.activeTools === 0 && !bubble.status.hidden) turn.setStatus(null);
-    if (!bubble.frame) bubble.frame = requestAnimationFrame(() => flushBubble(bubble));
-    clearTimeout(bubble.idleTimer);
-    bubble.idleTimer = setTimeout(() => {
-      renderBubble(bubble);
-      noteNewContent();
-    }, RENDER_IDLE_MS);
+    schedule(bubble);
   };
 
-  // Naturlige pauser (tool-kald) er et godt tidspunkt at rendere markdown.
+  // Tool-kald og -resultater: teksten der allerede er modtaget, skrives færdig i sit eget tempo.
   turn.renderNow = () => {
-    if (turn.bubble.text) renderBubble(turn.bubble);
+    if (turn.bubble.text) schedule(turn.bubble);
   };
 
-  // Lukker den aktuelle boble; en tom boble uden tekst fjernes helt.
+  // Lukker den aktuelle boble; en tom boble uden tekst fjernes helt. Resten af teksten skrives færdig,
+  // før den endelige render, så slutningen af svaret ikke popper ind på én gang.
   turn.closeBubble = () => {
     const bubble = turn.bubble;
     const { el, text } = bubble;
     stopRotation(bubble);
     if (!text.trim()) {
       cancelAnimationFrame(bubble.frame);
-      clearTimeout(bubble.idleTimer);
       el.remove();
     } else {
-      renderBubble(bubble);
+      bubble.closing = true;
       turn.setStatus(null);
-      el.removeAttribute("aria-busy");
       rawMarkdown.set(el, text.trim());
       addActions(el);
+      if (reducedMotion.matches || bubble.shown === text.length) finish(bubble);
+      else schedule(bubble);
     }
     updateWelcome();
   };
