@@ -235,6 +235,8 @@ const TOOL_LABELS = {
   detect_anomalies: "Analyserer anomalier…",
   equipment_history: "Henter historik…",
   customer_summary: "Henter kundeprofil…",
+  search_everywhere: "Søger på tværs af dine systemer…",
+  generate_presentation: "Laver præsentation…",
 };
 
 // Tider uden offset vises som de står (vægurstid i kalenderens tidszone).

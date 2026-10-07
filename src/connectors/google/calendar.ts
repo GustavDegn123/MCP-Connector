@@ -74,13 +74,13 @@ export async function listGoogleEvents(auth: GoogleAuth, { days, maxResults }: z
 
 export async function searchGoogleEvents(auth: GoogleAuth, { query, days }: z.output<typeof searchGoogleEventsSchema>): Promise<string> {
   const now = Date.now();
-  const items = await googleEventList(auth, {
-    timeMin: new Date(now - days * 86_400_000),
-    timeMax: new Date(now + days * 86_400_000),
-    maxResults: 50,
-    q: query,
-  });
-  return items.length ? JSON.stringify(items.map(toGoogleEventSummary), null, 2) : `Ingen begivenheder matcher "${query}" (±${days} dage).`;
+  const items = await searchGoogleEventsBetween(auth, query, new Date(now - days * 86_400_000), new Date(now + days * 86_400_000));
+  return items.length ? JSON.stringify(items, null, 2) : `Ingen begivenheder matcher "${query}" (±${days} dage).`;
+}
+
+// Søgning i et vilkårligt tidsrum (search_everywhere bruger længere perioder end search_google_events' 90 dage).
+export async function searchGoogleEventsBetween(auth: GoogleAuth, query: string, timeMin: Date, timeMax: Date, maxResults = 50) {
+  return (await googleEventList(auth, { timeMin, timeMax, maxResults, q: query })).map(toGoogleEventSummary);
 }
 
 export async function getGoogleEvent(auth: GoogleAuth, { eventId }: z.output<typeof getGoogleEventSchema>): Promise<string> {

@@ -11,6 +11,7 @@ import { connectionsRouter } from "./api/connections.js";
 import { MCP_URL, mcpRouter } from "./api/mcp.js";
 import { orgRouter } from "./api/org.js";
 import { pagesRouter } from "./api/pages.js";
+import { presentationsRouter } from "./api/presentations.js";
 import { settingsRouter } from "./api/settings.js";
 import { oauthMetadata, oauthRouter } from "./auth/oauth.js";
 import { authRouter } from "./auth/routes.js";
@@ -48,6 +49,7 @@ app.use(settingsRouter);
 app.use(adminRouter);
 app.use(orgRouter);
 app.use(accountRouter);
+app.use(presentationsRouter);
 app.use(connectionsRouter);
 app.use(mcpRouter);
 

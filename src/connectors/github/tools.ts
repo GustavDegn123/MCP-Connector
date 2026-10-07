@@ -109,6 +109,29 @@ export async function listIssues(token: string, { owner, repo, state, limit }: z
   );
 }
 
+// Issues og pull requests brugeren er involveret i (forfatter, tildelt, nævnt eller kommenteret), nyeste først.
+export async function searchIssues(token: string, { query, since, limit }: { query: string; since?: Date; limit: number }): Promise<string> {
+  const q = [query, "involves:@me", since ? `updated:>=${since.toISOString().slice(0, 10)}` : ""].filter(Boolean).join(" ");
+  const params = new URLSearchParams({ q, sort: "updated", order: "desc", per_page: String(limit) });
+  const result = await githubRequest<{ total_count: number; items: any[] }>(token, `/search/issues?${params}`);
+  return JSON.stringify(
+    {
+      total: result.total_count,
+      results: result.items.map((i) => ({
+        type: i.pull_request ? "pull request" : "issue",
+        number: i.number,
+        title: i.title,
+        state: i.state,
+        repo: i.repository_url?.split("/").slice(-2).join("/"),
+        updated: formatGraphTime(i.updated_at),
+        url: i.html_url,
+      })),
+    },
+    null,
+    2,
+  );
+}
+
 // Seneste review pr. reviewer afgør status; ændringsønsker vejer tungest.
 function reviewStatus(pr: any, reviews: any[] | undefined): string | undefined {
   if (pr.draft) return "kladde";
