@@ -239,7 +239,7 @@ button.link-button {
   color: var(--danger-text);
   font-size: 14px;
 }
-.notice.success { border-color: rgba(13, 148, 136, 0.3); background: var(--accent-soft); color: var(--accent-text); }
+.notice.success { border-color: color-mix(in srgb, var(--brand) 30%, transparent); background: var(--accent-soft); color: var(--accent-text); }
 
 /* ---------- Profil ---------- */
 .profile-row { display: flex; align-items: center; gap: 20px; }
@@ -259,7 +259,7 @@ button.link-button {
   background: var(--card);
   box-shadow: var(--card-shadow);
 }
-.connection-card.connected { border-color: rgba(13, 148, 136, 0.4); }
+.connection-card.connected { border-color: color-mix(in srgb, var(--brand) 40%, transparent); }
 .connection-icon {
   flex: none;
   display: grid;
@@ -409,6 +409,11 @@ td select { width: auto; height: 32px; padding: 0 8px; font-size: 13px; }
   :where(button.danger:not(:disabled)):hover { background: rgba(239, 68, 68, 0.18); }
   .link-button:hover { text-decoration: underline; }
 }
+
+/* Pressed: primærknapper bliver mørkere; sekundære og farlige beholder deres egen farve. */
+:where(button:not(:disabled), .button):active { background: var(--accent-active); }
+:where(button.secondary:not(:disabled), .button.secondary):active { background: var(--active); }
+:where(button.danger:not(:disabled)):active { background: rgba(239, 68, 68, 0.24); }
 
 @media (min-width: 720px) {
   .form-row.org { grid-template-columns: 2fr 1.4fr 1fr auto; align-items: end; }

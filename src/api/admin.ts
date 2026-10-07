@@ -62,6 +62,11 @@ adminRouter.get("/api/admin/organizations/:id", async (req, res, next) => {
     if (!canAccessOrg(admin, req.params.id)) return void res.status(403).json({ error: "Ingen adgang til organisationen." });
     const details = await orgDetails(req.params.id);
     if (!details) return void res.status(404).json({ error: "Organisationen findes ikke." });
+    // Tema og AI-instruktioner styres kun af platform admin; org admin ser dem ikke her.
+    if (admin.role !== "platform_admin") {
+      const { systemPrompt: _prompt, theme: _theme, ...rest } = details;
+      return void res.json(rest);
+    }
     res.json(details);
   } catch (err) { next(err); }
 });
@@ -81,13 +86,11 @@ adminRouter.put("/api/admin/organizations/:id/personal-connectors", async (req, 
   } catch (err) { next(err); }
 });
 
-// Org admin (egen org) eller platform admin sætter orgens AI-instruktioner, som chat-assistenten får før standard-promptet.
-adminRouter.put("/api/admin/organizations/:id/system-prompt", async (req, res, next) => {
+// Kun platform admin sætter orgens AI-instruktioner, som chat-assistenten får før standard-promptet.
+adminRouter.put("/api/admin/organizations/:id/system-prompt", requirePlatformAdmin, async (req, res, next) => {
   try {
-    const admin = res.locals.user as User;
     const id = param(req.params.id);
     if (!idSchema.safeParse(id).success) return void res.status(400).json({ error: "Ugyldigt organisations-id." });
-    if (!canAccessOrg(admin, id)) return void res.status(403).json({ error: "Ingen adgang til organisationen." });
     const parsed = z.object({ prompt: z.string().max(MAX_SYSTEM_PROMPT_CHARS) }).safeParse(req.body);
     if (!parsed.success) return void res.status(400).json({ error: `prompt skal være tekst på højst ${MAX_SYSTEM_PROMPT_CHARS} tegn.` });
     const prompt = await setSystemPrompt(id, parsed.data.prompt.trim());
@@ -96,23 +99,20 @@ adminRouter.put("/api/admin/organizations/:id/system-prompt", async (req, res, n
   } catch (err) { next(err); }
 });
 
-adminRouter.get("/api/admin/organizations/:id/theme", async (req, res, next) => {
+// Tema og logo (branding) styres kun af platform admin.
+adminRouter.get("/api/admin/organizations/:id/theme", requirePlatformAdmin, async (req, res, next) => {
   try {
-    const admin = res.locals.user as User;
     const id = param(req.params.id);
     if (!idSchema.safeParse(id).success) return void res.status(400).json({ error: "Ugyldigt organisations-id." });
-    if (!canAccessOrg(admin, id)) return void res.status(403).json({ error: "Ingen adgang til organisationen." });
     if (!(await getOrganization(id))) return void res.status(404).json({ error: "Organisationen findes ikke." });
     res.json({ theme: await getTheme(id) });
   } catch (err) { next(err); }
 });
 
-adminRouter.put("/api/admin/organizations/:id/theme", async (req, res, next) => {
+adminRouter.put("/api/admin/organizations/:id/theme", requirePlatformAdmin, async (req, res, next) => {
   try {
-    const admin = res.locals.user as User;
     const id = param(req.params.id);
     if (!idSchema.safeParse(id).success) return void res.status(400).json({ error: "Ugyldigt organisations-id." });
-    if (!canAccessOrg(admin, id)) return void res.status(403).json({ error: "Ingen adgang til organisationen." });
     const theme = await setTheme(id, req.body);
     if (theme === null) return void res.status(404).json({ error: "Organisationen findes ikke." });
     res.json({ theme });
@@ -207,15 +207,13 @@ function receiveLogo(req: Request, res: Response, next: NextFunction): void {
   });
 }
 
-// Tjekker id og adgang før filen modtages, så uvedkommende ikke kan uploade.
-function requireOrgAccess(req: Request, res: Response, next: NextFunction): void {
-  const id = param(req.params.id);
-  if (!idSchema.safeParse(id).success) return void res.status(400).json({ error: "Ugyldigt organisations-id." });
-  if (!canAccessOrg(res.locals.user as User, id)) return void res.status(403).json({ error: "Ingen adgang til organisationen." });
+// Tjekker id før filen modtages; requirePlatformAdmin før den, så uvedkommende ikke kan uploade.
+function requireOrgId(req: Request, res: Response, next: NextFunction): void {
+  if (!idSchema.safeParse(param(req.params.id)).success) return void res.status(400).json({ error: "Ugyldigt organisations-id." });
   next();
 }
 
-adminRouter.post("/api/admin/organizations/:id/logo", requireOrgAccess, receiveLogo, async (req, res, next) => {
+adminRouter.post("/api/admin/organizations/:id/logo", requirePlatformAdmin, requireOrgId, receiveLogo, async (req, res, next) => {
   try {
     const id = param(req.params.id);
     const file = req.file;
@@ -230,7 +228,7 @@ adminRouter.post("/api/admin/organizations/:id/logo", requireOrgAccess, receiveL
   } catch (err) { next(err); }
 });
 
-adminRouter.delete("/api/admin/organizations/:id/logo", requireOrgAccess, async (req, res, next) => {
+adminRouter.delete("/api/admin/organizations/:id/logo", requirePlatformAdmin, requireOrgId, async (req, res, next) => {
   try {
     const id = param(req.params.id);
     if (!(await getOrganization(id))) return void res.status(404).json({ error: "Organisationen findes ikke." });

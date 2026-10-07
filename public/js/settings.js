@@ -5,11 +5,11 @@ const CONNECTOR_NAMES = { sql_server: "SQL Server", outlook_shared: "Delt Outloo
 const DEFAULT_THEME = {
   companyName: "G&A Consulting",
   logoUrl: "",
-  primaryColor: "#0d9488",
-  accentColor: "#14b8a6",
+  primaryColor: "#6b9e8a",
+  accentColor: "#6b9e8a",
   headerBg: "#ffffff",
   headerText: "#111827",
-  welcomeMessage: "Hej! Jeg er G&A Consulting's AI-assistent. Hvad kan jeg hjælpe med?",
+  welcomeMessage: "Hvad kan jeg hjælpe med?",
   chatPlaceholder: "Spørg mig om noget...",
 };
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/svg+xml", "image/webp"];
@@ -77,7 +77,7 @@ async function copyToClipboard(input, button) {
     input.select();
     document.execCommand("copy");
   }
-  button.textContent = "Kopieret ✓";
+  button.textContent = "Kopieret";
 }
 
 function validImage(file) {
@@ -178,7 +178,8 @@ const SECTIONS = {
   appearance: { role: "user", title: "Udseende", load: loadAppearance },
   subscription: { role: "user", title: "Abonnement", load: loadSubscription },
   support: { role: "user", title: "Support & feedback", load: async () => {} },
-  organization: { role: "admin", org: true, title: "Organisation", load: loadOrganization },
+  // Branding og AI-instruktioner styres kun af platform admin (API'et tjekker det også).
+  organization: { role: "platform", org: true, title: "Organisation", load: loadOrganization },
   users: { role: "admin", org: true, title: "Brugere", load: loadOrgUsers },
   api: { role: "admin", org: true, title: "API & integrationer", load: loadApi },
   usage: { role: "admin", org: true, title: "Forbrug", load: loadUsage },
@@ -543,7 +544,7 @@ $("feedback-form").addEventListener("submit", (event) => {
 });
 
 // =====================================================================
-// Organisation (org admin: egen org; platform admin: valgt org)
+// Organisation (kun platform admin, for den valgte org)
 // =====================================================================
 
 async function fetchOrg() {
@@ -564,9 +565,6 @@ async function loadOrganization() {
   $("system-prompt").value = systemPrompt || "";
   updatePromptCount();
   fillThemeForm(theme || {});
-  for (const box of $("personal-connectors").querySelectorAll("input")) {
-    box.checked = (org.enabledPersonalConnectors || []).includes(box.value);
-  }
 }
 
 $("org-settings").addEventListener("submit", (event) => {
@@ -830,6 +828,9 @@ async function loadApi() {
   if (orgId !== contextOrgId) return;
   fillAiConfig(aiConfig);
   renderSharedConnectors(organization.id, connectors);
+  for (const box of $("personal-connectors").querySelectorAll("input")) {
+    box.checked = (organization.enabledPersonalConnectors || []).includes(box.value);
+  }
 }
 
 function renderSharedConnectors(orgId, connectors) {
@@ -1149,6 +1150,7 @@ async function loadPlatformStats() {
 
   document.querySelector('[data-role="admin"]').hidden = !isAdmin();
   document.querySelector('[data-role="platform"]').hidden = !isPlatformAdmin();
+  for (const link of document.querySelectorAll(".settings-nav a[data-section]")) link.hidden = !allowed(link.dataset.section);
   // Kun platform admin redigerer stamdata, AI-konfiguration og delte connectors; API'et tjekker det også.
   for (const node of document.querySelectorAll("[data-platform-only]")) node.hidden = !isPlatformAdmin();
   if (!isPlatformAdmin()) {

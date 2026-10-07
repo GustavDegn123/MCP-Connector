@@ -28,7 +28,7 @@
   background: #fff;
 }
 .card[hidden] { display: none; }
-.card.connected { border-color: rgba(15, 118, 110, 0.4); background: #f4fbf9; }
+.card.connected { border-color: color-mix(in srgb, var(--brand) 40%, transparent); background: var(--brand-soft); }
 
 .card-head {
   display: flex;
@@ -66,7 +66,7 @@
   margin-left: auto;
   font-size: 13px;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-text);
   white-space: nowrap;
 }
 .status[hidden] { display: none; }
@@ -122,6 +122,7 @@
   transition: background 0.15s, opacity 0.15s;
 }
 .continue:hover { background: var(--accent-hover); }
+.continue:active { background: var(--brand-active); }
 .continue[aria-disabled="true"] { opacity: 0.45; pointer-events: none; }
 
 .hint { margin: 0; font-size: 13px; text-align: center; }

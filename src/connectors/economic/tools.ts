@@ -2,6 +2,7 @@ import * as z from "zod/v4";
 import type { ConnectorTool, ToolSpec } from "../../tools/types.js";
 import { DEFAULT_TIME_ZONE } from "../../lib/format.js";
 import { personalConnectorBlocked } from "../../db/users.js";
+import { customerSummary, customerSummarySchema } from "./customer-summary.js";
 import { sendPaymentReminder, sendPaymentReminderSchema } from "./reminder.js";
 import {
   DEFAULT_PAGE_SIZE,
@@ -496,6 +497,14 @@ export const economicTools: ConnectorTool[] = [
     schema: getCustomerSchema,
     annotations: { readOnlyHint: true },
     run: getCustomer,
+  }),
+  defineEconomicTool({
+    name: "customer_summary",
+    description:
+      "Giver en samlet oversigt over en kunde: kontaktinfo, alle fakturaer, betalingsadfærd og udestående. Brug dette når brugeren spørger 'fortæl mig om [kunde]' eller vil vide mere om en kundes historik.",
+    schema: customerSummarySchema,
+    annotations: { readOnlyHint: true },
+    run: customerSummary,
   }),
   defineEconomicTool({
     name: "list_overdue_invoices",

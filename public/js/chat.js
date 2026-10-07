@@ -170,70 +170,71 @@ function renderMarkdown(text) {
 // ---------- Tekster ----------
 
 const TOOL_LABELS = {
-  list_messages: "📨 Henter mails…",
-  get_message: "📨 Læser besked…",
-  search_messages: "🔍 Søger i mails…",
-  send_message: "📤 Sender mail…",
-  list_events: "📅 Henter kalender…",
-  get_event: "📅 Læser begivenhed…",
-  search_events: "🔍 Søger i kalender…",
-  create_event: "📅 Opretter begivenhed…",
-  list_files: "📁 Henter filer…",
-  read_file: "📄 Læser fil…",
-  search_files: "🔍 Søger i filer…",
-  upload_file: "📁 Gemmer fil…",
-  list_contacts: "👤 Henter kontakter…",
-  get_contact: "👤 Henter kontaktinfo…",
-  list_task_lists: "✅ Henter opgavelister…",
-  list_tasks: "✅ Henter opgaver…",
-  create_task: "✅ Opretter opgave…",
-  complete_task: "✅ Fuldfører opgave…",
-  list_sharepoint_sites: "🏢 Henter SharePoint-sites…",
-  list_site_files: "📁 Henter filer…",
-  read_sharepoint_file: "📄 Læser fil…",
-  search_sharepoint: "🔍 Søger i SharePoint…",
-  list_sharepoint_lists: "📋 Henter lister…",
-  read_sharepoint_list: "📋 Læser listedata…",
-  list_teams: "👥 Henter Teams…",
-  analyze_file: "📊 Analyserer fil…",
-  list_gmail: "📨 Henter Gmail…",
-  get_gmail: "📨 Læser mail…",
-  search_gmail: "🔍 Søger i Gmail…",
-  send_gmail: "📤 Sender mail…",
-  list_google_events: "📅 Henter Google Calendar…",
-  get_google_event: "📅 Henter begivenhed…",
-  create_google_event: "📅 Opretter begivenhed…",
-  search_google_events: "🔍 Søger i kalender…",
-  list_google_drive: "📁 Henter Drive-filer…",
-  read_google_doc: "📄 Læser dokument…",
-  search_google_drive: "🔍 Søger i Drive…",
-  list_google_contacts: "👤 Henter kontakter…",
-  list_google_task_lists: "✅ Henter opgavelister…",
-  list_google_tasks: "✅ Henter opgaver…",
-  create_google_task: "✅ Opretter opgave…",
-  list_team_channels: "👥 Henter kanaler…",
-  read_teams_messages: "👥 Læser Teams-beskeder…",
-  list_chats: "💬 Henter chats…",
-  list_schemas: "🗄️ Henter schemas…",
-  list_tables: "🗄️ Henter tabeller…",
-  describe_table: "🗄️ Læser tabelstruktur…",
-  query_database: "🗄️ Kører forespørgsel…",
-  list_channels: "💬 Henter Slack-kanaler…",
-  read_slack_messages: "💬 Læser Slack-beskeder…",
-  search_slack: "🔍 Søger i Slack…",
-  post_slack_message: "💬 Sender Slack-besked…",
-  list_repos: "🐙 Henter repos…",
-  get_repo: "🐙 Henter repo…",
-  list_issues: "🐙 Henter issues…",
-  list_pull_requests: "🐙 Henter pull requests…",
-  search_code: "🔍 Søger i kode…",
-  create_issue: "🐙 Opretter issue…",
-  read_webpage: "🌐 Læser webside…",
-  search_webpage_links: "🌐 Finder links…",
-  equipment_status: "🏭 Henter udstyrsstatus…",
-  get_sensor_readings: "📈 Henter sensordata…",
-  detect_anomalies: "⚠️ Analyserer anomalier…",
-  equipment_history: "📊 Henter historik…",
+  list_messages: "Henter mails…",
+  get_message: "Læser besked…",
+  search_messages: "Søger i mails…",
+  send_message: "Sender mail…",
+  list_events: "Henter kalender…",
+  get_event: "Læser begivenhed…",
+  search_events: "Søger i kalender…",
+  create_event: "Opretter begivenhed…",
+  list_files: "Henter filer…",
+  read_file: "Læser fil…",
+  search_files: "Søger i filer…",
+  upload_file: "Gemmer fil…",
+  list_contacts: "Henter kontakter…",
+  get_contact: "Henter kontaktinfo…",
+  list_task_lists: "Henter opgavelister…",
+  list_tasks: "Henter opgaver…",
+  create_task: "Opretter opgave…",
+  complete_task: "Fuldfører opgave…",
+  list_sharepoint_sites: "Henter SharePoint-sites…",
+  list_site_files: "Henter filer…",
+  read_sharepoint_file: "Læser fil…",
+  search_sharepoint: "Søger i SharePoint…",
+  list_sharepoint_lists: "Henter lister…",
+  read_sharepoint_list: "Læser listedata…",
+  list_teams: "Henter Teams…",
+  analyze_file: "Analyserer fil…",
+  list_gmail: "Henter Gmail…",
+  get_gmail: "Læser mail…",
+  search_gmail: "Søger i Gmail…",
+  send_gmail: "Sender mail…",
+  list_google_events: "Henter Google Calendar…",
+  get_google_event: "Henter begivenhed…",
+  create_google_event: "Opretter begivenhed…",
+  search_google_events: "Søger i kalender…",
+  list_google_drive: "Henter Drive-filer…",
+  read_google_doc: "Læser dokument…",
+  search_google_drive: "Søger i Drive…",
+  list_google_contacts: "Henter kontakter…",
+  list_google_task_lists: "Henter opgavelister…",
+  list_google_tasks: "Henter opgaver…",
+  create_google_task: "Opretter opgave…",
+  list_team_channels: "Henter kanaler…",
+  read_teams_messages: "Læser Teams-beskeder…",
+  list_chats: "Henter chats…",
+  list_schemas: "Henter schemas…",
+  list_tables: "Henter tabeller…",
+  describe_table: "Læser tabelstruktur…",
+  query_database: "Kører forespørgsel…",
+  list_channels: "Henter Slack-kanaler…",
+  read_slack_messages: "Læser Slack-beskeder…",
+  search_slack: "Søger i Slack…",
+  post_slack_message: "Sender Slack-besked…",
+  list_repos: "Henter repos…",
+  get_repo: "Henter repo…",
+  list_issues: "Henter issues…",
+  list_pull_requests: "Henter pull requests…",
+  search_code: "Søger i kode…",
+  create_issue: "Opretter issue…",
+  read_webpage: "Læser webside…",
+  search_webpage_links: "Finder links…",
+  equipment_status: "Henter udstyrsstatus…",
+  get_sensor_readings: "Henter sensordata…",
+  detect_anomalies: "Analyserer anomalier…",
+  equipment_history: "Henter historik…",
+  customer_summary: "Henter kundeprofil…",
 };
 
 // Tider uden offset vises som de står (vægurstid i kalenderens tidszone).
@@ -296,7 +297,7 @@ const CONFIRMATIONS = {
     confirmLabel: "Gem",
     rows: (d) => [
       ["Fil", d.path],
-      ["Handling", d.overwrite === true ? "⚠️ Overskriver eksisterende fil" : d.overwrite === false ? "Opretter ny fil" : ""],
+      ["Handling", d.overwrite === true ? "Overskriver eksisterende fil" : d.overwrite === false ? "Opretter ny fil" : ""],
     ],
     body: (d) => d.content || "(tom fil)",
     outcome: (ok) => (ok ? "Du bekræftede gemningen." : "Du annullerede gemningen."),
@@ -352,7 +353,7 @@ const CONFIRMATIONS = {
       ["Kunde", d.customer],
       ["Dato", d.date],
       ["Beløb inkl. moms", typeof d.grossAmount === "number" ? `${formatAmount(d.grossAmount)} ${d.currency || ""}`.trim() : ""],
-      ["Bemærk", "⚠️ Bogføring kan ikke fortrydes"],
+      ["Bemærk", "Bogføring kan ikke fortrydes"],
     ],
     body: () => null,
     outcome: (ok) => (ok ? "Du bekræftede bogføringen." : "Du annullerede bogføringen."),
@@ -470,11 +471,19 @@ function updateWelcome() {
 // Rå markdown per assistent-boble, til "Kopiér markdown".
 const rawMarkdown = new WeakMap();
 
+// Ikoner til handlingsknapperne (statisk SVG, ingen brugerdata).
+const ACTION_ICONS = {
+  copy: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>',
+  markdown: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>',
+  regenerate: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>',
+  edit: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>',
+};
+
 function actionButton(icon, label, onClick) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "message-action";
-  button.textContent = icon;
+  button.innerHTML = icon;
   button.title = label;
   button.setAttribute("aria-label", label);
   button.addEventListener("click", (event) => {
@@ -497,7 +506,7 @@ function showTip(button, text) {
 async function copyText(button, text) {
   try {
     await navigator.clipboard.writeText(text);
-    showTip(button, "Kopieret ✓");
+    showTip(button, "Kopieret");
   } catch {
     showTip(button, "Kunne ikke kopiere");
   }
@@ -511,13 +520,13 @@ function addActions(el) {
   if (el.classList.contains("assistant")) {
     bar.setAttribute("aria-label", "Handlinger for svaret");
     bar.append(
-      actionButton("📋", "Kopiér", (b) => copyText(b, el.querySelector(".content").innerText.trim())),
-      actionButton("📄", "Kopiér markdown", (b) => copyText(b, rawMarkdown.get(el) ?? "")),
-      actionButton("🔄", "Regenerér", () => regenerate(el)),
+      actionButton(ACTION_ICONS.copy, "Kopiér", (b) => copyText(b, el.querySelector(".content").innerText.trim())),
+      actionButton(ACTION_ICONS.markdown, "Kopiér markdown", (b) => copyText(b, rawMarkdown.get(el) ?? "")),
+      actionButton(ACTION_ICONS.regenerate, "Regenerér", () => regenerate(el)),
     );
   } else {
     bar.setAttribute("aria-label", "Handlinger for beskeden");
-    bar.append(actionButton("✏️", "Redigér", () => startEdit(el)));
+    bar.append(actionButton(ACTION_ICONS.edit, "Redigér", () => startEdit(el)));
   }
   el.prepend(bar);
 }
@@ -842,7 +851,7 @@ async function streamInto(turn, url, body) {
           turn.renderNow();
           turn.activeTools++;
           turn.usedTools = true;
-          turn.setStatus(TOOL_LABELS[event.tool] || "⚙️ Arbejder…");
+          turn.setStatus(TOOL_LABELS[event.tool] || "Arbejder…");
           noteNewContent();
           break;
         case "tool_result":
@@ -1073,7 +1082,11 @@ async function send(textOverride, { attach = true } = {}) {
 
 // ---------- Fil-upload ----------
 
-const fileIcon = (name) => (/\.(csv|xlsx?)$/i.test(name) ? "📊" : "📄");
+const FILE_ICONS = {
+  table: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M10 4v16"/></svg>',
+  text: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>',
+};
+const fileIcon = (name) => (/\.(csv|xlsx?)$/i.test(name) ? FILE_ICONS.table : FILE_ICONS.text);
 
 function describeFile(info) {
   if (info.textLength !== undefined) return `Tekst · ${info.textLength.toLocaleString("da-DK")} tegn`;
@@ -1092,7 +1105,7 @@ function renderAttachment() {
   const chip = document.createElement("div");
   chip.className = `attachment${attachment.status === "error" ? " error" : ""}`;
   const icon = document.createElement("span");
-  icon.textContent = fileIcon(attachment.name);
+  icon.innerHTML = fileIcon(attachment.name);
   icon.setAttribute("aria-hidden", "true");
   const name = document.createElement("span");
   name.className = "attachment-name";
@@ -1107,7 +1120,7 @@ function renderAttachment() {
   remove.type = "button";
   remove.className = "attachment-remove";
   remove.setAttribute("aria-label", "Fjern fil");
-  remove.textContent = "✕";
+  remove.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   remove.addEventListener("click", () => {
     clearAttachment();
     input.focus();
@@ -1154,7 +1167,7 @@ function addFileCard(file) {
   const icon = document.createElement("span");
   icon.className = "file-card-icon";
   icon.setAttribute("aria-hidden", "true");
-  icon.textContent = fileIcon(file.name);
+  icon.innerHTML = fileIcon(file.name);
   const text = document.createElement("div");
   text.className = "file-card-text";
   const name = document.createElement("span");
@@ -1636,7 +1649,7 @@ fetch("/api/me")
     $("admin-label").textContent = data.role === "org_admin" ? "Brugere" : "Admin";
 
     const name = firstName(data);
-    $("welcome-title").textContent = name ? `Hej, ${name}! 👋` : "Hej! 👋";
+    $("welcome-title").textContent = name ? `Hej, ${name}` : "Hej";
 
     const enabled = data.enabledPersonalConnectors || [];
     renderConnectors(data.connectors, enabled);

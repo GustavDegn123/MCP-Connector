@@ -4,9 +4,10 @@
   --surface: #ffffff;
   --text: #0f172a;
   --muted: #64748b;
-  --accent: #0f766e;
-  --accent-hover: #115e59;
-  --accent-soft: rgba(20, 184, 166, 0.12);
+  --accent: var(--brand);
+  --accent-hover: var(--brand-hover);
+  --accent-text: var(--brand-active);
+  --accent-soft: var(--brand-soft);
   --border: #d9e7e4;
   --shadow: 0 20px 60px rgba(15, 23, 42, 0.08);
   --error-bg: #fef2f2;
@@ -21,7 +22,7 @@ body {
   display: flex;
   flex-direction: column;
   background:
-    radial-gradient(ellipse 75% 50% at 50% 0%, rgba(20, 184, 166, 0.16), transparent 70%),
+    radial-gradient(ellipse 75% 50% at 50% 0%, color-mix(in srgb, var(--brand) 16%, transparent), transparent 70%),
     var(--bg);
   color: var(--muted);
   font-family: var(--font);
@@ -35,7 +36,7 @@ header {
   align-items: center;
   height: 60px;
   padding: 0 18px;
-  border-bottom: 1px solid rgba(15, 118, 110, 0.12);
+  border-bottom: 1px solid color-mix(in srgb, var(--brand) 12%, transparent);
   background: rgba(255, 255, 255, 0.72);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
@@ -82,7 +83,7 @@ h1 {
   font-size: 14px;
 }
 .notice[hidden] { display: none; }
-.notice.success { border: 1px solid rgba(15, 118, 110, 0.25); background: var(--accent-soft); color: var(--accent); }
+.notice.success { border: 1px solid color-mix(in srgb, var(--brand) 25%, transparent); background: var(--accent-soft); color: var(--accent-text); }
 .notice.error { border: 1px solid var(--error-border); background: var(--error-bg); color: var(--error-text); }
 
 @media (min-width: 640px) {

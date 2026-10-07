@@ -90,7 +90,7 @@ svg { flex: none; }
   cursor: pointer;
   transition: background 0.15s;
 }
-.new-chat:active { background: var(--accent-hover); }
+.new-chat:active { background: var(--accent-active); }
 .conversations {
   flex: 1;
   min-height: 0;
@@ -106,7 +106,7 @@ svg { flex: none; }
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
-.conversation-list { margin: 0; padding: 0; list-style: none; }
+.conversation-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 0; padding: 0; list-style: none; }
 
 /* Søgning */
 .search {
@@ -160,9 +160,9 @@ svg { flex: none; }
   display: block;
   width: 100%;
   min-height: 44px;
-  padding: 8px 40px 8px 10px;
+  padding: 10px 40px 10px 12px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: transparent;
   text-align: left;
   cursor: pointer;
@@ -278,6 +278,7 @@ svg { flex: none; }
   text-decoration: none;
 }
 
+.connect-link:active { background: var(--accent-active); }
 button.connect-link { border: 0; cursor: pointer; font: inherit; font-size: 13px; }
 .connect-link.secondary { border: 1px solid var(--border); background: transparent; color: var(--text); }
 
@@ -433,11 +434,11 @@ main {
 }
 .welcome h1 {
   margin: 0;
-  font-size: 28px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
+  font-size: 30px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
 }
-.welcome p { margin: 8px 0 0; color: var(--muted); font-size: 17px; }
+.welcome p { margin: 8px 0 0; color: var(--muted); font-size: 16px; }
 .chips {
   display: flex;
   flex-wrap: wrap;
@@ -447,16 +448,20 @@ main {
   margin-top: 28px;
 }
 .chip {
-  min-height: 44px;
-  padding: 0 16px;
-  border: 1px solid var(--card-border);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
   border-radius: 999px;
-  background: var(--card);
-  box-shadow: var(--card-shadow);
-  font-size: 14px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
   cursor: pointer;
-  transition: border-color 0.15s, background 0.15s;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
 }
+.chip svg { color: var(--faint); transition: color 0.15s; }
 .chip:active { background: var(--hover); }
 .welcome-hint { max-width: 460px; margin-top: 20px !important; font-size: 13px !important; }
 
@@ -464,20 +469,21 @@ main {
 .message {
   position: relative;
   max-width: 85%;
-  padding: 10px 14px;
-  border-radius: 18px;
+  padding: 12px 16px;
+  border-radius: 20px;
   overflow-wrap: anywhere;
 }
 .message.user {
   align-self: flex-end;
   max-width: 80%;
+  border-radius: 20px 20px 6px 20px;
   background: var(--bubble-user);
   color: var(--on-accent);
   white-space: pre-wrap;
 }
 .message.assistant {
   align-self: flex-start;
-  border-radius: 18px 18px 18px 4px;
+  border-radius: 20px 20px 20px 6px;
   background: var(--bubble-ai);
 }
 /* Tekst der er streamet ind, men endnu ikke renderet som markdown */
@@ -627,7 +633,7 @@ main {
   cursor: pointer;
   transition: background 0.15s;
 }
-.button:active { background: var(--accent-hover); }
+.button:active { background: var(--accent-active); }
 .button.secondary { border: 1px solid var(--border); background: transparent; color: var(--text); }
 .button.secondary:active { background: var(--active); }
 
@@ -667,9 +673,9 @@ form {
   gap: 8px;
   max-width: 800px;
   margin: 0 auto;
-  padding: 6px;
+  padding: 8px 8px 8px 10px;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 20px;
   background: var(--bg);
   box-shadow: var(--card-shadow);
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
@@ -679,8 +685,8 @@ textarea {
   flex: 1;
   min-width: 0;
   /* Max 4 linjer, derefter scroll */
-  max-height: calc(4 * 1.5em + 16px);
-  padding: 8px 0;
+  max-height: calc(4 * 1.5em + 20px);
+  padding: 10px 4px;
   border: 0;
   background: transparent;
   color: var(--text);
@@ -694,17 +700,19 @@ textarea:focus-visible { outline: none; }
 textarea::placeholder { color: var(--faint); }
 .send {
   display: grid;
+  flex: none;
   place-items: center;
   width: 40px;
   height: 40px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--primary);
   color: var(--on-accent);
   cursor: pointer;
   transition: background 0.15s, opacity 0.15s;
 }
 .send:disabled { opacity: 0.35; cursor: default; }
+.send:not(:disabled):active { background: var(--accent-active); }
 .attach {
   display: grid;
   flex: none;
@@ -763,7 +771,7 @@ textarea::placeholder { color: var(--faint); }
   background: var(--card);
   font-size: 14px;
 }
-.file-card-icon { flex: none; font-size: 22px; }
+.file-card-icon { flex: none; display: grid; color: var(--muted); }
 .file-card-text { display: flex; flex-direction: column; min-width: 0; }
 .file-card-name { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .file-card-meta { color: var(--muted); font-size: 12px; }
@@ -862,7 +870,8 @@ textarea::placeholder { color: var(--faint); }
   .connect-link:hover { background: var(--accent-hover); }
   .connect-link.secondary:hover { background: var(--hover); }
   .title.editable:hover { background: var(--hover); }
-  .chip:hover { border-color: var(--accent); }
+  .chip:hover { border-color: var(--card-border); background: var(--hover); color: var(--text); }
+  .chip:hover svg { color: var(--accent-text); }
   .button:hover { background: var(--accent-hover); }
   .button.secondary:hover { background: var(--hover); }
   .attach:not(:disabled):hover, .attachment-remove:hover { background: var(--hover); color: var(--text); }
@@ -872,6 +881,8 @@ textarea::placeholder { color: var(--faint); }
 
 /* ---------- Mobil ---------- */
 @media (max-width: 767px) {
+  /* Større trykflade på touch. */
+  .chip { min-height: 44px; }
   .sidebar {
     position: fixed;
     top: 0;

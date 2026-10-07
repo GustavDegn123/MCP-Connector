@@ -1,6 +1,15 @@
 /* Delt af alle sider. Login- og OAuth-siderne har egne farver (auth.css, oauth.css). */
 *, *::before, *::after { box-sizing: border-box; }
 
+/* Brandfarven defineres kun her; app-, login- og OAuth-siderne bygger deres accent-variabler på den.
+   Orgens tema kan stadig overstyre --primary og --accent i chatten. */
+:root {
+  --brand: #6b9e8a;
+  --brand-hover: #5a8a77;
+  --brand-active: #4d7a6a;
+  --brand-soft: #6b9e8a1a;
+}
+
 /* App-tema for chat og indstillinger (sider med data-theme på <html>; theme-init.js sætter mørkt tema).
    Orgens farver sættes inline som --primary, --accent og --org-header-*. */
 :root[data-theme] {
@@ -10,16 +19,18 @@
   --text: #111827;
   --muted: #6b7280;
   --faint: #9ca3af;
-  --primary: #0d9488;
-  --accent: #14b8a6;
+  --primary: var(--brand);
+  --accent: var(--brand);
   /* Orgens header-farver (sat inline som --org-header-*) gælder kun i lyst tema. */
   --header-bg: var(--org-header-bg, #ffffff);
   --header-text: var(--org-header-text, #111827);
   --header-border: var(--border);
   --accent-base: var(--primary);
-  --accent-hover: #0f766e;
-  --accent-text: #0f766e;
-  --accent-soft: rgba(13, 148, 136, 0.1);
+  --accent-hover: var(--brand-hover);
+  --accent-active: var(--brand-active);
+  /* Tekst i accentfarve på lys baggrund bruger den mørkeste nuance af kontrasthensyn. */
+  --accent-text: var(--brand-active);
+  --accent-soft: var(--brand-soft);
   --on-accent: #ffffff;
   --bubble-user: var(--primary);
   --bubble-ai: #f3f4f6;
@@ -52,9 +63,10 @@
   --header-text: #f9fafb;
   --header-border: rgba(255, 255, 255, 0.1);
   --accent-base: var(--primary);
-  --accent-hover: #14b8a6;
-  --accent-text: #2dd4bf;
-  --accent-soft: rgba(20, 184, 166, 0.12);
+  --accent-hover: var(--brand-hover);
+  --accent-active: var(--brand-active);
+  --accent-text: var(--brand);
+  --accent-soft: var(--brand-soft);
   --bubble-ai: #1f2023;
   --card: #1f2023;
   --card-border: rgba(255, 255, 255, 0.1);

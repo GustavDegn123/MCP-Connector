@@ -43,6 +43,7 @@ button {
   transition: background 0.15s, opacity 0.15s;
 }
 button:hover { background: var(--accent-hover); }
+button:not(:disabled):active { background: var(--brand-active); }
 button:disabled { opacity: 0.55; cursor: default; }
 button:focus-visible {
   outline: 3px solid var(--accent-soft);

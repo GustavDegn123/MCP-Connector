@@ -29,7 +29,7 @@ function scriptJson(value: unknown): string {
 
 async function themedChatHtml(theme: OrganizationTheme): Promise<string> {
   const companyName = theme.companyName?.trim() || "G&A Consulting";
-  const welcomeMessage = theme.welcomeMessage?.trim() || "Hej! Jeg er G&A Consulting's AI-assistent. Hvad kan jeg hjælpe med?";
+  const welcomeMessage = theme.welcomeMessage?.trim() || "Hvad kan jeg hjælpe med?";
   const chatPlaceholder = theme.chatPlaceholder?.trim() || "Spørg mig om noget...";
   const logoUrl = theme.logoUrl?.trim() || "";
   const brandHtml = `${logoUrl ? `<img src="${escapeAttr(logoUrl)}" alt="">` : ""}<span id="brand-name">${escapeHtml(companyName)}</span>`;
@@ -39,7 +39,7 @@ async function themedChatHtml(theme: OrganizationTheme): Promise<string> {
   return (await readFile(path.join(PUBLIC_DIR, "chat.html"), "utf8"))
     .replace("<title>Chat · G&A Consulting</title>", `<title>Chat · ${escapeHtml(companyName)}</title>`)
     .replace('<a class="logo" href="/chat" id="brand-link"><span id="brand-name">G&A Consulting</span></a>', `<a class="logo" href="/chat" id="brand-link">${brandHtml}</a>`)
-    .replace('<p id="welcome-message">Hej! Jeg er G&A Consulting\'s AI-assistent. Hvad kan jeg hjælpe med?</p>', `<p id="welcome-message">${escapeHtml(welcomeMessage)}</p>`)
+    .replace('<p id="welcome-message">Hvad kan jeg hjælpe med?</p>', `<p id="welcome-message">${escapeHtml(welcomeMessage)}</p>`)
     .replace('placeholder="Spørg mig om noget..." aria-label="Besked"', `placeholder="${escapeAttr(chatPlaceholder)}" aria-label="Besked"`)
     .replace("</head>", `${themeScript}\n</head>`);
 }
@@ -95,7 +95,7 @@ pagesRouter.get(["/admin", "/admin.html"], async (req, res, next) => {
       res.redirect("/chat?error=admin");
       return;
     }
-    res.redirect(user.role === "platform_admin" ? "/settings#all-orgs" : "/settings#organization");
+    res.redirect(user.role === "platform_admin" ? "/settings#all-orgs" : "/settings#users");
   } catch (err) {
     next(err);
   }

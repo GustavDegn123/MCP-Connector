@@ -6,7 +6,7 @@
   <title>Indstillinger · G&A Consulting</title>
   <meta name="color-scheme" content="light dark">
   <meta name="robots" content="noindex">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230d9488'/%3E%3Cpath d='M12 7v6M20 7v6M9 13h14v3a7 7 0 0 1-14 0zM16 23v3' stroke='white' stroke-width='2.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%236b9e8a'/%3E%3Cpath d='M12 7v6M20 7v6M9 13h14v3a7 7 0 0 1-14 0zM16 23v3' stroke='white' stroke-width='2.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <script src="/js/theme-init.js"></script>
   <link rel="stylesheet" href="/css/common.css">
   <link rel="stylesheet" href="/css/settings.css">
@@ -178,7 +178,7 @@
           </form>
         </section>
 
-        <!-- ===== Organisation (org admin+) ===== -->
+        <!-- ===== Organisation: stamdata, branding og AI-instruktioner (kun platform admin) ===== -->
         <section class="section" id="section-organization" aria-labelledby="organization-title" hidden>
           <header class="section-head">
             <h1 id="organization-title">Organisation</h1>
@@ -224,12 +224,12 @@
                     <small class="muted">PNG, JPG, SVG eller WebP, max 2 MB. Gemmes med det samme.</small>
                   </div>
                   <div class="color-fields">
-                    <label class="field">Primær farve<input name="primaryColor" type="color" value="#0d9488"></label>
-                    <label class="field">Accent farve<input name="accentColor" type="color" value="#14b8a6"></label>
+                    <label class="field">Primær farve<input name="primaryColor" type="color" value="#6b9e8a"></label>
+                    <label class="field">Accent farve<input name="accentColor" type="color" value="#6b9e8a"></label>
                     <label class="field">Header baggrund<input name="headerBg" type="color" value="#ffffff"></label>
                     <label class="field">Header tekst<input name="headerText" type="color" value="#111827"></label>
                   </div>
-                  <label class="field">Velkomstbesked<textarea name="welcomeMessage" maxlength="1000" placeholder="Hej! Jeg er G&A Consulting's AI-assistent. Hvad kan jeg hjælpe med?"></textarea></label>
+                  <label class="field">Velkomstbesked<textarea name="welcomeMessage" maxlength="1000" placeholder="Hvad kan jeg hjælpe med?"></textarea></label>
                   <label class="field">Chat placeholder<input name="chatPlaceholder" maxlength="200" autocomplete="off" placeholder="Spørg mig om noget..."></label>
                   <div class="actions spread">
                     <span class="char-count" id="theme-count" aria-live="polite">0 / 5000</span>
@@ -256,18 +256,6 @@
                   <button type="submit" class="secondary">Gem</button>
                 </div>
               </form>
-            </section>
-
-            <section class="card" aria-labelledby="personal-title">
-              <h2 id="personal-title">Personlige connectors</h2>
-              <p class="hint">Bestem hvilke tjenester brugerne selv må forbinde med deres egen konto. Slår du en fra, stopper den også for brugere, der allerede har forbundet.</p>
-              <div class="toggles" id="personal-connectors">
-                <label class="toggle"><input type="checkbox" value="outlook"><span><strong>Outlook</strong><small>Mail og kalender</small></span></label>
-                <label class="toggle"><input type="checkbox" value="slack"><span><strong>Slack</strong><small>Kanaler, søgning og beskeder</small></span></label>
-                <label class="toggle"><input type="checkbox" value="google"><span><strong>Google Workspace</strong><small>Gmail, kalender, Drive, kontakter og opgaver</small></span></label>
-                <label class="toggle"><input type="checkbox" value="github"><span><strong>GitHub</strong><small>Repositories, issues, pull requests og kodesøgning</small></span></label>
-                <label class="toggle"><input type="checkbox" value="economic"><span><strong>e-conomic</strong><small>Kunder, fakturaer og varer; kan oprette og bogføre fakturaer efter bekræftelse</small></span></label>
-              </div>
             </section>
           </div>
         </section>
@@ -326,7 +314,7 @@
         <section class="section" id="section-api" aria-labelledby="api-title" hidden>
           <header class="section-head">
             <h1 id="api-title">API &amp; integrationer</h1>
-            <p>AI-model, Anthropic API key og forbindelsen til Claude.</p>
+            <p>AI-model, Anthropic API key, forbindelsen til Claude og hvilke connectors brugerne må bruge.</p>
           </header>
           <p class="empty-state" data-needs-org>Vælg en organisation i menuen til venstre.</p>
           <div data-org-content>
@@ -389,6 +377,18 @@
                 </div>
                 <p class="hint">Forbindelsen testes, før den gemmes. Passwordet krypteres og vises aldrig igen.</p>
               </form>
+            </section>
+
+            <section class="card" aria-labelledby="personal-title">
+              <h2 id="personal-title">Personlige connectors</h2>
+              <p class="hint">Bestem hvilke tjenester brugerne selv må forbinde med deres egen konto. Slår du en fra, stopper den også for brugere, der allerede har forbundet.</p>
+              <div class="toggles" id="personal-connectors">
+                <label class="toggle"><input type="checkbox" value="outlook"><span><strong>Outlook</strong><small>Mail og kalender</small></span></label>
+                <label class="toggle"><input type="checkbox" value="slack"><span><strong>Slack</strong><small>Kanaler, søgning og beskeder</small></span></label>
+                <label class="toggle"><input type="checkbox" value="google"><span><strong>Google Workspace</strong><small>Gmail, kalender, Drive, kontakter og opgaver</small></span></label>
+                <label class="toggle"><input type="checkbox" value="github"><span><strong>GitHub</strong><small>Repositories, issues, pull requests og kodesøgning</small></span></label>
+                <label class="toggle"><input type="checkbox" value="economic"><span><strong>e-conomic</strong><small>Kunder, fakturaer og varer; kan oprette og bogføre fakturaer efter bekræftelse</small></span></label>
+              </div>
             </section>
           </div>
         </section>
