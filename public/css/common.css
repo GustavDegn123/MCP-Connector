@@ -1,4 +1,4 @@
-/* Delt af alle sider. Login-, OAuth- og landingssiden har egne farver (auth.css, oauth.css, landing.css). */
+/* Delt af alle sider. Login- og OAuth-siderne har egne farver (auth.css, oauth.css). */
 *, *::before, *::after { box-sizing: border-box; }
 
 /* App-tema for chat og indstillinger (sider med data-theme på <html>; theme-init.js sætter mørkt tema).

@@ -25,8 +25,8 @@ app.use(cookieParser());
 
 // Sider der kræver login (/chat, /settings, /admin, /login) før static, så de ikke serveres direkte.
 app.use(pagesRouter);
-// Landing page på GET /.
-app.use(express.static(PUBLIC_DIR));
+// CSS, JS og de offentlige sider (login, magic, OAuth). Landingssiden ligger i et separat projekt; "/" håndteres af pagesRouter.
+app.use(express.static(PUBLIC_DIR, { index: false }));
 
 app.get("/health", (_req, res) => {
   res.json({ status: "ok" });

@@ -145,7 +145,7 @@ authRouter.get("/login", (_req, res) => {
 
 authRouter.get("/logout", (_req, res) => {
   clearSessionCookie(res);
-  res.redirect("/");
+  res.redirect("/login");
 });
 
 // --- Connector: Outlook (Microsoft). Kræver session; tokens gemmes på den indloggede bruger ---

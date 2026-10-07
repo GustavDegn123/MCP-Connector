@@ -44,6 +44,16 @@ async function themedChatHtml(theme: OrganizationTheme): Promise<string> {
     .replace("</head>", `${themeScript}\n</head>`);
 }
 
+// Landingssiden er flyttet til et separat projekt: "/" sender til chatten, eller til login uden session.
+pagesRouter.get("/", async (req, res, next) => {
+  try {
+    res.set("Cache-Control", "no-store");
+    res.redirect((await getSessionUser(req)) ? "/chat" : "/login");
+  } catch (err) {
+    next(err);
+  }
+});
+
 // Sider der kræver login sendes videre til /login (magic link).
 pagesRouter.get("/chat", async (req, res, next) => {
   try {
