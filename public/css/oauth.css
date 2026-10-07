@@ -1,0 +1,94 @@
+/* Fælles lyst layout for OAuth-siderne (oauth-login, oauth-connect). */
+:root {
+  --bg: #f7fbfa;
+  --surface: #ffffff;
+  --text: #0f172a;
+  --muted: #64748b;
+  --accent: #0f766e;
+  --accent-hover: #115e59;
+  --accent-soft: rgba(20, 184, 166, 0.12);
+  --border: #d9e7e4;
+  --shadow: 0 20px 60px rgba(15, 23, 42, 0.08);
+  --error-bg: #fef2f2;
+  --error-border: #fecaca;
+  --error-text: #b91c1c;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(ellipse 75% 50% at 50% 0%, rgba(20, 184, 166, 0.16), transparent 70%),
+    var(--bg);
+  color: var(--muted);
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  height: 60px;
+  padding: 0 18px;
+  border-bottom: 1px solid rgba(15, 118, 110, 0.12);
+  background: rgba(255, 255, 255, 0.72);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.logo {
+  color: var(--text);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+
+main {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 44px 16px 88px;
+}
+
+/* Bredde og padding sættes pr. side. */
+.panel {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+h1 {
+  margin: 0;
+  color: var(--text);
+  font-size: 28px;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+
+.lead { margin: 8px 0 24px; }
+
+/* Margin sættes pr. side. */
+.notice {
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.notice[hidden] { display: none; }
+.notice.success { border: 1px solid rgba(15, 118, 110, 0.25); background: var(--accent-soft); color: var(--accent); }
+.notice.error { border: 1px solid var(--error-border); background: var(--error-bg); color: var(--error-text); }
+
+@media (min-width: 640px) {
+  header { padding: 0 24px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}

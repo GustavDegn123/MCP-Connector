@@ -1,0 +1,3 @@
+/* Delt af alle sider. Farver og fonts ligger pr. sidefamilie, da siderne har hver sit tema
+   (auth.css: mørk login/magic, oauth.css: lyse OAuth-sider, chat.css, admin.css, landing.css). */
+*, *::before, *::after { box-sizing: border-box; }
