@@ -24,6 +24,7 @@ import { iotTools } from "../connectors/iot/tools.js";
 import { fileTools } from "../connectors/files/tools.js";
 import { crossSystemTools } from "../connectors/cross-system/tools.js";
 import { presentationTools } from "../connectors/presentations/tools.js";
+import { connectionTools } from "../connectors/connections/tools.js";
 import type { ConnectorTool, ToolContext } from "./types.js";
 
 // --- Tool-katalog: én kilde til navn, beskrivelse, schema og implementation ---
@@ -51,6 +52,7 @@ export const allTools: ConnectorTool[] = [
   ...fileTools,
   ...crossSystemTools,
   ...presentationTools,
+  ...connectionTools,
 ];
 
 const toolsByName = new Map(allTools.map((tool) => [tool.name, tool]));

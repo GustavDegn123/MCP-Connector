@@ -1,12 +1,12 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { WebAPIPlatformError, WebClient } from "@slack/web-api";
-import { requireEnv, SERVER_URL } from "../../lib/env.js";
+import { requireEnv } from "../../lib/env.js";
 import { getLatestSlackToken, upsertSlackToken } from "../../db/supabase.js";
 
 // User scopes (ikke bot scopes): search:read findes kun som user scope.
 export const SLACK_USER_SCOPES = ["channels:history", "channels:read", "chat:write", "search:read", "users:read"];
 export const SLACK_CALLBACK_PATH = "/auth/slack/callback";
-export const SLACK_NOT_CONFIGURED = `Ingen Slack-forbindelse konfigureret. Forbind din Slack via ${SERVER_URL}/auth/slack/login.`;
+export const SLACK_NOT_CONFIGURED = "Ingen Slack-forbindelse. Forbind Slack via Forbindelser i topmenuen, eller brug connect_service for at få et forbindelseslink.";
 const STATE_TTL_MS = 10 * 60 * 1000;
 
 // --- Signeret state (som google/auth.ts): overlever på tværs af Fly-maskiner uden lager ---
@@ -104,7 +104,7 @@ export async function withSlackClient(userId: string, fn: (client: WebClient) =>
     if (err instanceof WebAPIPlatformError) {
       const code = err.data.error;
       if (code === "token_revoked" || code === "invalid_auth" || code === "account_inactive" || code === "token_expired") {
-        throw new Error(`Slack-forbindelsen virker ikke længere (${code}). Forbind igen via ${SERVER_URL}/auth/slack/login.`);
+        throw new Error(`Slack-forbindelsen virker ikke længere (${code}). Forbind igen via Forbindelser i topmenuen, eller brug connect_service for at få et forbindelseslink.`);
       }
       if (code === "missing_scope") {
         const needed = (err.data as { needed?: string }).needed;

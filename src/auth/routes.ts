@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import express, { Router, type Request } from "express";
+import express, { Router, type Request, type Response } from "express";
 import { CryptoProvider } from "@azure/msal-node";
 import * as z from "zod/v4";
 import { createMsalClient, SCOPES, toTokenSet } from "../connectors/microsoft/auth.js";
@@ -31,6 +31,7 @@ import {
 } from "../db/users.js";
 import type { PersonalConnector } from "../db/organizations.js";
 import { connectPageUrl, isPendingToken } from "./oauth.js";
+import { verifyConnectLink } from "./connect-link.js";
 
 function connectorAllowed(user: User, connector: PersonalConnector): boolean {
   return enabledPersonalConnectors(user).includes(connector);
@@ -41,12 +42,14 @@ function pendingParam(value: unknown): string | undefined {
 }
 
 // Startet med ?return=settings fra indstillingssiden: cookien husker det hen over providerens redirect.
+// "claude" sættes af forbindelseslinks fra MCP (connect_service), som ender på en "gå tilbage til Claude"-side.
 const RETURN_COOKIE = "connect_return";
 
 // Startet fra MCP-loginets connection-side: tilbage dertil; fra indstillinger: tilbage dertil; ellers til chatten.
 function connectDone(req: Request, pending: string | undefined, connector: PersonalConnector, status: string): string {
   if (pending) return connectPageUrl(pending, { [connector]: status });
   if (req.cookies?.[RETURN_COOKIE] === "settings") return `/settings?${connector}=${status}#connections`;
+  if (req.cookies?.[RETURN_COOKIE] === "claude") return `/auth/connect-done?${connector}=${status}`;
   return `/chat?${connector}=${status}`;
 }
 
@@ -63,6 +66,38 @@ function prunePendingConnects(): void {
   for (const [state, { createdAt }] of pendingConnects) {
     if (createdAt < cutoff) pendingConnects.delete(state);
   }
+}
+
+async function microsoftAuthUrl(userId: string, pending: string | undefined): Promise<string> {
+  prunePendingConnects();
+  const { verifier, challenge } = await crypto.generatePkceCodes();
+  const state = randomBytes(16).toString("hex");
+  pendingConnects.set(state, { verifier, userId, pending, createdAt: Date.now() });
+
+  return createMsalClient().getAuthCodeUrl({
+    scopes: SCOPES,
+    redirectUri: requireEnv("AZURE_REDIRECT_URI"),
+    responseMode: "query",
+    codeChallenge: challenge,
+    codeChallengeMethod: "S256",
+    state,
+    prompt: "select_account",
+  });
+}
+
+const economicCookieOptions = {
+  httpOnly: true,
+  secure: SERVER_URL.startsWith("https://"),
+  // lax: cookien sendes med, når e-conomic redirecter brugeren tilbage (top-level GET).
+  sameSite: "lax" as const,
+  path: "/auth/economic",
+};
+
+// Sætter den signerede state-cookie, der binder e-conomics redirect til brugeren, og returnerer install-URL'en.
+function startEconomicConnect(res: Response, userId: string, pending: string | undefined): string {
+  const state = signEconomicState({ userId, pending, exp: Date.now() + ECONOMIC_STATE_TTL_MS });
+  res.cookie(ECONOMIC_STATE_COOKIE, state, { ...economicCookieOptions, maxAge: ECONOMIC_STATE_TTL_MS });
+  return getEconomicInstallUrl();
 }
 
 export const authRouter = Router();
@@ -148,6 +183,53 @@ authRouter.get("/logout", (_req, res) => {
   res.redirect("/login");
 });
 
+// --- Forbindelseslinks fra MCP (connect_service): starter provider-flowet for brugeren i linket, uden session ---
+
+authRouter.get("/connect-link", async (req, res, next) => {
+  try {
+    res.set("Cache-Control", "no-store");
+    res.set("Referrer-Policy", "no-referrer");
+    const link = verifyConnectLink(req.query.token);
+    if (!link) {
+      res.status(400).type("text").send("Linket er udløbet eller ugyldigt. Bed Claude om et nyt forbindelseslink.");
+      return;
+    }
+    const user = await getUserByEmail(link.userId);
+    if (!hasAccess(user) || !connectorAllowed(user, link.connector)) {
+      res.status(403).type("text").send(personalConnectorDisabledMessage(link.connector));
+      return;
+    }
+
+    const options = { httpOnly: true, sameSite: "lax" as const, secure: SERVER_URL.startsWith("https://"), path: "/", maxAge: STATE_TTL_MS };
+    res.cookie(RETURN_COOKIE, "claude", options);
+
+    switch (link.connector) {
+      case "outlook":
+        res.redirect(await microsoftAuthUrl(user.email, undefined));
+        return;
+      case "google":
+        res.redirect(getGoogleAuthUrl(user.email, undefined));
+        return;
+      case "slack":
+        res.redirect(getSlackAuthUrl(user.email, SERVER_URL, undefined));
+        return;
+      case "github":
+        res.redirect(getGitHubAuthUrl(user.email, SERVER_URL, undefined));
+        return;
+      case "economic":
+        res.redirect(startEconomicConnect(res, user.email, undefined));
+        return;
+    }
+  } catch (err) {
+    next(err);
+  }
+});
+
+authRouter.get("/connect-done", (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.sendFile(path.join(PUBLIC_DIR, "connect-done.html"));
+});
+
 // --- Connector: Outlook (Microsoft). Kræver session; tokens gemmes på den indloggede bruger ---
 
 authRouter.get("/microsoft/connect", async (req, res, next) => {
@@ -162,21 +244,7 @@ authRouter.get("/microsoft/connect", async (req, res, next) => {
       return;
     }
 
-    prunePendingConnects();
-    const { verifier, challenge } = await crypto.generatePkceCodes();
-    const state = randomBytes(16).toString("hex");
-    pendingConnects.set(state, { verifier, userId: user.email, pending: pendingParam(req.query.pending), createdAt: Date.now() });
-
-    const url = await createMsalClient().getAuthCodeUrl({
-      scopes: SCOPES,
-      redirectUri: requireEnv("AZURE_REDIRECT_URI"),
-      responseMode: "query",
-      codeChallenge: challenge,
-      codeChallengeMethod: "S256",
-      state,
-      prompt: "select_account",
-    });
-    res.redirect(url);
+    res.redirect(await microsoftAuthUrl(user.email, pendingParam(req.query.pending)));
   } catch (err) {
     next(err);
   }
@@ -194,17 +262,19 @@ authRouter.get("/callback", async (req, res, next) => {
       return;
     }
 
-    const user = await getSessionUser(req);
-    if (!user) {
-      res.redirect("/login");
-      return;
-    }
-    if (!code || !pending || pending.userId !== user.email) {
+    if (!code || !pending) {
       res.redirect(connectDone(req, pending?.pending, "outlook", "error"));
       return;
     }
-    // Kan være slået fra, mens brugeren var hos Microsoft.
-    if (!connectorAllowed(user, "outlook")) {
+    // Flowet kan være startet fra et forbindelseslink uden session; er der en session, skal den tilhøre samme bruger.
+    const sessionUser = await getSessionUser(req);
+    if (sessionUser && sessionUser.email !== pending.userId) {
+      res.redirect(connectDone(req, pending.pending, "outlook", "error"));
+      return;
+    }
+    // Kan være slået fra (eller brugeren deaktiveret), mens brugeren var hos Microsoft.
+    const user = await getUserByEmail(pending.userId);
+    if (!hasAccess(user) || !connectorAllowed(user, "outlook")) {
       res.status(403).type("text").send(personalConnectorDisabledMessage("outlook"));
       return;
     }
@@ -424,14 +494,6 @@ authRouter.get("/github/callback", async (req, res, next) => {
 
 // --- Connector: e-conomic. Ingen code exchange: e-conomic sender kundens grant token direkte som ?token= ---
 
-const economicCookieOptions = {
-  httpOnly: true,
-  secure: SERVER_URL.startsWith("https://"),
-  // lax: cookien sendes med, når e-conomic redirecter brugeren tilbage (top-level GET).
-  sameSite: "lax" as const,
-  path: "/auth/economic",
-};
-
 authRouter.get("/economic/login", async (req, res, next) => {
   try {
     const user = await getSessionUser(req);
@@ -443,9 +505,7 @@ authRouter.get("/economic/login", async (req, res, next) => {
       res.status(403).type("text").send(personalConnectorDisabledMessage("economic"));
       return;
     }
-    const state = signEconomicState({ userId: user.email, pending: pendingParam(req.query.pending), exp: Date.now() + ECONOMIC_STATE_TTL_MS });
-    res.cookie(ECONOMIC_STATE_COOKIE, state, { ...economicCookieOptions, maxAge: ECONOMIC_STATE_TTL_MS });
-    res.redirect(getEconomicInstallUrl());
+    res.redirect(startEconomicConnect(res, user.email, pendingParam(req.query.pending)));
   } catch (err) {
     next(err);
   }
@@ -456,16 +516,18 @@ authRouter.get("/economic/callback", async (req, res, next) => {
     const pending = verifyEconomicState(req.cookies?.[ECONOMIC_STATE_COOKIE]);
     res.clearCookie(ECONOMIC_STATE_COOKIE, economicCookieOptions);
 
-    const user = await getSessionUser(req);
-    if (!user) {
-      res.redirect("/login");
+    // Kun et flow, som er startet her (state-cookien), må gemme et token (se EconomicState).
+    if (!pending) {
+      res.redirect(connectDone(req, undefined, "economic", "expired"));
       return;
     }
-    // Kun et flow, som denne bruger selv har startet her, må gemme et token (se EconomicState).
-    if (!pending || pending.userId !== user.email) {
-      res.redirect(connectDone(req, pending?.pending, "economic", "expired"));
+    // Flowet kan være startet fra et forbindelseslink uden session; er der en session, skal den tilhøre samme bruger.
+    const sessionUser = await getSessionUser(req);
+    if (sessionUser && sessionUser.email !== pending.userId) {
+      res.redirect(connectDone(req, pending.pending, "economic", "expired"));
       return;
     }
+    const user = await getUserByEmail(pending.userId);
 
     const token = req.query.token;
     if (typeof token !== "string" || !token.trim() || token.length > 512) {

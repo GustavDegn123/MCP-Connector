@@ -5,7 +5,7 @@ import { supabase } from "../../db/supabase.js";
 // repo giver læse- og skriveadgang til private repos (nødvendigt for issues og kodesøgning).
 export const GITHUB_SCOPES = ["repo", "read:org", "read:user"];
 export const GITHUB_CALLBACK_PATH = "/auth/github/callback";
-export const GITHUB_NOT_CONNECTED = "Ingen GitHub-forbindelse. Forbind din GitHub-konto via Forbindelser i topmenuen.";
+export const GITHUB_NOT_CONNECTED = "Ingen GitHub-forbindelse. Forbind din GitHub-konto via Forbindelser i topmenuen, eller brug connect_service for at få et forbindelseslink.";
 const GITHUB_RECONNECT = `Forbind igen via ${SERVER_URL}/auth/github/login.`;
 const API = "https://api.github.com";
 const STATE_TTL_MS = 10 * 60 * 1000;

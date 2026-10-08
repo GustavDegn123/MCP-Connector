@@ -4,7 +4,7 @@ import { decryptSecret, encryptSecret } from "../../lib/encryption.js";
 import { requireEnv, SERVER_URL } from "../../lib/env.js";
 export { encryptSecret } from "../../lib/encryption.js";
 
-export const ECONOMIC_NOT_CONNECTED = "Ingen e-conomic-forbindelse. Forbind e-conomic med dine API-tokens via Forbindelser i topmenuen.";
+export const ECONOMIC_NOT_CONNECTED = "Ingen e-conomic-forbindelse. Forbind e-conomic via Forbindelser i topmenuen, eller brug connect_service for at få et forbindelseslink.";
 const API = "https://restapi.e-conomic.com";
 const REQUEST_TIMEOUT_MS = 15_000;
 export const DEFAULT_PAGE_SIZE = 20;

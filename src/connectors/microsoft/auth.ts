@@ -5,7 +5,7 @@ import {
   type AuthenticationResult,
 } from "@azure/msal-node";
 import { Client } from "@microsoft/microsoft-graph-client";
-import { requireEnv, SERVER_URL } from "../../lib/env.js";
+import { requireEnv } from "../../lib/env.js";
 import { getTokens, upsertTokens } from "../../db/supabase.js";
 
 const TENANT_ID = process.env.AZURE_TENANT_ID || "consumers";
@@ -96,7 +96,7 @@ export function createGraphClient(accessToken: string): Client {
   });
 }
 
-export const OUTLOOK_NOT_CONNECTED = `Ingen Outlook-forbindelse. Forbind Outlook via ${SERVER_URL}/auth/microsoft/connect.`;
+export const OUTLOOK_NOT_CONNECTED = "Ingen Microsoft 365-forbindelse. Forbind Outlook via Forbindelser i topmenuen, eller brug connect_service for at få et forbindelseslink.";
 
 // Outlook er en valgfri connector: tools fanger denne fejl og svarer med OUTLOOK_NOT_CONNECTED.
 export class OutlookNotConnectedError extends Error {

@@ -12,7 +12,7 @@ export const GOOGLE_SCOPES = [
   "https://www.googleapis.com/auth/tasks",
 ];
 export const GOOGLE_CALLBACK_PATH = "/auth/google/callback";
-export const GOOGLE_NOT_CONNECTED = "Ingen Google-forbindelse. Forbind din Google-konto via Forbindelser i topmenuen.";
+export const GOOGLE_NOT_CONNECTED = "Ingen Google-forbindelse. Forbind din Google-konto via Forbindelser i topmenuen, eller brug connect_service for at få et forbindelseslink.";
 const GOOGLE_RECONNECT = `Forbind igen via ${SERVER_URL}/auth/google/login.`;
 
 const STATE_TTL_MS = 10 * 60 * 1000;
