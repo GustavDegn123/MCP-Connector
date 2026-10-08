@@ -1,33 +1,21 @@
-import { createHash, randomBytes } from "node:crypto";
-import { mkdir, readdir, stat, unlink, writeFile } from "node:fs/promises";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { randomBytes } from "node:crypto";
 import JSZip from "jszip";
 import * as pptxgen from "pptxgenjs";
 import * as z from "zod/v4";
 import { type ConnectorTool, defineOpenTool } from "../../tools/types.js";
 import { DEFAULT_TIME_ZONE } from "../../lib/format.js";
 import { SERVER_URL } from "../../lib/env.js";
+import { deletePresentationsBefore, savePresentation } from "../../db/presentations.js";
+import { getUserByEmail } from "../../db/users.js";
 
 // generate_presentation: AI'en beslutter indholdet og sender strukturerede slides; toolet laver kun PowerPoint-filen.
-// Filerne gemmes pr. bruger og serveres af api/presentations.ts, som kræver login og kun giver ejeren adgang.
-
-// Ligger ved siden af dist/ og src/ (samme mønster som public/); kan flyttes med PRESENTATIONS_DIR.
-export const PRESENTATIONS_DIR = process.env.PRESENTATIONS_DIR
-  ?? path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "presentations");
-
-export const PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+// Filerne gemmes i Supabase Storage (db/presentations.ts) og serveres af api/presentations.ts, som kræver login og kun giver ejeren adgang.
 
 // Gamle præsentationer ryddes op, når brugeren laver en ny.
 const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
 // Filnavnet: dato, slug af titlen og et tilfældigt suffix, så URL'en ikke kan gættes.
 export const PRESENTATION_FILE = /^\d{4}-\d{2}-\d{2}-[a-z0-9-]{1,60}-[a-f0-9]{8}\.pptx$/;
-
-// Mappenavnet afslører ikke emailen.
-export function ownerDir(userId: string): string {
-  return path.join(PRESENTATIONS_DIR, createHash("sha256").update(userId.trim().toLowerCase()).digest("hex").slice(0, 24));
-}
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 
@@ -234,27 +222,18 @@ export async function buildPresentation({ title, slides, theme, companyName }: P
 
 // --- Gem og returnér ---
 
-async function pruneOld(dir: string): Promise<void> {
-  const cutoff = Date.now() - MAX_AGE_MS;
-  const names = await readdir(dir).catch(() => [] as string[]);
-  await Promise.all(
-    names.filter((n) => PRESENTATION_FILE.test(n) || n.endsWith(".html")).map(async (n) => {
-      const file = path.join(dir, n);
-      if ((await stat(file)).mtimeMs < cutoff) await unlink(file).catch(() => undefined);
-    }),
-  );
-}
-
 export async function generatePresentation(userId: string, input: PresentationInput): Promise<string> {
+  // userId er brugerens email; Storage-stien og ejerskabet bruger users.id og org_id.
+  const user = await getUserByEmail(userId);
+  if (!user) throw new Error("Brugeren findes ikke, så præsentationen kan ikke gemmes.");
+
   const now = new Date();
   const day = new Intl.DateTimeFormat("sv-SE", { timeZone: DEFAULT_TIME_ZONE }).format(now);
   const fileName = `${day}-${slugify(input.title)}-${randomBytes(4).toString("hex")}.pptx`;
   const { buffer, slideCount } = await buildPresentation(input, now);
-  const dir = ownerDir(userId);
-  await mkdir(dir, { recursive: true });
-  await writeFile(path.join(dir, fileName), buffer);
+  await savePresentation({ id: user.id, email: user.email, orgId: user.orgId }, { fileName, title: input.title, slideCount, buffer });
   // Oprydning må ikke få værktøjet til at fejle.
-  pruneOld(dir).catch((err) => console.error("Kunne ikke rydde gamle præsentationer op:", err));
+  deletePresentationsBefore(user.id, new Date(now.getTime() - MAX_AGE_MS)).catch((err) => console.error("Kunne ikke rydde gamle præsentationer op:", err));
 
   return JSON.stringify(
     {

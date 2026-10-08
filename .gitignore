@@ -1,5 +1,3 @@
 node_modules/
 dist/
 .env
-# Genererede præsentationer (generate_presentation)
-/presentations/
