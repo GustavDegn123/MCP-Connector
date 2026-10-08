@@ -5,9 +5,9 @@ import express, { Router, type Request, type Response } from "express";
 import type { OAuthMetadata } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
 import { SERVER_URL } from "../lib/env.js";
-import { sendMagicLinkEmail } from "../lib/email.js";
+import { sendLoginCode, verifyLoginCode } from "./email-otp.js";
 import { getSessionUser, setSessionCookie } from "./session.js";
-import { getConnectorStatus, getUserByEmail, hasAccess, updateLastLogin, type User } from "../db/users.js";
+import { getConnectorStatus, getUserByEmail, hasAccess, normalizeEmail, updateLastLogin, type User } from "../db/users.js";
 import {
   consumeOAuthPending,
   createClient,
@@ -31,7 +31,8 @@ const SCOPES = ["outlook"];
 // Refresh tokens ligger i mcp_tokens ved siden af access tokens; denne scope adskiller dem.
 export const REFRESH_SCOPE = "mcp:refresh";
 
-const MAGIC_LINK_TTL_MS = 15 * 60 * 1000;
+// Gyldighed for en login-anmodning, til koden fra mailen er indtastet.
+const LOGIN_CODE_TTL_MS = 15 * 60 * 1000;
 // Efter login: tid til at forbinde services, før brugeren skal starte forfra fra Claude.
 const CONNECT_TTL_MS = 60 * 60 * 1000;
 const CODE_TTL_MS = 10 * 60 * 1000;
@@ -269,7 +270,7 @@ oauthRouter.post("/oauth/register", async (req, res, next) => {
   }
 });
 
-// --- Login (identitet) med magic link ---
+// --- Login (identitet) med engangskode på mail via Supabase Auth ---
 
 // Viser email-login; oauth-login.html lægger Claudes parametre i skjulte felter fra query-strengen.
 oauthRouter.get("/oauth/authorize", async (req, res, next) => {
@@ -315,45 +316,82 @@ oauthRouter.post("/oauth/send-magic-link", async (req, res, next) => {
       return;
     }
 
-    const token = randomUUID();
-    await createOAuthPending(hashToken(token), user.email, result.params, new Date(Date.now() + MAGIC_LINK_TTL_MS));
+    const sent = await sendLoginCode(user.email);
+    if (!sent.ok) {
+      const message = sent.reason === "rate_limited"
+        ? "Der er sendt for mange koder. Vent lidt, og prøv igen."
+        : "Koden kunne ikke sendes. Kontakt din administrator.";
+      res.status(sent.reason === "rate_limited" ? 429 : 502).json({ success: false, message });
+      return;
+    }
 
-    const url = new URL("/oauth/magic", SERVER_URL);
-    url.searchParams.set("token", token);
-    // Fallback hvis emailen ikke når frem: linket står i serverloggen.
-    console.log("MCP magic link:", url.href);
-    const { sent } = await sendMagicLinkEmail(user.email, url.href, "login");
-    res.json({ success: true, emailSent: sent });
+    // Pending-tokenet holdes af browseren; det kan først bruges, når koden fra mailen er verificeret.
+    const token = randomUUID();
+    await createOAuthPending(hashToken(token), user.email, result.params, new Date(Date.now() + LOGIN_CODE_TTL_MS));
+    res.json({ success: true, pending: token });
   } catch (err) {
     next(err);
   }
 });
 
-// GET viser kun en "Log ind"-knap; tokenet bruges først ved POST. Ellers ville link-scannere i mail
-// (fx Outlook Safe Links) bruge engangslinket, før personen selv klikker.
-oauthRouter.get("/oauth/magic", (_req, res) => {
-  res.set("Cache-Control", "no-store");
-  res.set("Referrer-Policy", "no-referrer");
-  res.sendFile(path.join(PUBLIC_DIR, "magic.html"));
+// Forkerte koder pr. login-anmodning; derefter skal brugeren starte forfra. In-memory er nok med én instans.
+const MAX_CODE_ATTEMPTS = 5;
+const failedCodeAttempts = new Map<string, { count: number; expiresAt: number }>();
+
+function registerFailedAttempt(tokenHash: string): number {
+  const now = Date.now();
+  for (const [key, entry] of failedCodeAttempts) {
+    if (entry.expiresAt <= now) failedCodeAttempts.delete(key);
+  }
+  const entry = failedCodeAttempts.get(tokenHash) ?? { count: 0, expiresAt: now + LOGIN_CODE_TTL_MS };
+  entry.count += 1;
+  failedCodeAttempts.set(tokenHash, entry);
+  return entry.count;
+}
+
+const verifyCodeSchema = z.object({
+  email: z.email().max(320),
+  pending: z.string().refine(isPendingToken),
+  code: z.string().trim().regex(/^\d{6,10}$/),
 });
 
-oauthRouter.post("/oauth/magic", express.urlencoded({ extended: false }), async (req, res, next) => {
+oauthRouter.post("/oauth/verify-code", async (req, res, next) => {
   try {
     res.set("Cache-Control", "no-store");
-    const token = req.body?.token;
-    const pending = isPendingToken(token) ? await consumeOAuthPending(hashToken(token), new Date(Date.now() + CONNECT_TTL_MS)) : null;
-    if (!pending) {
-      res.status(400).type("text").send("Login-linket er udløbet eller allerede brugt. Start forfra fra Claude.");
+    const parsed = verifyCodeSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ success: false, message: "Skriv koden fra mailen." });
+      return;
+    }
+    const { email, pending: token, code } = parsed.data;
+    const tokenHash = hashToken(token);
+
+    if ((failedCodeAttempts.get(tokenHash)?.count ?? 0) >= MAX_CODE_ATTEMPTS) {
+      res.status(400).json({ success: false, restart: true, message: "For mange forkerte forsøg. Start forfra fra Claude." });
+      return;
+    }
+    if (!(await verifyLoginCode(email, code))) {
+      const attempts = registerFailedAttempt(tokenHash);
+      const restart = attempts >= MAX_CODE_ATTEMPTS;
+      res.status(400).json({
+        success: false,
+        restart,
+        message: restart ? "For mange forkerte forsøg. Start forfra fra Claude." : "Koden er forkert eller udløbet.",
+      });
+      return;
+    }
+    failedCodeAttempts.delete(tokenHash);
+
+    // Koden beviser ejerskab af emailen; anmodningen skal være oprettet for netop den email.
+    const pending = await consumeOAuthPending(tokenHash, new Date(Date.now() + CONNECT_TTL_MS));
+    if (!pending || normalizeEmail(pending.email) !== normalizeEmail(email)) {
+      res.status(400).json({ success: false, restart: true, message: "Login-anmodningen er udløbet eller allerede brugt. Start forfra fra Claude." });
       return;
     }
 
     const user = await getUserByEmail(pending.email);
     if (!hasAccess(user)) {
-      redirectWith(res, pending.params.redirectUri, {
-        error: "access_denied",
-        error_description: "Email not authorized",
-        state: pending.params.state,
-      });
+      res.status(403).json({ success: false, restart: true, message: "Denne email har ikke adgang. Kontakt din administrator." });
       return;
     }
 
@@ -361,12 +399,10 @@ oauthRouter.post("/oauth/magic", express.urlencoded({ extended: false }), async 
     setSessionCookie(res, user.email, user.orgId);
     await updateLastLogin(user.email);
 
+    // Browseren navigerer selv videre, så redirecten tilbage til Claude sker top-level og ikke inde i fetch.
     const status = await connectionStatus(user.email);
-    if (status.outlook || status.google || status.slack || status.github) {
-      await completeAuthorization(res, token, user.email);
-      return;
-    }
-    res.redirect(connectPageUrl(token));
+    const hasConnection = status.outlook || status.google || status.slack || status.github;
+    res.json({ success: true, redirect: hasConnection ? `/oauth/complete?pending=${token}` : connectPageUrl(token) });
   } catch (err) {
     next(err);
   }

@@ -18,7 +18,7 @@
   <main>
     <section class="panel" aria-labelledby="title">
       <h1 id="title">Log ind</h1>
-      <p class="lead">Vi sender dig et link, så du kan forbinde Claude uden password.</p>
+      <p class="lead" id="lead">Vi sender dig en engangskode på mail, så du kan forbinde Claude uden password.</p>
 
       <form id="form" novalidate>
         <label for="email">Email</label>
@@ -30,11 +30,18 @@
         <input type="hidden" name="code_challenge">
         <input type="hidden" name="code_challenge_method">
         <input type="hidden" name="scope">
-        <button type="submit" id="submit">Send login-link</button>
+        <button type="submit" id="submit">Send kode</button>
+      </form>
+
+      <form id="code-form" novalidate hidden>
+        <label for="code">Kode fra mailen</label>
+        <input id="code" name="code" type="text" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]*" maxlength="10" placeholder="123456" required>
+        <button type="submit" id="code-submit">Log ind</button>
+        <button type="button" class="link" id="change-email">Brug en anden email</button>
       </form>
 
       <p class="notice" id="notice" role="status" hidden></p>
-      <p class="foot">Åbn linket i denne browser for at fortsætte til Claude.</p>
+      <p class="foot">Koden udløber efter kort tid. Hold denne side åben, mens du henter den.</p>
     </section>
   </main>
 
