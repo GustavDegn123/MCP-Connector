@@ -121,6 +121,7 @@ export const tasksTools: ConnectorTool[] = [
   }),
   defineTool({
     name: "create_task",
+    auditAction: "task.create",
     description: "Opretter en ny opgave i en To Do-liste",
     schema: createTaskSchema,
     annotations: { destructiveHint: false, openWorldHint: true },
@@ -128,6 +129,7 @@ export const tasksTools: ConnectorTool[] = [
   }),
   defineTool({
     name: "complete_task",
+    auditAction: "task.complete",
     description: "Markerer en To Do-opgave som fuldført",
     schema: completeTaskSchema,
     annotations: { destructiveHint: false },

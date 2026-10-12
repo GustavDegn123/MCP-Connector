@@ -93,10 +93,10 @@ export function createSlackClient(token: string): WebClient {
   return new WebClient(token, { retryConfig: { retries: 2 }, timeout: 15_000 });
 }
 
-// Kører fn med brugerens Slack-klient; returnerer SLACK_NOT_CONFIGURED hvis brugeren ikke har forbundet Slack.
+// Kører fn med brugerens Slack-klient; kaster SLACK_NOT_CONFIGURED hvis brugeren ikke har forbundet Slack.
 export async function withSlackClient(userId: string, fn: (client: WebClient) => Promise<string>): Promise<string> {
   const token = await getSlackToken(userId);
-  if (!token) return SLACK_NOT_CONFIGURED;
+  if (!token) throw new Error(SLACK_NOT_CONFIGURED);
 
   try {
     return await fn(createSlackClient(token));

@@ -5,7 +5,7 @@ export type Plan = "trial" | "starter" | "professional" | "enterprise";
 export type ConnectorType = "sql_server" | "outlook_shared" | "slack_shared" | "custom_api";
 
 // Connectors som brugerne selv forbinder med deres egen konto; org admin bestemmer hvilke der er tilladt.
-export const PERSONAL_CONNECTORS = ["outlook", "slack", "google", "github", "economic"] as const;
+export const PERSONAL_CONNECTORS = ["outlook", "slack", "google", "github", "economic", "resights"] as const;
 export type PersonalConnector = (typeof PERSONAL_CONNECTORS)[number];
 
 export function isPersonalConnector(value: unknown): value is PersonalConnector {

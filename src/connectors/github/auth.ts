@@ -131,10 +131,10 @@ export async function githubRequest<T>(
   return (await response.json()) as T;
 }
 
-// Kører fn med brugerens GitHub-token; returnerer GITHUB_NOT_CONNECTED hvis brugeren ikke har forbundet GitHub.
+// Kører fn med brugerens GitHub-token; kaster GITHUB_NOT_CONNECTED hvis brugeren ikke har forbundet GitHub.
 export async function withGitHubToken(userId: string, fn: (token: string) => Promise<string>): Promise<string> {
   const token = await getGitHubToken(userId);
-  if (!token) return GITHUB_NOT_CONNECTED;
+  if (!token) throw new Error(GITHUB_NOT_CONNECTED);
 
   try {
     return await fn(token);

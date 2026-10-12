@@ -211,7 +211,8 @@ function defineGitHubTool<S extends z.ZodObject>(tool: ToolSpec<S, string>): Con
     run: async (ctx, input) => {
       const args = tool.schema.parse(input);
       const blocked = await personalConnectorBlocked(ctx.userId, "github");
-      return blocked ?? withGitHubToken(ctx.userId, (token) => tool.run(token, args));
+      if (blocked) throw new Error(blocked);
+      return withGitHubToken(ctx.userId, (token) => tool.run(token, args));
     },
   };
 }
@@ -254,6 +255,7 @@ export const githubTools: ConnectorTool[] = [
   }),
   defineGitHubTool({
     name: "create_issue",
+    auditAction: "issue.create",
     description: "Opretter et issue i et GitHub-repository",
     schema: createIssueSchema,
     annotations: { destructiveHint: false, openWorldHint: true },

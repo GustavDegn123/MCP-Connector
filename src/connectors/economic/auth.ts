@@ -213,10 +213,10 @@ export async function testEconomicTokens(tokens: EconomicTokens): Promise<{ succ
   }
 }
 
-// Kører fn med en klient for brugerens e-conomic-aftale; returnerer ECONOMIC_NOT_CONNECTED hvis brugeren ikke har forbundet e-conomic.
+// Kører fn med en klient for brugerens e-conomic-aftale; kaster ECONOMIC_NOT_CONNECTED hvis brugeren ikke har forbundet e-conomic.
 export async function withEconomicClient(userId: string, fn: (client: EconomicClient) => Promise<string>): Promise<string> {
   const tokens = await getEconomicTokens(userId);
-  if (!tokens) return ECONOMIC_NOT_CONNECTED;
+  if (!tokens) throw new Error(ECONOMIC_NOT_CONNECTED);
 
   try {
     return await fn(createEconomicClient(tokens));

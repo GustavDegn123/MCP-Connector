@@ -250,6 +250,7 @@ export async function generatePresentation(userId: string, input: PresentationIn
 export const presentationTools: ConnectorTool[] = [
   defineOpenTool({
     name: "generate_presentation",
+    auditAction: "presentation.create",
     description:
       "Genererer en PowerPoint-præsentation (.pptx) baseret på data fra samtalen. Kan bruges efter en søgning, kundeopsummering eller anden dataindsamling. Returnerer et download-link til filen, som kan åbnes i PowerPoint, Keynote eller Google Slides.",
     schema: generatePresentationSchema,

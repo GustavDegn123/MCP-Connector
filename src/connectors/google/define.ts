@@ -10,7 +10,8 @@ export function defineGoogleTool<S extends z.ZodObject>(tool: ToolSpec<S, Google
     run: async (ctx, input) => {
       const args = tool.schema.parse(input);
       const blocked = await personalConnectorBlocked(ctx.userId, "google");
-      return blocked ?? withGoogleClient(ctx.userId, (auth) => tool.run(auth, args));
+      if (blocked) throw new Error(blocked);
+      return withGoogleClient(ctx.userId, (auth) => tool.run(auth, args));
     },
   };
 }

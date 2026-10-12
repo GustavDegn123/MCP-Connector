@@ -90,6 +90,7 @@ export const googleTasksTools: ConnectorTool[] = [
   }),
   defineGoogleTool({
     name: "create_google_task",
+    auditAction: "task.create",
     description: "Opretter en Google Tasks opgave",
     schema: createGoogleTaskSchema,
     annotations: { destructiveHint: false, openWorldHint: true },

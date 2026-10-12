@@ -1595,8 +1595,9 @@ function renderConnectors(connectors, enabled = []) {
     if (link) link.hidden = !canConnect;
   };
   if (!connectors) {
-    for (const key of ["outlook", "slack", "google", "github", "economic", "sql"]) set(key, false, "Kunne ikke hente status", false);
+    for (const key of ["outlook", "slack", "google", "github", "economic", "resights", "sql"]) set(key, false, "Kunne ikke hente status", false);
     $("economic-disconnect").hidden = true;
+    $("resights-disconnect").hidden = true;
     return;
   }
   const DISABLED = "Ikke aktiveret af din organisation";
@@ -1630,6 +1631,14 @@ function renderConnectors(connectors, enabled = []) {
   } else {
     set("economic", false, DISABLED, false);
     $("economic-disconnect").hidden = true;
+  }
+  const resights = connectors.resights || {};
+  if (enabled.includes("resights")) {
+    set("resights", Boolean(resights.connected), resights.connected ? resights.email || "Forbundet" : "Ikke forbundet", !resights.connected);
+    $("resights-disconnect").hidden = !resights.connected;
+  } else {
+    set("resights", false, DISABLED, false);
+    $("resights-disconnect").hidden = true;
   }
   const sql = connectors.sql || {};
   const sqlText = sql.shared ? `${sql.sharedName || "SQL Server"} · Delt af din organisation` : sql.personal ? "Personlig forbindelse" : "Sættes op af administrator";
@@ -1698,8 +1707,8 @@ fetch("/api/me")
     const enabled = data.enabledPersonalConnectors || [];
     renderConnectors(data.connectors, enabled);
     const c = data.connectors;
-    if (c && !c.outlook && !c.slack?.connected && !c.google?.connected && !c.github?.connected && !c.economic?.connected && !c.sql?.personal && !c.sql?.shared) {
-      const names = enabled.map((k) => ({ outlook: "Outlook", slack: "Slack", google: "Google", github: "GitHub", economic: "e-conomic" })[k]).filter(Boolean);
+    if (c && !c.outlook && !c.slack?.connected && !c.google?.connected && !c.github?.connected && !c.economic?.connected && !c.resights?.connected && !c.sql?.personal && !c.sql?.shared) {
+      const names = enabled.map((k) => ({ outlook: "Outlook", slack: "Slack", google: "Google", github: "GitHub", economic: "e-conomic", resights: "Resights" })[k]).filter(Boolean);
       $("welcome-hint").textContent = names.length
         ? `Tip: Forbind ${names.join(" eller ")} under Forbindelser nederst i sidepanelet for at komme i gang.`
         : "Din organisation har endnu ikke slået nogen forbindelser til – men du kan altid bede mig læse en webside.";
@@ -1844,6 +1853,18 @@ $("economic-disconnect").addEventListener("click", async () => {
   }
 });
 
+$("resights-disconnect").addEventListener("click", async () => {
+  if (!window.confirm("Afbryd forbindelsen til Resights? Dine tokens slettes.")) return;
+  try {
+    const res = await fetch("/api/connections/resights", { method: "DELETE" });
+    if (!res.ok) throw new Error();
+    toast("Resights-forbindelsen er afbrudt.");
+    refreshConnectors();
+  } catch {
+    toast("Kunne ikke afbryde Resights-forbindelsen.", "error");
+  }
+});
+
 const RESULT_MESSAGES = {
   outlook: {
     connected: ["success", "Microsoft 365 er forbundet. Du kan nu spørge til mail, kalender, filer, kontakter og opgaver."],
@@ -1871,6 +1892,9 @@ const RESULT_MESSAGES = {
     cancelled: ["error", "Forbindelsen til e-conomic blev annulleret."],
     expired: ["error", "e-conomic-forbindelsen skal startes fra Forbindelser. Prøv igen derfra."],
     error: ["error", "e-conomic-forbindelsen fejlede. Prøv igen via Forbindelser."],
+  },
+  resights: {
+    connected: ["success", "Resights er forbundet. Du kan nu spørge til ejendomme, ejere, handler og virksomheder."],
   },
   error: { admin: ["error", "Admin-siden kræver administrator-adgang."] },
 };

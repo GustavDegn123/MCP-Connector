@@ -199,6 +199,7 @@ export const gmailTools: ConnectorTool[] = [
   }),
   defineGoogleTool({
     name: "send_gmail",
+    auditAction: "email.send",
     description: "Sender en mail via Gmail",
     schema: sendGmailSchema,
     annotations: { destructiveHint: false, openWorldHint: true },

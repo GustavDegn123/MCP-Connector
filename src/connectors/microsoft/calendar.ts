@@ -173,6 +173,7 @@ export const calendarTools: ConnectorTool[] = [
   }),
   defineTool({
     name: "create_event",
+    auditAction: "calendar.create",
     description: "Opretter en ny kalenderbegivenhed",
     schema: createEventSchema,
     annotations: { destructiveHint: false, openWorldHint: true },

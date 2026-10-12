@@ -152,6 +152,7 @@ export const googleCalendarTools: ConnectorTool[] = [
   }),
   defineGoogleTool({
     name: "create_google_event",
+    auditAction: "calendar.create",
     description: "Opretter en Google Calendar begivenhed",
     schema: createGoogleEventSchema,
     annotations: { destructiveHint: false, openWorldHint: true },

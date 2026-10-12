@@ -1,0 +1,86 @@
+import { logAudit, sanitizeForAudit } from "../db/audit.js";
+import { getUserByEmail } from "../db/users.js";
+import type { ConnectorTool, ToolContext } from "./types.js";
+
+const MAX_OUTPUT_CHARS = 10 * 1024;
+
+// Læsende tools logges ikke, medmindre de eksplicit har en auditAction.
+export function isAudited(tool: ConnectorTool): boolean {
+  return Boolean(tool.auditAction) || tool.annotations?.readOnlyHint !== true;
+}
+
+// Toolene returnerer tekst; JSON gemmes som objekt, så det kan søges i, ellers som { text }.
+function outputForAudit(output: string): Record<string, unknown> {
+  if (output.length > MAX_OUTPUT_CHARS) return { text: output.slice(0, MAX_OUTPUT_CHARS), truncated: true, length: output.length };
+  try {
+    const parsed: unknown = JSON.parse(output);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return sanitizeForAudit(parsed as Record<string, unknown>);
+    return { value: sanitizeForAudit(parsed) };
+  } catch {
+    return { text: output };
+  }
+}
+
+// Danske navne til handlingerne; bruges i beskrivelsen og i view_audit_log.
+export const ACTION_LABELS: Record<string, string> = {
+  "email.send": "Mail sendt",
+  "calendar.create": "Kalenderbegivenhed oprettet",
+  "file.upload": "Fil uploadet",
+  "task.create": "Opgave oprettet",
+  "task.complete": "Opgave fuldført",
+  "message.post": "Besked sendt",
+  "issue.create": "Issue oprettet",
+  "invoice.create": "Fakturakladde oprettet",
+  "invoice.book": "Faktura bogført",
+  "reminder.send": "Betalingspåmindelse sendt",
+  "presentation.create": "Præsentation genereret",
+};
+
+export const actionLabel = (action: string) => ACTION_LABELS[action] ?? action;
+
+// Det felt i inputtet, der bedst beskriver handlingen (emne, titel, kunde osv.).
+const SUMMARY_FIELDS: [field: string, label: string][] = [
+  ["subject", "emne"],
+  ["title", "titel"],
+  ["summary", "titel"],
+  ["path", "fil"],
+  ["name", "navn"],
+  ["customerNumber", "kunde nr."],
+  ["draftInvoiceNumber", "kladde nr."],
+  ["channel", "kanal"],
+];
+
+function describe(action: string, input: Record<string, unknown>): string {
+  const label = actionLabel(action);
+  for (const [field, fieldLabel] of SUMMARY_FIELDS) {
+    const value = input[field];
+    if (typeof value === "string" || typeof value === "number") {
+      const text = String(value);
+      return `${label} (${fieldLabel}: ${text.length > 120 ? `${text.slice(0, 120)}…` : text})`;
+    }
+  }
+  return label;
+}
+
+// Kaldes efter en gennemført handling. Kaster aldrig: audit-fejl må ikke ramme brugeren.
+export async function auditToolCall(tool: ConnectorTool, ctx: ToolContext, input: unknown, output: string): Promise<void> {
+  try {
+    const action = tool.auditAction ?? tool.name;
+    const sanitizedInput = input && typeof input === "object" && !Array.isArray(input) ? sanitizeForAudit(input as Record<string, unknown>) : { value: sanitizeForAudit(input) };
+    const user = await getUserByEmail(ctx.userId).catch(() => null);
+    await logAudit({
+      org_id: user?.orgId ?? null,
+      user_id: ctx.userId,
+      connector: tool.connector ?? "unknown",
+      action,
+      tool_name: tool.name,
+      description: describe(action, sanitizedInput),
+      input: sanitizedInput,
+      output: outputForAudit(output),
+      confirmed: ctx.confirmed === true,
+      metadata: { channel: ctx.channel ?? "unknown" },
+    });
+  } catch (err) {
+    console.error("Audit log fejl:", err);
+  }
+}

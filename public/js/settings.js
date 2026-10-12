@@ -119,6 +119,7 @@ function connectorChips(c) {
     chip("Google", c?.google?.connected, c?.google?.connected ? "Forbundet" : "Ikke forbundet"),
     chip("GitHub", c?.github?.connected, c?.github?.connected ? `Forbundet: ${c.github.username || "GitHub"}` : "Ikke forbundet"),
     chip("e-conomic", c?.economic?.connected, c?.economic?.connected ? `Forbundet: ${c.economic.companyName || "e-conomic"}` : "Ikke forbundet"),
+    chip("Resights", c?.resights?.connected, c?.resights?.connected ? `Forbundet: ${c.resights.email || "Resights"}` : "Ikke forbundet"),
     chip(sql.shared ? "SQL · delt" : "SQL", sql.shared || sql.personal, sql.shared ? `Delt: ${sql.sharedName || "SQL Server"}` : sql.personal ? "Personlig forbindelse" : "Ingen"),
   );
 }
@@ -345,6 +346,8 @@ const CONNECTIONS = [
     connected: (c) => Boolean(c.github?.connected), detail: (c) => c.github.username || "GitHub" },
   { key: "economic", name: "e-conomic", icon: "e", services: "Kunder, fakturaer og varer", connectUrl: null,
     connected: (c) => Boolean(c.economic?.connected), detail: (c) => c.economic.companyName || "e-conomic" },
+  { key: "resights", name: "Resights", icon: "R", services: "Ejendomme, ejere, handler, tinglysning, CVR, leje og byggeri", connectUrl: "/auth/resights/login",
+    connected: (c) => Boolean(c.resights?.connected), detail: (c) => c.resights.email || "Resights" },
 ];
 
 async function refreshMe() {
@@ -579,7 +582,7 @@ $("org-settings").addEventListener("submit", (event) => {
   });
 });
 
-const PERSONAL_NAMES = { outlook: "Outlook", slack: "Slack", google: "Google Workspace", github: "GitHub", economic: "e-conomic" };
+const PERSONAL_NAMES = { outlook: "Outlook", slack: "Slack", google: "Google Workspace", github: "GitHub", economic: "e-conomic", resights: "Resights" };
 $("personal-connectors").addEventListener("change", (event) => {
   const boxes = [...$("personal-connectors").querySelectorAll("input")];
   const changed = event.target;

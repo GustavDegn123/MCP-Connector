@@ -478,7 +478,8 @@ function defineEconomicTool<S extends z.ZodObject>(tool: ToolSpec<S, string>): C
     run: async (ctx, input) => {
       const args = tool.schema.parse(input);
       const blocked = await personalConnectorBlocked(ctx.userId, "economic");
-      return blocked ?? tool.run(ctx.userId, args);
+      if (blocked) throw new Error(blocked);
+      return tool.run(ctx.userId, args);
     },
   };
 }
@@ -544,6 +545,7 @@ export const economicTools: ConnectorTool[] = [
   }),
   defineEconomicTool({
     name: "create_draft_invoice",
+    auditAction: "invoice.create",
     description:
       "Opretter en fakturakladde i e-conomic til en kunde. Valuta, betalingsbetingelser og moms tages fra kunden; dato er i dag. Kladden bogføres ikke.",
     schema: createDraftInvoiceSchema,
@@ -552,6 +554,7 @@ export const economicTools: ConnectorTool[] = [
   }),
   defineEconomicTool({
     name: "book_invoice",
+    auditAction: "invoice.book",
     description: "Bogfører en fakturakladde i e-conomic, så den bliver en endelig faktura. Kan ikke fortrydes.",
     schema: bookInvoiceSchema,
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
@@ -560,6 +563,7 @@ export const economicTools: ConnectorTool[] = [
   // Kører selv opslag og afsendelse (kræver ctx til Outlook-tokenet), så den bruger ikke defineEconomicTool.
   {
     name: "send_payment_reminder",
+    auditAction: "reminder.send",
     description:
       "Sender en betalingspåmindelse til en kunde baseret på deres forfaldne fakturaer. Kræver at brugeren har forbundet både e-conomic og en email-connector (Outlook eller Gmail).",
     schema: sendPaymentReminderSchema,

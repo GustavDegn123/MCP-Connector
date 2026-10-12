@@ -166,7 +166,8 @@ function defineSlackTool<S extends z.ZodObject>(tool: ToolSpec<S, string>): Conn
     run: async (ctx, input) => {
       const args = tool.schema.parse(input);
       const blocked = await personalConnectorBlocked(ctx.userId, "slack");
-      return blocked ?? tool.run(ctx.userId, args);
+      if (blocked) throw new Error(blocked);
+      return tool.run(ctx.userId, args);
     },
   };
 }
@@ -195,6 +196,7 @@ export const slackTools: ConnectorTool[] = [
   }),
   defineSlackTool({
     name: "post_slack_message",
+    auditAction: "message.post",
     description: "Sender en besked i en Slack-kanal som brugeren selv",
     schema: postSlackMessageSchema,
     annotations: { destructiveHint: false, openWorldHint: true },

@@ -4,7 +4,6 @@ import { DEFAULT_TIME_ZONE } from "../../lib/format.js";
 import { getTokens } from "../../db/supabase.js";
 import { personalConnectorBlocked } from "../../db/users.js";
 import { sendMessage, sendMessageSchema } from "../microsoft/mail.js";
-import { OutlookNotConnectedError } from "../microsoft/auth.js";
 import { sendGmail, sendGmailSchema } from "../google/gmail.js";
 import { getGoogleTokens, withGoogleClient } from "../google/auth.js";
 import { createEconomicClient, ECONOMIC_NOT_CONNECTED, type EconomicClient, economicError, getEconomicTokens, MAX_PAGE_SIZE } from "./auth.js";
@@ -240,12 +239,8 @@ export function reminderAsText(reminder: PaymentReminder): string {
 async function sendReminder(ctx: ToolContext, sender: ReminderSender, reminder: PaymentReminder): Promise<string> {
   const mail = { to: reminder.to, subject: reminder.subject, body: reminder.body };
   if (sender === "gmail") return withGoogleClient(ctx.userId, (auth) => sendGmail(auth, sendGmailSchema.parse(mail)));
-  try {
-    return await sendMessage(await ctx.accessToken(), sendMessageSchema.parse(mail));
-  } catch (err) {
-    if (err instanceof OutlookNotConnectedError) return err.message;
-    throw err;
-  }
+  // OutlookNotConnectedError kastes videre: mailen er ikke sendt.
+  return sendMessage(await ctx.accessToken(), sendMessageSchema.parse(mail));
 }
 
 async function economicClient(userId: string): Promise<EconomicClient | string> {
@@ -259,14 +254,14 @@ async function economicClient(userId: string): Promise<EconomicClient | string> 
 export async function sendPaymentReminder(ctx: ToolContext, input: unknown): Promise<string> {
   const args = sendPaymentReminderSchema.parse(input);
   const client = await economicClient(ctx.userId);
-  if (typeof client === "string") return client;
+  if (typeof client === "string") throw new Error(client);
 
   const reminder = await buildPaymentReminder(client, args).catch((err) => {
     throw economicError(err);
   });
   const sender = await reminderSender(ctx.userId);
   if (!sender) {
-    return `Ingen mail-connector (Outlook eller Gmail) er forbundet, så mailen er ikke sendt. Her er den, klar til at kopiere:\n\n${reminderAsText(reminder)}`;
+    throw new Error(`Ingen mail-connector (Outlook eller Gmail) er forbundet, så mailen er ikke sendt. Her er den, klar til at kopiere:\n\n${reminderAsText(reminder)}`);
   }
   const status = await sendReminder(ctx, sender, reminder);
   return JSON.stringify(

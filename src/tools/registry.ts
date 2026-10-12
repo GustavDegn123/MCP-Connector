@@ -19,41 +19,38 @@ import { sqlTools } from "../connectors/sql/tools.js";
 import { slackTools } from "../connectors/slack/tools.js";
 import { githubTools } from "../connectors/github/tools.js";
 import { economicTools } from "../connectors/economic/tools.js";
+import { resightsTools } from "../connectors/resights/tools.js";
 import { webTools } from "../connectors/web/tools.js";
 import { iotTools } from "../connectors/iot/tools.js";
 import { fileTools } from "../connectors/files/tools.js";
 import { crossSystemTools } from "../connectors/cross-system/tools.js";
 import { presentationTools } from "../connectors/presentations/tools.js";
 import { connectionTools } from "../connectors/connections/tools.js";
+import { auditTools } from "../connectors/audit/tools.js";
+import { auditToolCall, isAudited } from "./audit.js";
 import type { ConnectorTool, ToolContext } from "./types.js";
 
 // --- Tool-katalog: én kilde til navn, beskrivelse, schema og implementation ---
 
-// Rækkefølgen er den, MCP-klienter og chatten ser tools i.
-export const allTools: ConnectorTool[] = [
-  ...mailTools,
-  ...calendarTools,
-  ...onedriveTools,
-  ...contactsTools,
-  ...tasksTools,
-  ...sharepointTools,
-  ...teamsTools,
-  ...gmailTools,
-  ...googleCalendarTools,
-  ...driveTools,
-  ...googleContactsTools,
-  ...googleTasksTools,
-  ...sqlTools,
-  ...slackTools,
-  ...githubTools,
-  ...economicTools,
-  ...webTools,
-  ...iotTools,
-  ...fileTools,
-  ...crossSystemTools,
-  ...presentationTools,
-  ...connectionTools,
+// Rækkefølgen er den, MCP-klienter og chatten ser tools i. Connector-navnet bruges i audit-loggen.
+const toolGroups: [connector: string, tools: ConnectorTool[]][] = [
+  ["outlook", [...mailTools, ...calendarTools, ...onedriveTools, ...contactsTools, ...tasksTools, ...sharepointTools, ...teamsTools]],
+  ["google", [...gmailTools, ...googleCalendarTools, ...driveTools, ...googleContactsTools, ...googleTasksTools]],
+  ["sql", sqlTools],
+  ["slack", slackTools],
+  ["github", githubTools],
+  ["economic", economicTools],
+  ["resights", resightsTools],
+  ["web", webTools],
+  ["iot", iotTools],
+  ["files", fileTools],
+  ["cross-system", crossSystemTools],
+  ["presentations", presentationTools],
+  ["connections", connectionTools],
+  ["audit", auditTools],
 ];
+
+export const allTools: ConnectorTool[] = toolGroups.flatMap(([connector, tools]) => tools.map((tool) => ({ ...tool, connector })));
 
 const toolsByName = new Map(allTools.map((tool) => [tool.name, tool]));
 
@@ -65,7 +62,15 @@ export function hasTool(name: string): boolean {
 export async function executeTool(name: string, input: unknown, ctx: ToolContext): Promise<string> {
   const tool = toolsByName.get(name);
   if (!tool) throw new Error(`Ukendt tool: ${name}`);
-  return tool.run(ctx, input);
+  return runAudited(tool, ctx, input);
+}
+
+// Skrivende handlinger logges efter gennemført kald (fejlede kald kaster og logges ikke).
+// Audit-fejl sluges i auditToolCall, så de aldrig ændrer svaret til brugeren.
+async function runAudited(tool: ConnectorTool, ctx: ToolContext, input: unknown): Promise<string> {
+  const output = await tool.run(ctx, input);
+  if (isAudited(tool)) await auditToolCall(tool, ctx, input, output);
+  return output;
 }
 
 // --- Chat-API: Anthropic-tooldefinitioner genereres fra de samme zod-schemas som MCP-serveren bruger ---
@@ -104,7 +109,7 @@ export function registerMcpTools(server: McpServer): void {
         const userId = userIdFrom(ctx);
         // TODO: midlertidig debug-log af MCP user_id – fjern når Google-adgang er verificeret.
         console.log(`[mcp-tool] ${tool.name} user_id=${userId}`);
-        const text = await tool.run({ userId, accessToken: () => refreshTokenIfNeeded(userId) }, args);
+        const text = await runAudited(tool, { userId, accessToken: () => refreshTokenIfNeeded(userId), channel: "mcp" }, args);
         return { content: [{ type: "text", text }] };
       },
     );

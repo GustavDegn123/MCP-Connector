@@ -20,6 +20,8 @@ import {
   signEconomicState,
   verifyEconomicState,
 } from "../connectors/economic/auth.js";
+import { loginResights, saveResightsConnection, tokensFromRefreshToken } from "../connectors/resights/auth.js";
+import { ResightsError } from "../connectors/resights/client.js";
 import {
   createUser,
   enabledPersonalConnectors,
@@ -103,12 +105,13 @@ function startEconomicConnect(res: Response, userId: string, pending: string | u
 export const authRouter = Router();
 
 // Start-routes for personlige connectors. Hver start sætter eller rydder retur-cookien, så et senere flow fra chatten ikke ender i indstillinger.
-const CONNECT_START_PATHS = new Set(["/microsoft/connect", "/slack/login", "/google/login", "/github/login", "/economic/login"]);
+const CONNECT_START_PATHS = new Set(["/microsoft/connect", "/slack/login", "/google/login", "/github/login", "/economic/login", "/resights/login"]);
 authRouter.use((req, res, next) => {
   if (req.method === "GET" && CONNECT_START_PATHS.has(req.path)) {
     const options = { httpOnly: true, sameSite: "lax" as const, secure: SERVER_URL.startsWith("https://"), path: "/" };
     if (req.query.return === "settings") res.cookie(RETURN_COOKIE, "settings", { ...options, maxAge: STATE_TTL_MS });
-    else res.clearCookie(RETURN_COOKIE, options);
+    // Resights-formularen åbnes også fra et forbindelseslink, der lige har sat cookien til "claude".
+    else if (!req.query.link) res.clearCookie(RETURN_COOKIE, options);
   }
   next();
 });
@@ -218,6 +221,10 @@ authRouter.get("/connect-link", async (req, res, next) => {
         return;
       case "economic":
         res.redirect(startEconomicConnect(res, user.email, undefined));
+        return;
+      case "resights":
+        // Ingen OAuth: formularen sender linket med tilbage, så det binder login til brugeren uden session.
+        res.redirect(`/auth/resights/login?link=${encodeURIComponent(String(req.query.token))}`);
         return;
     }
   } catch (err) {
@@ -506,6 +513,82 @@ authRouter.get("/economic/login", async (req, res, next) => {
       return;
     }
     res.redirect(startEconomicConnect(res, user.email, pendingParam(req.query.pending)));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// --- Connector: Resights. Ingen OAuth: brugeren logger ind med sin Resights-konto i vores formular,
+// og kun tokens gemmes (aldrig adgangskoden). Brugeren identificeres af sessionen eller et forbindelseslink fra MCP.
+
+const resightsConnectSchema = z.union([
+  z.object({ email: z.email().max(320), password: z.string().min(1).max(512) }),
+  z.object({ refreshToken: z.string().trim().min(20).max(4096) }),
+]);
+
+async function resightsConnectUser(req: Request): Promise<User | null> {
+  const link = typeof req.query.link === "string" ? verifyConnectLink(req.query.link) : null;
+  const sessionUser = await getSessionUser(req);
+  if (link) {
+    if (link.connector !== "resights") return null;
+    // Er der en session, skal den tilhøre samme bruger som linket.
+    if (sessionUser && sessionUser.email !== link.userId) return null;
+    return getUserByEmail(link.userId);
+  }
+  return sessionUser;
+}
+
+authRouter.get("/resights/login", async (req, res, next) => {
+  try {
+    res.set("Cache-Control", "no-store");
+    res.set("Referrer-Policy", "no-referrer");
+    const user = await resightsConnectUser(req);
+    if (!user) {
+      if (req.query.link) res.status(400).type("text").send("Linket er udløbet eller ugyldigt. Bed Claude om et nyt forbindelseslink.");
+      else res.redirect("/login");
+      return;
+    }
+    if (!hasAccess(user) || !connectorAllowed(user, "resights")) {
+      res.status(403).type("text").send(personalConnectorDisabledMessage("resights"));
+      return;
+    }
+    res.sendFile(path.join(PUBLIC_DIR, "resights-connect.html"));
+  } catch (err) {
+    next(err);
+  }
+});
+
+authRouter.post("/resights/login", async (req, res, next) => {
+  try {
+    const user = await resightsConnectUser(req);
+    if (!user) {
+      res.status(401).json({ error: "Linket er udløbet, eller du er ikke logget ind. Start forbindelsen forfra." });
+      return;
+    }
+    if (!hasAccess(user) || !connectorAllowed(user, "resights")) {
+      res.status(403).json({ error: personalConnectorDisabledMessage("resights") });
+      return;
+    }
+    const parsed = resightsConnectSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Udfyld email og adgangskode (eller indsæt et refresh token)." });
+      return;
+    }
+
+    try {
+      const tokens = "refreshToken" in parsed.data
+        ? await tokensFromRefreshToken(parsed.data.refreshToken)
+        : await loginResights(parsed.data.email, parsed.data.password);
+      await saveResightsConnection(user.email, tokens);
+    } catch (err) {
+      if (err instanceof ResightsError) {
+        console.warn(`Resights-forbindelse fejlede for ${user.email}: ${err.message}`);
+        res.status(400).json({ error: err.message });
+        return;
+      }
+      throw err;
+    }
+    res.json({ redirect: connectDone(req, pendingParam(req.query.pending), "resights", "connected") });
   } catch (err) {
     next(err);
   }

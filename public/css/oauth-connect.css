@@ -55,6 +55,7 @@
 .slack .icon { background: rgba(74, 21, 75, 0.1); color: var(--slack); }
 .github .icon { background: rgba(36, 41, 47, 0.1); color: #24292f; }
 .economic .icon { background: rgba(0, 122, 94, 0.1); color: #007a5e; }
+.resights .icon { background: rgba(37, 99, 235, 0.1); color: #2563eb; }
 
 .name {
   margin: 0;

@@ -166,6 +166,7 @@ export const onedriveTools: ConnectorTool[] = [
   }),
   defineTool({
     name: "upload_file",
+    auditAction: "file.upload",
     description: "Opretter eller overskriver en tekstfil i OneDrive",
     schema: uploadFileSchema,
     annotations: { destructiveHint: true },

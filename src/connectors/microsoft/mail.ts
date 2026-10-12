@@ -146,6 +146,7 @@ export const mailTools: ConnectorTool[] = [
   }),
   defineTool({
     name: "send_message",
+    auditAction: "email.send",
     description: "Sender en ny mail. Body kan være plain text eller HTML.",
     schema: sendMessageSchema,
     annotations: { destructiveHint: false, openWorldHint: true },

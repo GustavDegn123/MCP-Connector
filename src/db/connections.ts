@@ -9,6 +9,7 @@ const TABLES: Record<PersonalConnector, { table: string; provider?: string }> = 
   google: { table: "google_tokens" },
   github: { table: "github_tokens" },
   economic: { table: "economic_connections" },
+  resights: { table: "resights_connections" },
 };
 
 export type ConnectedAt = Partial<Record<PersonalConnector, string>>;

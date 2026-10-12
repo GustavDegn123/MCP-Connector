@@ -177,13 +177,8 @@ function errorMessage(err: unknown): string {
 
 // Kører fn med brugerens Google-klient; returnerer GOOGLE_NOT_CONNECTED hvis brugeren ikke har forbundet Google.
 export async function withGoogleClient(userId: string, fn: (auth: GoogleAuth) => Promise<string>): Promise<string> {
-  let accessToken: string;
-  try {
-    accessToken = await refreshGoogleTokenIfNeeded(userId);
-  } catch (err) {
-    if (err instanceof GoogleNotConnectedError) return err.message;
-    throw err;
-  }
+  // GoogleNotConnectedError kastes videre: uden forbindelse er intet udført.
+  const accessToken = await refreshGoogleTokenIfNeeded(userId);
 
   try {
     return await fn(createGoogleClient(accessToken));

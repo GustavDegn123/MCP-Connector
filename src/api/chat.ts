@@ -264,7 +264,7 @@ function systemPrompt(): string {
   }).format(new Date());
   return (
     "Du er en hjælpsom AI-assistent med adgang til brugerens Microsoft 365 (mail, kalender, OneDrive, SharePoint, kontakter, opgaver, Teams), " +
-    "Google Workspace (Gmail, Calendar, Drive, Contacts, Tasks), eventuel Slack, eventuel GitHub (repos, issues, pull requests, kodesøgning), eventuel SQL Server-database, eventuel e-conomic (kunder, fakturaer, varer), og IoT-sensordata. Du kan også læse websider. " +
+    "Google Workspace (Gmail, Calendar, Drive, Contacts, Tasks), eventuel Slack, eventuel GitHub (repos, issues, pull requests, kodesøgning), eventuel SQL Server-database, eventuel e-conomic (kunder, fakturaer, varer), eventuel Resights (danske ejendomme, ejere, handler, tinglysning, CVR, leje og byggeri), og IoT-sensordata. Du kan også læse websider. " +
     "Svar på dansk medmindre brugeren skriver på et andet sprog. " +
     "Når du skriver SQL-forespørgsler, brug altid schema-kvalificerede tabelnavne (fx dbo.Tabel). Vis resultater i overskuelige tabeller. " +
     `Lige nu er det ${now} (${DEFAULT_TIME_ZONE}); kalendertider er i denne tidszone. ` +
@@ -597,6 +597,7 @@ async function streamTurn(
       accessToken.catch(() => (accessToken = undefined));
       return accessToken;
     },
+    channel: "chat",
   };
 
   const abort = new AbortController();
@@ -853,7 +854,8 @@ chatRouter.post("/api/chat/confirm", requireSession, async (req, res) => {
       let result: Anthropic.ToolResultBlockParam;
       if (confirmed) {
         send({ type: "tool_start", tool: pendingTool.name });
-        result = await runTool(ctx, settings.orgId, pendingTool);
+        // Kun dette kald er godkendt af brugeren; efterfølgende tool-kald i samme tur er det ikke.
+        result = await runTool({ ...ctx, confirmed: true }, settings.orgId, pendingTool);
         send({ type: "tool_result", tool: pendingTool.name });
       } else {
         result = { type: "tool_result", tool_use_id: pendingTool.id, content: CONFIRM_TOOLS[pendingTool.name].cancelled };
