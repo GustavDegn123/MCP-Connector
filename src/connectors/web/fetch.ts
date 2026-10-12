@@ -3,7 +3,7 @@ import { BlockList, isIP } from "node:net";
 import * as cheerio from "cheerio";
 import { Agent, fetch } from "undici";
 
-const USER_AGENT = "Mozilla/5.0 (compatible; GustavConsultingBot/1.0)";
+const USER_AGENT = "Mozilla/5.0 (compatible; GAConsultingBot/1.0)";
 const TIMEOUT_MS = 15_000;
 const MAX_REDIRECTS = 5;
 const MAX_BYTES = 3 * 1024 * 1024;

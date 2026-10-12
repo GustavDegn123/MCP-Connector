@@ -1,17 +1,7 @@
-:root {
-  --bg: #09090b;
-  --surface: #18181b;
-  --text: #ffffff;
-  --muted: #a1a1aa;
-  --faint: #71717a;
-  --accent: var(--brand);
-  --accent-hover: var(--brand-hover);
-  --on-accent: #ffffff;
-  --border: rgba(255, 255, 255, 0.1);
-  --error-bg: rgba(239, 68, 68, 0.1);
-  --error-border: rgba(239, 68, 68, 0.35);
-  --error-text: #fca5a5;
-  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+/* Login og magic link bruger appens tema fra common.css (data-theme på <html>, theme-init.js sætter mørkt),
+   så de ligner chat og indstillinger; accenten er brandfarven. */
+:root[data-theme] {
+  --surface: var(--card);
 }
 
 body {
@@ -19,7 +9,7 @@ body {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  background: var(--bg) radial-gradient(ellipse 70% 45% at 50% 0%, color-mix(in srgb, var(--brand) 12%, transparent), transparent 70%) no-repeat;
+  background: var(--bg) radial-gradient(ellipse 70% 45% at 50% 0%, var(--accent-soft), transparent 70%) no-repeat;
   color: var(--muted);
   font-family: var(--font);
   font-size: 15px;
@@ -32,10 +22,11 @@ header {
   align-items: center;
   height: 56px;
   padding: 0 16px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--header-border);
+  background: var(--header-bg);
 }
 .logo {
-  color: var(--text);
+  color: var(--header-text);
   font-weight: 700;
   letter-spacing: -0.02em;
   text-decoration: none;
@@ -54,6 +45,7 @@ main {
   border: 1px solid var(--border);
   border-radius: 16px;
   background: var(--surface);
+  box-shadow: var(--card-shadow);
 }
 h1 {
   margin: 0;
@@ -81,9 +73,9 @@ input {
   color: var(--text);
   font: inherit;
   font-size: 16px;
-  transition: border-color 0.15s;
+  transition: border-color 0.15s, box-shadow 0.15s;
 }
-input:focus { outline: none; border-color: color-mix(in srgb, var(--brand) 60%, transparent); }
+input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 input::placeholder { color: var(--faint); }
 
 button {
@@ -100,7 +92,7 @@ button {
   transition: background 0.15s, opacity 0.15s;
 }
 button:hover { background: var(--accent-hover); }
-button:not(:disabled):active { background: var(--brand-active); }
+button:not(:disabled):active { background: var(--accent-active); }
 button:disabled { opacity: 0.5; cursor: default; }
 button:focus-visible, a:focus-visible {
   outline: 2px solid var(--accent);
@@ -115,16 +107,19 @@ button:focus-visible, a:focus-visible {
 }
 .notice[hidden] { display: none; }
 .notice.success {
-  border: 1px solid color-mix(in srgb, var(--brand) 35%, transparent);
-  background: color-mix(in srgb, var(--brand) 8%, transparent);
-  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
 }
 .notice.error {
-  border: 1px solid var(--error-border);
-  background: var(--error-bg);
-  color: var(--error-text);
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+  background: var(--danger-soft);
+  color: var(--danger-text);
 }
-.notice a { color: inherit; }
+.notice a { color: inherit; font-weight: 600; }
+a { color: var(--accent-text); }
+a:hover { color: var(--accent-hover); }
+.logo:hover { color: var(--header-text); }
 
 .foot {
   margin-top: 20px;
