@@ -4,9 +4,12 @@ import { requireEnv, SERVER_URL } from "../lib/env.js";
 import { getUserByEmail, hasAccess, type User } from "../db/users.js";
 
 const COOKIE_NAME = "session";
-// "Husk mig": sessionen holder 30 dage fra sidste fornyelse og fornyes højst én gang i døgnet ved brug.
-const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const SESSION_REFRESH_AFTER_MS = 24 * 60 * 60 * 1000;
+// "Husk mig": brugeren logges kun ud efter 30 dage uden besøg (eller ved aktivt logout).
+// Cookien fornyes ved aktivitet, højst én gang i timen; levetiden er 30 dage plus det interval,
+// så en bruger, der var aktiv lige før en fornyelse, stadig har fulde 30 dage fra sit sidste besøg.
+const SESSION_IDLE_MS = 30 * 24 * 60 * 60 * 1000;
+const SESSION_REFRESH_AFTER_MS = 60 * 60 * 1000;
+const SESSION_TTL_MS = SESSION_IDLE_MS + SESSION_REFRESH_AFTER_MS;
 
 interface SessionPayload {
   userId: string;
@@ -60,9 +63,11 @@ export function setSessionCookie(res: Response, userId: string, orgId: string | 
   res.cookie(COOKIE_NAME, createSessionToken(userId, orgId), { ...cookieOptions(), maxAge: SESSION_TTL_MS });
 }
 
-// Glidende udløb: en gyldig session, der er over et døgn gammel, får en ny cookie med fornyet levetid.
+// Glidende udløb: enhver request med en gyldig session over en time gammel (sider, API-kald, streaming) får en ny cookie.
 // Kun signaturen tjekkes her; adgangen tjekkes stadig mod users-tabellen ved hver beskyttet request.
+// Logout springes over, så cookien ikke fornyes i samme svar, som sletter den.
 export const refreshSession: RequestHandler = (req, res, next) => {
+  if (req.path === "/auth/logout") return next();
   const token: unknown = req.cookies?.[COOKIE_NAME];
   const payload = typeof token === "string" ? readSessionToken(token) : null;
   if (payload && Date.now() - payload.issuedAt > SESSION_REFRESH_AFTER_MS) setSessionCookie(res, payload.userId, payload.org_id);
