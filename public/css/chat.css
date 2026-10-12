@@ -44,12 +44,16 @@ svg { flex: none; }
 }
 .app.collapsed .sidebar { margin-left: calc(-1 * var(--sidebar-w)); }
 .sidebar-head {
+  /* Krymper ellers, når sidebaren mangler plads, og så flugter linjen ikke med .topbar. */
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   height: 56px;
   padding: 0 10px 0 16px;
+  /* Samme bundlinje og farver som .topbar, så toppen er ét sammenhængende bånd for alle orgs og temaer. */
+  border-bottom: 1px solid var(--header-border);
   background: var(--header-bg);
   color: var(--header-text);
 }
@@ -80,7 +84,7 @@ svg { flex: none; }
   align-items: center;
   justify-content: center;
   gap: 8px;
-  margin: 4px 12px 12px;
+  margin: 12px 12px 12px;
   height: 42px;
   border: 0;
   border-radius: 10px;
@@ -357,6 +361,8 @@ button.connect-link { border: 0; cursor: pointer; font: inherit; font-size: 13px
   color: var(--header-text);
 }
 .topbar .icon-button, .sidebar-head .icon-button { color: inherit; opacity: 0.75; }
+/* Profilbilledet har orgens primærfarve; er headeren samme farve, holder ringen det synligt. */
+.topbar .avatar { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--header-text) 35%, transparent); }
 .topbar .icon-button:hover, .sidebar-head .icon-button:hover { opacity: 1; }
 .menu-button { display: none; }
 .app.collapsed .menu-button { display: inline-grid; }
@@ -439,6 +445,16 @@ main {
   letter-spacing: -0.02em;
 }
 .welcome p { margin: 8px 0 0; color: var(--muted); font-size: 16px; }
+/* Orgens logo øverst på velkomstskærmen: stort nok til at være det første, man ser. */
+.welcome-logo {
+  display: block;
+  width: auto;
+  height: 104px;
+  max-width: min(280px, 70vw);
+  margin: 0 auto 24px;
+  object-fit: contain;
+}
+@media (max-width: 480px) { .welcome-logo { height: 80px; } }
 .chips {
   display: flex;
   flex-wrap: wrap;

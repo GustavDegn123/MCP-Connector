@@ -651,7 +651,7 @@ $("org-prompt").addEventListener("submit", (event) => {
 function themeFromForm({ includeEmpty = false } = {}) {
   const f = $("org-theme").elements;
   const out = {};
-  for (const name of ["companyName", "logoUrl", "primaryColor", "accentColor", "headerBg", "headerText", "welcomeMessage", "chatPlaceholder"]) {
+  for (const name of ["companyName", "logoUrl", "faviconUrl", "primaryColor", "accentColor", "headerBg", "headerText", "welcomeMessage", "chatPlaceholder"]) {
     const value = f[name].value.trim();
     if (includeEmpty || value) out[name] = value;
   }
@@ -662,6 +662,7 @@ function fillThemeForm(theme) {
   const f = $("org-theme").elements;
   f.companyName.value = theme.companyName || "";
   f.logoUrl.value = theme.logoUrl || "";
+  f.faviconUrl.value = theme.faviconUrl || "";
   f.primaryColor.value = theme.primaryColor || DEFAULT_THEME.primaryColor;
   f.accentColor.value = theme.accentColor || DEFAULT_THEME.accentColor;
   f.headerBg.value = theme.headerBg || DEFAULT_THEME.headerBg;
@@ -689,6 +690,13 @@ function updateThemePreview() {
   const logoUrl = raw.logoUrl.trim();
   $("logo-preview").replaceChildren(logoUrl ? el("img", { src: logoUrl, alt: "Nuværende logo" }) : document.createTextNode("Intet logo"));
   $("logo-remove").hidden = !logoUrl;
+  const faviconUrl = raw.faviconUrl.trim();
+  const tabIcon = faviconUrl || logoUrl;
+  $("favicon-preview").replaceChildren(
+    ...(tabIcon ? [el("img", { src: tabIcon, alt: "Nuværende ikon" })] : []),
+    document.createTextNode(faviconUrl ? "" : logoUrl ? "Bruger logoet" : "Standardikon"),
+  );
+  $("favicon-remove").hidden = !faviconUrl;
   head.replaceChildren();
   if (logoUrl) head.append(el("img", { src: logoUrl, alt: "" }));
   head.append(el("span", { textContent: theme.companyName }));
@@ -713,6 +721,31 @@ $("logo-file").addEventListener("change", (event) => {
     const data = await api(orgPath("/logo"), { method: "POST", body });
     setLogoUrl(data.logoUrl);
     notify("Logoet er uploadet.", "success");
+  });
+});
+
+$("favicon-upload").addEventListener("click", () => $("favicon-file").click());
+$("favicon-file").addEventListener("change", (event) => {
+  const [file] = event.target.files;
+  event.target.value = "";
+  if (!file || !validImage(file)) return;
+  run($("favicon-upload"), async () => {
+    const body = new FormData();
+    body.append("logo", file);
+    const data = await api(orgPath("/favicon"), { method: "POST", body });
+    $("org-theme").elements.faviconUrl.value = data.faviconUrl || "";
+    updateThemePreview();
+    notify("Ikonet er uploadet.", "success");
+  });
+});
+
+$("favicon-remove").addEventListener("click", (event) => {
+  if (!confirm("Fjern organisationens ikon? Fanen bruger så logoet.")) return;
+  run(event.currentTarget, async () => {
+    await api(orgPath("/favicon"), { method: "DELETE" });
+    $("org-theme").elements.faviconUrl.value = "";
+    updateThemePreview();
+    notify("Ikonet er fjernet.", "success");
   });
 });
 
@@ -1173,6 +1206,7 @@ async function loadPlatformStats() {
   }
 
   applyOrgColors(me.theme || {});
+  applyOrgFavicon(me.theme || {});
   const companyName = me.theme?.companyName?.trim();
   if (companyName) $("brand-name").textContent = companyName;
   if (me.theme?.logoUrl?.trim()) $("brand-link").prepend(el("img", { src: me.theme.logoUrl.trim(), alt: "" }));

@@ -139,6 +139,7 @@ async function start() {
   }
   if (me) {
     applyOrgColors(me.theme);
+    applyOrgFavicon(me.theme);
     const company = me.theme?.companyName?.trim();
     if (company) document.getElementById("brand").textContent = company;
     const first = userDisplayName(me).split(/\s+/)[0];

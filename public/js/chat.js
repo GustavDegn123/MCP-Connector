@@ -1791,12 +1791,23 @@ function applyTheme(theme = {}) {
 
   const link = $("brand-link");
   link.querySelector("img")?.remove();
-  if (theme.logoUrl?.trim()) {
+  const logoUrl = theme.logoUrl?.trim();
+  if (logoUrl) {
     const img = document.createElement("img");
-    img.src = theme.logoUrl.trim();
+    img.src = logoUrl;
     img.alt = "";
     link.prepend(img);
   }
+  applyOrgFavicon(theme);
+  // Orgens logo er det første man ser i en ny samtale: stort og centreret over velkomsten.
+  const welcomeLogo = $("welcome-logo");
+  if (logoUrl) {
+    welcomeLogo.src = logoUrl;
+    welcomeLogo.alt = brandTitle;
+  } else {
+    welcomeLogo.removeAttribute("src");
+  }
+  welcomeLogo.hidden = !logoUrl;
 
   if (theme.welcomeMessage?.trim()) $("welcome-message").textContent = theme.welcomeMessage.trim();
   if (theme.chatPlaceholder?.trim()) input.placeholder = theme.chatPlaceholder.trim();
@@ -1817,11 +1828,6 @@ fetch("/api/me")
     me = data;
     applyTheme(data.theme || {});
     initUserMenu(data);
-    if (data.organization) {
-      const org = $("org-name");
-      org.replaceChildren(document.createTextNode("Organisation: "), Object.assign(document.createElement("strong"), { textContent: data.organization.name }));
-      org.hidden = false;
-    }
     const isAdmin = ["platform_admin", "org_admin"].includes(data.role);
     $("admin-link").hidden = !isAdmin;
     $("admin-link").href = data.role === "platform_admin" ? "/settings#all-orgs" : "/settings#users";
@@ -1833,11 +1839,11 @@ fetch("/api/me")
     const enabled = data.enabledPersonalConnectors || [];
     renderConnectors(data.connectors, enabled);
     const c = data.connectors;
-    if (c && !c.outlook && !c.slack?.connected && !c.google?.connected && !c.github?.connected && !c.economic?.connected && !c.resights?.connected && !c.dinero?.connected && !c.sql?.personal && !c.sql?.shared) {
-      const names = enabled.map((k) => ({ outlook: "Outlook", slack: "Slack", google: "Google", github: "GitHub", economic: "e-conomic", resights: "Resights", dinero: "Dinero" })[k]).filter(Boolean);
-      $("welcome-hint").textContent = names.length
-        ? `Tip: Forbind ${names.join(" eller ")} under Forbindelser nederst i sidepanelet for at komme i gang.`
-        : "Din organisation har endnu ikke slået nogen forbindelser til – men du kan altid bede mig læse en webside.";
+    // Kun når brugeren intet har forbundet, og organisationen heller intet har sat op. Har orgen systemer slået til,
+    // viser startskærmen forslag til dem i stedet, og "+ Forbind flere systemer" ligger i Forbindelser.
+    const nothingConnected = c && !c.outlook && !c.slack?.connected && !c.google?.connected && !c.github?.connected && !c.economic?.connected && !c.resights?.connected && !c.dinero?.connected && !c.sql?.personal && !c.sql?.shared;
+    if (nothingConnected && enabled.length === 0) {
+      $("welcome-hint").textContent = "Din organisation har endnu ikke slået nogen forbindelser til – men du kan altid bede mig læse en webside.";
       $("welcome-hint").hidden = false;
     }
   })
@@ -1873,18 +1879,10 @@ $("file-input").addEventListener("change", (event) => {
 
 $("chips").addEventListener("click", (event) => {
   const chip = event.target.closest(".chip");
-  if (!chip) return;
-  if (chip.dataset.send) {
-    send(chip.dataset.send);
-  } else {
-    input.value = chip.dataset.prefill;
-    autoresize();
-    input.focus();
-    input.setSelectionRange(input.value.length, input.value.length);
-  }
+  if (chip?.dataset.send) send(chip.dataset.send);
 });
 
-// Forslag ud fra brugerens forbundne systemer erstatter de faste; fejler opslaget, bliver de faste stående.
+// Forslag ud fra brugerens systemer (eller dem organisationen har sat op); ingen generiske standardforslag.
 async function loadSuggestions() {
   try {
     const res = await fetch("/api/suggestions");
@@ -1907,7 +1905,7 @@ async function loadSuggestions() {
       chip.append(q.text);
       return chip;
     });
-    $("chips").replaceChildren(...chips, ...$("chips").querySelectorAll(".chip[data-prefill]"));
+    $("chips").replaceChildren(...chips);
   } catch {}
 }
 

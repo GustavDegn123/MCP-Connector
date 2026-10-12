@@ -75,8 +75,9 @@ export const suggestedQuestionsSchema = z.object({});
 // Samme forslag som web-chattens startskærm, så Claude.ai/Desktop kan tilbyde dem i sin første besked.
 async function suggestedQuestionsText(userId: string): Promise<string> {
   const questions = await suggestedQuestions(userId);
+  if (!questions.length) return "Ingen forslag: brugerens organisation har ikke sat nogen systemer op endnu. Brugeren kan bede dig læse en webside.";
   return [
-    "Foreslåede spørgsmål ud fra brugerens forbundne systemer:",
+    "Foreslåede spørgsmål ud fra brugerens systemer:",
     ...questions.map((q) => `- ${q.text}`),
     "",
     "Vis dem som korte forslag, brugeren kan vælge imellem.",

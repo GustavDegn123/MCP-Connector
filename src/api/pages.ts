@@ -29,20 +29,36 @@ function scriptJson(value: unknown): string {
   return JSON.stringify(value).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026");
 }
 
-async function themedChatHtml(theme: OrganizationTheme): Promise<string> {
+// Lyst/mørkt gemmes i browseren pr. bruger; nøglen sættes på <html>, så theme-init.js kan læse den før første paint.
+function withThemeKey(html: string, user: User): string {
+  return html.replace('<html lang="da" data-theme="light">', `<html lang="da" data-theme="light" data-theme-key="theme:${escapeAttr(user.id)}">`);
+}
+
+async function userPage(file: string, user: User): Promise<string> {
+  return withThemeKey(await readFile(path.join(PUBLIC_DIR, file), "utf8"), user);
+}
+
+async function themedChatHtml(theme: OrganizationTheme, user: User): Promise<string> {
   const companyName = theme.companyName?.trim() || "G&A Consulting";
   const welcomeMessage = theme.welcomeMessage?.trim() || "Hvad kan jeg hjælpe med?";
   const chatPlaceholder = theme.chatPlaceholder?.trim() || "Spørg mig om noget...";
   const logoUrl = theme.logoUrl?.trim() || "";
+  // Ikonet i browserfanen: orgens favicon, ellers dens logo, ellers standardikonet i chat.html.
+  const faviconUrl = theme.faviconUrl?.trim() || logoUrl;
   const brandHtml = `${logoUrl ? `<img src="${escapeAttr(logoUrl)}" alt="">` : ""}<span id="brand-name">${escapeHtml(companyName)}</span>`;
 
   const themeScript = `<script>window.__ORG_THEME__=${scriptJson(theme)};try{const t=window.__ORG_THEME__||{};if(t.primaryColor)document.documentElement.style.setProperty("--primary",t.primaryColor);if(t.accentColor)document.documentElement.style.setProperty("--accent",t.accentColor);if(t.headerBg)document.documentElement.style.setProperty("--org-header-bg",t.headerBg);if(t.headerText)document.documentElement.style.setProperty("--org-header-text",t.headerText);}catch{}</script>`;
 
-  return (await readFile(path.join(PUBLIC_DIR, "chat.html"), "utf8"))
+  return (await userPage("chat.html", user))
     .replace("<title>Chat · G&A Consulting</title>", `<title>Chat · ${escapeHtml(companyName)}</title>`)
     .replace('<a class="logo" href="/chat" id="brand-link"><span id="brand-name">G&A Consulting</span></a>', `<a class="logo" href="/chat" id="brand-link">${brandHtml}</a>`)
+    .replace(
+      '<img class="welcome-logo" id="welcome-logo" alt="" hidden>',
+      logoUrl ? `<img class="welcome-logo" id="welcome-logo" src="${escapeAttr(logoUrl)}" alt="${escapeAttr(companyName)}">` : '<img class="welcome-logo" id="welcome-logo" alt="" hidden>',
+    )
     .replace('<p id="welcome-message">Hvad kan jeg hjælpe med?</p>', `<p id="welcome-message">${escapeHtml(welcomeMessage)}</p>`)
     .replace('placeholder="Spørg mig om noget..." aria-label="Besked"', `placeholder="${escapeAttr(chatPlaceholder)}" aria-label="Besked"`)
+    .replace(/<link rel="icon" href="[^"]*">/, (tag) => (faviconUrl ? `<link rel="icon" href="${escapeAttr(faviconUrl)}">` : tag))
     .replace("</head>", `${themeScript}\n</head>`);
 }
 
@@ -81,7 +97,7 @@ pagesRouter.get("/chat", async (req, res, next) => {
       res.redirect("/onboarding");
       return;
     }
-    res.type("html").send(await themedChatHtml(user.orgId ? await getTheme(user.orgId) : {}));
+    res.type("html").send(await themedChatHtml(user.orgId ? await getTheme(user.orgId) : {}, user));
   } catch (err) {
     next(err);
   }
@@ -90,12 +106,13 @@ pagesRouter.get("/chat", async (req, res, next) => {
 // Velkomstguiden: vises automatisk første gang (se /chat) og kan altid åbnes igen for at forbinde flere systemer.
 pagesRouter.get(["/onboarding", "/onboarding.html"], async (req, res, next) => {
   try {
-    if (!(await getSessionUser(req))) {
+    const user = await getSessionUser(req);
+    if (!user) {
       res.redirect("/login");
       return;
     }
     res.set("Cache-Control", "no-store");
-    res.sendFile(path.join(PUBLIC_DIR, "onboarding.html"));
+    res.type("html").send(await userPage("onboarding.html", user));
   } catch (err) {
     next(err);
   }
@@ -104,12 +121,13 @@ pagesRouter.get(["/onboarding", "/onboarding.html"], async (req, res, next) => {
 // Indstillinger for alle indloggede brugere; sektionerne vises efter rolle (og API'et tjekker rollen igen).
 pagesRouter.get(["/settings", "/settings.html"], async (req, res, next) => {
   try {
-    if (!(await getSessionUser(req))) {
+    const user = await getSessionUser(req);
+    if (!user) {
       res.redirect("/login");
       return;
     }
     res.set("Cache-Control", "no-store");
-    res.sendFile(path.join(PUBLIC_DIR, "settings.html"));
+    res.type("html").send(await userPage("settings.html", user));
   } catch (err) {
     next(err);
   }

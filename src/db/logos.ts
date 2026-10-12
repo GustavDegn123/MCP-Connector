@@ -66,6 +66,17 @@ export async function deleteOrgLogo(orgId: string): Promise<void> {
   await removeExisting(orgId);
 }
 
+// Favicon (ikon i browserfanen) i sin egen mappe, så upload af logo ikke sletter det og omvendt.
+const faviconFolder = (orgId: string) => `favicons/${orgId}`;
+
+export async function uploadOrgFavicon(orgId: string, type: LogoMimeType, data: Buffer): Promise<string> {
+  return replaceImage(faviconFolder(orgId), "favicon", type, data);
+}
+
+export async function deleteOrgFavicon(orgId: string): Promise<void> {
+  await removeExisting(faviconFolder(orgId));
+}
+
 const avatarFolder = (userId: string) => `avatars/${userId}`;
 
 export async function uploadAvatar(userId: string, type: LogoMimeType, data: Buffer): Promise<string> {

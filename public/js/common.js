@@ -16,7 +16,9 @@ function getColorScheme() {
 
 function setColorScheme(scheme) {
   document.documentElement.dataset.theme = scheme === "dark" ? "dark" : "light";
-  try { localStorage.setItem("theme", getColorScheme()); } catch {}
+  // Kun for den indloggede bruger (se theme-init.js); uden nøgle gemmes valget ikke.
+  const key = document.documentElement.dataset.themeKey;
+  try { if (key) localStorage.setItem(key, getColorScheme()); } catch {}
   document.dispatchEvent(new CustomEvent("colorschemechange"));
 }
 
@@ -27,6 +29,20 @@ function applyOrgColors(theme = {}) {
   if (theme.accentColor) style.setProperty("--accent", theme.accentColor);
   if (theme.headerBg) style.setProperty("--org-header-bg", theme.headerBg);
   if (theme.headerText) style.setProperty("--org-header-text", theme.headerText);
+}
+
+// Ikonet i browserfanen: orgens favicon, ellers dens logo; uden nogen af dem beholdes standardikonet.
+const DEFAULT_FAVICON = document.querySelector('link[rel="icon"]')?.href || "";
+function applyOrgFavicon(theme = {}) {
+  const url = theme.faviconUrl?.trim() || theme.logoUrl?.trim() || DEFAULT_FAVICON;
+  if (!url) return;
+  let link = document.querySelector('link[rel="icon"]');
+  if (!link) {
+    link = document.createElement("link");
+    link.rel = "icon";
+    document.head.append(link);
+  }
+  if (link.href !== url) link.href = url;
 }
 
 // ---------- Bruger ----------

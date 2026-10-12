@@ -6,7 +6,7 @@ import { createMagicLink } from "../auth/magic-link.js";
 import { requireAdmin, requirePlatformAdmin } from "../auth/session.js";
 import { addOrgConnector, createOrganization, getAiConfig, getSystemPrompt, setAiConfig, validateAiConfig, type AiConfig, getTheme, MAX_SYSTEM_PROMPT_CHARS, PERSONAL_CONNECTORS, setEnabledPersonalConnectors, setSystemPrompt, setTheme, getOrgConnector, getOrgConnectors, getOrganization, getOrganizationBySlug, listOrganizations, removeOrgConnector, updateOrganization } from "../db/organizations.js";
 import { currentMonthRange, getOrgUsage, getOrgUsageSummary, getPlatformUsageSummary } from "../db/usage.js";
-import { deleteOrgLogo, isLogoMimeType, logoContentMatches, MAX_LOGO_BYTES, uploadOrgLogo } from "../db/logos.js";
+import { deleteOrgFavicon, deleteOrgLogo, isLogoMimeType, logoContentMatches, MAX_LOGO_BYTES, uploadOrgFavicon, uploadOrgLogo } from "../db/logos.js";
 import { testConnectionConfig } from "../connectors/sql/connection.js";
 import { activateUser, createUser, deactivateUser, getConnectorStatus, getUserByEmail, getUserById, getUsersByOrg, listUsers, updateUserRole, type User } from "../db/users.js";
 import { countConversations } from "../db/conversations.js";
@@ -237,6 +237,33 @@ adminRouter.delete("/api/admin/organizations/:id/logo", requirePlatformAdmin, re
     const { logoUrl: _removed, ...theme } = await getTheme(id);
     await setTheme(id, theme);
     res.json({ logoUrl: null });
+  } catch (err) { next(err); }
+});
+
+// Favicon: samme upload som logoet (feltet "logo"), gemt for sig i temaet som faviconUrl.
+adminRouter.post("/api/admin/organizations/:id/favicon", requirePlatformAdmin, requireOrgId, receiveLogo, async (req, res, next) => {
+  try {
+    const id = param(req.params.id);
+    const file = req.file;
+    if (!file) return void res.status(400).json({ error: "Vælg et billede at uploade." });
+    if (!isLogoMimeType(file.mimetype) || !logoContentMatches(file.mimetype, file.buffer)) {
+      return void res.status(400).json({ error: "Ikonet skal være et PNG-, JPG-, SVG- eller WebP-billede." });
+    }
+    if (!(await getOrganization(id))) return void res.status(404).json({ error: "Organisationen findes ikke." });
+    const faviconUrl = await uploadOrgFavicon(id, file.mimetype, file.buffer);
+    await setTheme(id, { ...(await getTheme(id)), faviconUrl });
+    res.json({ faviconUrl });
+  } catch (err) { next(err); }
+});
+
+adminRouter.delete("/api/admin/organizations/:id/favicon", requirePlatformAdmin, requireOrgId, async (req, res, next) => {
+  try {
+    const id = param(req.params.id);
+    if (!(await getOrganization(id))) return void res.status(404).json({ error: "Organisationen findes ikke." });
+    await deleteOrgFavicon(id);
+    const { faviconUrl: _removed, ...theme } = await getTheme(id);
+    await setTheme(id, theme);
+    res.json({ faviconUrl: null });
   } catch (err) { next(err); }
 });
 

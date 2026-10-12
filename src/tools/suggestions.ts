@@ -2,18 +2,17 @@ import type { PersonalConnector } from "../db/organizations.js";
 import { enabledPersonalConnectors, getConnectorStatus, getUserByEmail, hasAccess } from "../db/users.js";
 
 // Foreslåede spørgsmål pr. connector. Tilføj en nøgle her, når en ny connector kommer til.
-// "cross" bruges, når brugeren har mindst to systemer forbundet; "web" når intet er forbundet.
-export const SUGGESTIONS: Record<PersonalConnector | "sql" | "cross" | "web", string[]> = {
+// "cross" bruges, når der er mindst to systemer. Der er bevidst ingen generiske standardforslag.
+export const SUGGESTIONS: Record<PersonalConnector | "sql" | "cross", string[]> = {
   outlook: ["Hvad har jeg i kalenderen i morgen?", "Opsummér mine ulæste mails fra i dag"],
   google: ["Hvad har jeg i Google Kalender i morgen?", "Opsummér mine seneste mails i Gmail"],
   slack: ["Hvad er der sket i mine Slack-kanaler i dag?"],
   github: ["Hvilke pull requests venter på review?"],
   economic: ["Hvilke fakturaer er forfaldne?", "Hvem er vores største kunder i år?"],
-  dinero: ["Hvilke fakturaer er forfaldne i Dinero?", "Vis saldobalancen for i år"],
+  dinero: ["Vis saldobalancen for i år", "Hvilke fakturaer er forfaldne i Dinero?"],
   resights: ["Vis alle handler i 2300 det seneste år", "Hvem ejer Vestergade 12, 8000 Aarhus C?"],
   sql: ["Hvilke tabeller er der i databasen?"],
   cross: ["Find kontaktinfo på ejeren af Vestergade 12", "Find alt vi har om vores største kunde"],
-  web: ["Opsummér nyhederne på https://www.dr.dk", "Hvad kan du hjælpe mig med?"],
 };
 
 export interface SuggestedQuestion {
@@ -23,12 +22,20 @@ export interface SuggestedQuestion {
 
 const MAX_SUGGESTIONS = 4;
 
+type SuggestionConnector = PersonalConnector | "sql";
+
 // Forbundne systemer, som brugerens organisation også tillader (det samme som tools faktisk kan bruge).
-export async function activeConnectors(userId: string): Promise<(PersonalConnector | "sql")[]> {
+export async function activeConnectors(userId: string): Promise<SuggestionConnector[]> {
+  return (await connectorState(userId)).connected;
+}
+
+// connected: hvad brugeren har forbundet; available: hvad organisationen har sat op (slået til eller delt SQL).
+async function connectorState(userId: string): Promise<{ connected: SuggestionConnector[]; available: SuggestionConnector[] }> {
   const user = await getUserByEmail(userId);
-  if (!hasAccess(user)) return [];
+  if (!hasAccess(user)) return { connected: [], available: [] };
+  const enabled = enabledPersonalConnectors(user);
   const status = (await getConnectorStatus([user.email])).get(user.email);
-  if (!status) return [];
+  if (!status) return { connected: [], available: enabled };
   const connected: Record<PersonalConnector, boolean> = {
     outlook: status.outlook,
     google: status.google.connected,
@@ -38,14 +45,20 @@ export async function activeConnectors(userId: string): Promise<(PersonalConnect
     dinero: status.dinero.connected,
     resights: status.resights.connected,
   };
-  const active: (PersonalConnector | "sql")[] = enabledPersonalConnectors(user).filter((c) => connected[c]);
+  const active: SuggestionConnector[] = enabled.filter((c) => connected[c]);
   if (status.sql.personal || status.sql.shared) active.push("sql");
-  return active;
+  return { connected: active, available: status.sql.shared ? [...enabled, "sql"] : enabled };
 }
 
-// Ét forslag fra hver forbundet connector på skift, et spørgsmål på tværs ved flere systemer, og web som fallback.
+// Forretningssystemerne først, så forslagene matcher det, platformen typisk bruges til; Google efter Microsoft,
+// så to næsten ens kalenderforslag ikke fylder, når begge er slået til.
+const PRIORITY: string[] = ["resights", "economic", "dinero", "outlook", "sql", "slack", "github", "google"];
+
+// Ét forslag fra hver connector på skift (i prioriteret rækkefølge) og et spørgsmål på tværs ved flere systemer.
 export function pickSuggestions(connectors: string[]): SuggestedQuestion[] {
-  const keys = connectors.filter((c): c is keyof typeof SUGGESTIONS => c in SUGGESTIONS);
+  const keys = connectors
+    .filter((c): c is keyof typeof SUGGESTIONS => c in SUGGESTIONS && c !== "cross")
+    .sort((a, b) => PRIORITY.indexOf(a) - PRIORITY.indexOf(b));
   const picked: SuggestedQuestion[] = [];
   // "cross-system" er tool-gruppens nøgle, så forslaget får samme ikon som kilden "Søgning på tværs".
   if (keys.length >= 2) picked.push({ text: SUGGESTIONS.cross[0], connector: "cross-system" });
@@ -55,10 +68,12 @@ export function pickSuggestions(connectors: string[]): SuggestedQuestion[] {
       if (text && picked.length < MAX_SUGGESTIONS) picked.push({ text, connector: key });
     }
   }
-  if (picked.length === 0) return SUGGESTIONS.web.map((text) => ({ text, connector: "web" }));
   return picked;
 }
 
+// Fra brugerens forbundne systemer; har brugeren intet forbundet, fra det organisationen har sat op
+// (et klik fører så til at forbinde systemet). Tom liste, hvis der intet er.
 export async function suggestedQuestions(userId: string): Promise<SuggestedQuestion[]> {
-  return pickSuggestions(await activeConnectors(userId));
+  const { connected, available } = await connectorState(userId);
+  return pickSuggestions(connected.length ? connected : available);
 }

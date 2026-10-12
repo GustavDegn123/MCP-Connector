@@ -223,6 +223,19 @@
                     <input type="file" id="logo-file" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden>
                     <small class="muted">PNG, JPG, SVG eller WebP, max 2 MB. Gemmes med det samme.</small>
                   </div>
+                  <div class="field">
+                    <span>Ikon i browserfanen (favicon)</span>
+                    <input type="hidden" name="faviconUrl">
+                    <div class="logo-row">
+                      <div class="logo-preview favicon-preview" id="favicon-preview">Bruger logoet</div>
+                      <div class="button-row">
+                        <button type="button" class="secondary small" id="favicon-upload">Upload ikon</button>
+                        <button type="button" class="danger small" id="favicon-remove" hidden>Fjern ikon</button>
+                      </div>
+                    </div>
+                    <input type="file" id="favicon-file" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden>
+                    <small class="muted">Kvadratisk billede, gerne 64×64 px eller SVG. Uden ikon bruges logoet. Gemmes med det samme.</small>
+                  </div>
                   <div class="color-fields">
                     <label class="field">Primær farve<input name="primaryColor" type="color" value="#6b9e8a"></label>
                     <label class="field">Accent farve<input name="accentColor" type="color" value="#6b9e8a"></label>

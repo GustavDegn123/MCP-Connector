@@ -377,6 +377,8 @@ td select { width: auto; height: 32px; padding: 0 8px; font-size: 13px; }
 .logo-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .logo-preview { display: flex; align-items: center; min-height: 44px; color: var(--faint); font-size: 13px; }
 .logo-preview img { max-width: 180px; max-height: 40px; object-fit: contain; }
+.favicon-preview { gap: 8px; }
+.favicon-preview img { width: 24px; height: 24px; border-radius: 4px; }
 .theme-preview { align-self: start; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: #ffffff; }
 .theme-preview-head { display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 14px; border-bottom: 1px solid #e5e7eb; font-weight: 700; }
 .theme-preview-head img { max-height: 26px; max-width: 110px; object-fit: contain; }

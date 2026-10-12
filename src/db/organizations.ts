@@ -40,7 +40,8 @@ export interface OrgConnector {
 export type OrganizationTheme = Partial<Record<(typeof THEME_FIELDS)[number], string>>;
 
 const ORG_COLUMNS = "id, name, slug, plan, active, created_by, created_at, enabled_personal_connectors";
-const THEME_FIELDS = ["companyName", "logoUrl", "primaryColor", "accentColor", "headerBg", "headerText", "welcomeMessage", "chatPlaceholder"] as const;
+// faviconUrl: ikon i browserfanen; uden det bruges logoUrl.
+const THEME_FIELDS = ["companyName", "logoUrl", "faviconUrl", "primaryColor", "accentColor", "headerBg", "headerText", "welcomeMessage", "chatPlaceholder"] as const;
 const THEME_FIELD_SET = new Set<string>(THEME_FIELDS);
 const MAX_THEME_CHARS = 5000;
 
