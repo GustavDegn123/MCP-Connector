@@ -67,10 +67,10 @@ export function hasAccess(user: User | null | undefined): user is User {
   return Boolean(user?.active && (!user.organization || user.organization.active));
 }
 
-// Platform admin og brugere uden organisation må alle personlige connectors;
-// kun en organisation kan begrænse dem via enabled_personal_connectors.
+// Brugere uden organisation (fx en platform admin uden org) må alle personlige connectors.
+// I en organisation gælder enabled_personal_connectors for alle, også platform admin, så en slået-fra connector stopper for alle.
 export function enabledPersonalConnectors(user: User): PersonalConnector[] {
-  if (user.role === "platform_admin" || !user.organization) return [...PERSONAL_CONNECTORS];
+  if (!user.organization) return [...PERSONAL_CONNECTORS];
   return user.organization.enabledPersonalConnectors;
 }
 

@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { connectionStatus, pendingForSession } from "../auth/oauth.js";
 import { getSessionUser, requireSession } from "../auth/session.js";
-import { getTheme } from "../db/organizations.js";
+import { ADMIN_MANAGED_CONNECTORS, getTheme } from "../db/organizations.js";
 import { getConnectedAt } from "../db/connections.js";
 import { getAvatarUrl } from "../db/logos.js";
 import { MCP_URL } from "./mcp.js";
@@ -27,7 +27,7 @@ connectionsRouter.get("/api/connections", async (req, res, next) => {
 
 connectionsRouter.get("/api/me", requireSession, async (_req, res) => {
   const user = res.locals.user as User;
-  const isAdmin = user.role === "platform_admin" || user.role === "org_admin";
+  const isPlatformAdmin = user.role === "platform_admin";
   const me = {
     id: user.id,
     email: user.email,
@@ -37,7 +37,9 @@ connectionsRouter.get("/api/me", requireSession, async (_req, res) => {
     enabledPersonalConnectors: enabledPersonalConnectors(user),
     onboardingCompleted: user.onboardingCompleted,
     theme: user.orgId ? await getTheme(user.orgId) : {},
-    ...(isAdmin ? { mcpUrl: MCP_URL.href } : {}),
+    // Forbindelser som kun platform admin kan afbryde; UI'et skjuler "Afbryd" for andre.
+    adminManagedConnectors: ADMIN_MANAGED_CONNECTORS,
+    ...(isPlatformAdmin ? { mcpUrl: MCP_URL.href } : {}),
   };
   // Forbindelser, datoer og profilbillede er ekstra: chatten skal stadig kunne vise brugeren, hvis et opslag fejler.
   const [connectors, connectedAt, avatarUrl] = await Promise.all([

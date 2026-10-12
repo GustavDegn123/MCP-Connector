@@ -1,6 +1,6 @@
 import { Router } from "express";
 import * as z from "zod/v4";
-import { requireSession } from "../auth/session.js";
+import { requirePlatformAdmin, requireSession } from "../auth/session.js";
 import { encryptSecret, testConnectionConfig } from "../connectors/sql/connection.js";
 import { testEconomicTokens } from "../connectors/economic/auth.js";
 import { personalConnectorBlocked } from "../db/users.js";
@@ -45,7 +45,7 @@ settingsRouter.get("/api/sql-connection", requireSession, async (_req, res) => {
 });
 
 // Forbindelsen testes før den gemmes, så en forkert konfiguration aldrig overskriver en virkende.
-settingsRouter.post("/api/sql-connection", requireSession, async (req, res) => {
+settingsRouter.post("/api/sql-connection", requirePlatformAdmin, async (req, res) => {
   const parsed = sqlConnectionSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ success: false, error: z.prettifyError(parsed.error) });
@@ -68,7 +68,7 @@ settingsRouter.post("/api/sql-connection", requireSession, async (req, res) => {
   }
 });
 
-settingsRouter.delete("/api/sql-connection", requireSession, async (_req, res) => {
+settingsRouter.delete("/api/sql-connection", requirePlatformAdmin, async (_req, res) => {
   try {
     const deleted = await deleteSqlConnection(res.locals.userId as string);
     res.json({ success: true, deleted });
@@ -125,7 +125,7 @@ settingsRouter.post("/api/economic-connection", requireSession, async (req, res)
   }
 });
 
-settingsRouter.delete("/api/economic-connection", requireSession, async (_req, res) => {
+settingsRouter.delete("/api/economic-connection", requirePlatformAdmin, async (_req, res) => {
   try {
     const deleted = await deleteEconomicConnection(res.locals.userId as string);
     res.json({ success: true, deleted });

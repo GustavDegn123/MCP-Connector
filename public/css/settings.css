@@ -322,6 +322,23 @@ td select { width: auto; height: 32px; padding: 0 8px; font-size: 13px; }
 }
 .badge.accent, .status.on, .chip.on { background: var(--accent-soft); color: var(--accent-text); }
 .connectors { display: flex; flex-wrap: wrap; gap: 4px; }
+/* Platform admin kan afbryde en brugers forbindelse direkte fra chippen. */
+.chip-remove {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin: 0 -4px 0 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+.chip-remove:hover { background: var(--danger-soft); color: var(--danger-text); }
 
 /* ---------- Statistik og graf ---------- */
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }

@@ -10,6 +10,7 @@ import { deleteOrgLogo, isLogoMimeType, logoContentMatches, MAX_LOGO_BYTES, uplo
 import { testConnectionConfig } from "../connectors/sql/connection.js";
 import { activateUser, createUser, deactivateUser, getConnectorStatus, getUserByEmail, getUserById, getUsersByOrg, listUsers, updateUserRole, type User } from "../db/users.js";
 import { countConversations } from "../db/conversations.js";
+import { deletePersonalConnection } from "../db/connections.js";
 
 const idSchema = z.uuid();
 const orgSchema = z.object({ name: z.string().trim().min(1).max(200), slug: z.string().trim().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(100), plan: z.enum(["trial", "starter", "professional", "enterprise"]).default("trial") });
@@ -55,12 +56,12 @@ adminRouter.post("/api/admin/organizations", requirePlatformAdmin, async (req, r
   } catch (err) { next(err); }
 });
 
-adminRouter.get("/api/admin/organizations/:id", async (req, res, next) => {
+adminRouter.get("/api/admin/organizations/:id", requirePlatformAdmin, async (req, res, next) => {
   try {
     const admin = res.locals.user as User;
     if (!idSchema.safeParse(req.params.id).success) return void res.status(400).json({ error: "Ugyldigt organisations-id." });
-    if (!canAccessOrg(admin, req.params.id)) return void res.status(403).json({ error: "Ingen adgang til organisationen." });
-    const details = await orgDetails(req.params.id);
+    if (!canAccessOrg(admin, param(req.params.id))) return void res.status(403).json({ error: "Ingen adgang til organisationen." });
+    const details = await orgDetails(param(req.params.id));
     if (!details) return void res.status(404).json({ error: "Organisationen findes ikke." });
     // Tema og AI-instruktioner styres kun af platform admin; org admin ser dem ikke her.
     if (admin.role !== "platform_admin") {
@@ -71,8 +72,8 @@ adminRouter.get("/api/admin/organizations/:id", async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-// Org admin (egen org) eller platform admin bestemmer, hvilke personlige connectors orgens brugere må forbinde.
-adminRouter.put("/api/admin/organizations/:id/personal-connectors", async (req, res, next) => {
+// Kun platform admin bestemmer, hvilke personlige connectors orgens brugere må forbinde.
+adminRouter.put("/api/admin/organizations/:id/personal-connectors", requirePlatformAdmin, async (req, res, next) => {
   try {
     const admin = res.locals.user as User;
     const id = param(req.params.id);
@@ -128,7 +129,7 @@ function maskedAiConfig({ apiKey, ...rest }: AiConfig) {
 }
 
 // Org admin (egen org) ser den maskerede konfiguration; kun platform admin kan ændre den.
-adminRouter.get("/api/admin/organizations/:id/ai-config", async (req, res, next) => {
+adminRouter.get("/api/admin/organizations/:id/ai-config", requirePlatformAdmin, async (req, res, next) => {
   try {
     const id = param(req.params.id);
     if (!idSchema.safeParse(id).success) return void res.status(400).json({ error: "Ugyldigt organisations-id." });
@@ -299,11 +300,11 @@ export async function inviteUser(admin: User, orgId: string, body: unknown, res:
   res.json({ link, emailSent: sent, emailError: error, existing: Boolean(existing), user: publicUser(user) });
 }
 
-adminRouter.post("/api/admin/organizations/:orgId/invite", async (req, res, next) => {
+adminRouter.post("/api/admin/organizations/:orgId/invite", requirePlatformAdmin, async (req, res, next) => {
   try {
     const admin = res.locals.user as User;
     if (!idSchema.safeParse(req.params.orgId).success) return void res.status(400).json({ error: "Ugyldigt organisations-id." });
-    if (!canAccessOrg(admin, req.params.orgId)) return void res.status(403).json({ error: "Ingen adgang til organisationen." });
+    if (!canAccessOrg(admin, param(req.params.orgId))) return void res.status(403).json({ error: "Ingen adgang til organisationen." });
     await inviteUser(admin, param(req.params.orgId), req.body, res);
   } catch (err) { next(err); }
 });
@@ -338,8 +339,19 @@ async function setActive(id: string, active: boolean, res: Response): Promise<vo
   res.json({ user: user ? publicUser(user) : null });
 }
 
-adminRouter.post("/api/admin/users/:id/deactivate", async (req, res, next) => { try { await setActive(req.params.id, false, res); } catch (err) { next(err); } });
-adminRouter.post("/api/admin/users/:id/activate", async (req, res, next) => { try { await setActive(req.params.id, true, res); } catch (err) { next(err); } });
+adminRouter.post("/api/admin/users/:id/deactivate", requirePlatformAdmin, async (req, res, next) => { try { await setActive(param(req.params.id), false, res); } catch (err) { next(err); } });
+adminRouter.post("/api/admin/users/:id/activate", requirePlatformAdmin, async (req, res, next) => { try { await setActive(param(req.params.id), true, res); } catch (err) { next(err); } });
+
+// Platform admin afbryder en brugers personlige forbindelse (også e-conomic, Resights og Dinero, som brugeren ikke selv kan afbryde).
+adminRouter.delete("/api/admin/users/:id/connections/:connector", requirePlatformAdmin, async (req, res, next) => {
+  try {
+    const connector = z.enum(PERSONAL_CONNECTORS).safeParse(req.params.connector);
+    if (!idSchema.safeParse(req.params.id).success || !connector.success) return void res.status(400).json({ error: "Ugyldig bruger eller connector." });
+    const target = await getUserById(param(req.params.id));
+    if (!target) return void res.status(404).json({ error: "Brugeren findes ikke." });
+    res.json({ success: true, deleted: await deletePersonalConnection(target.email, connector.data) });
+  } catch (err) { next(err); }
+});
 
 // Platform-statistik: forbrug denne måned, brugere og samtaler.
 const ACTIVE_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;

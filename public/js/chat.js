@@ -1722,9 +1722,6 @@ function renderConnectors(connectors, enabled = []) {
   };
   if (!connectors) {
     for (const key of ["outlook", "slack", "google", "github", "economic", "resights", "dinero", "sql"]) set(key, false, "Kunne ikke hente status", false);
-    $("economic-disconnect").hidden = true;
-    $("resights-disconnect").hidden = true;
-    $("dinero-disconnect").hidden = true;
     return;
   }
   const DISABLED = "Ikke aktiveret af din organisation";
@@ -1754,26 +1751,20 @@ function renderConnectors(connectors, enabled = []) {
   const economic = connectors.economic || {};
   if (enabled.includes("economic")) {
     set("economic", Boolean(economic.connected), economic.connected ? economic.companyName || "Forbundet" : "Ikke forbundet", !economic.connected);
-    $("economic-disconnect").hidden = !economic.connected;
   } else {
     set("economic", false, DISABLED, false);
-    $("economic-disconnect").hidden = true;
   }
   const resights = connectors.resights || {};
   if (enabled.includes("resights")) {
     set("resights", Boolean(resights.connected), resights.connected ? resights.email || "Forbundet" : "Ikke forbundet", !resights.connected);
-    $("resights-disconnect").hidden = !resights.connected;
   } else {
     set("resights", false, DISABLED, false);
-    $("resights-disconnect").hidden = true;
   }
   const dinero = connectors.dinero || {};
   if (enabled.includes("dinero")) {
     set("dinero", Boolean(dinero.connected), dinero.connected ? dinero.organizationName || "Forbundet" : "Ikke forbundet", !dinero.connected);
-    $("dinero-disconnect").hidden = !dinero.connected;
   } else {
     set("dinero", false, DISABLED, false);
-    $("dinero-disconnect").hidden = true;
   }
   const sql = connectors.sql || {};
   const sqlText = sql.shared ? `${sql.sharedName || "SQL Server"} · Delt af din organisation` : sql.personal ? "Personlig forbindelse" : "Sættes op af administrator";
@@ -2000,42 +1991,6 @@ economicForm.addEventListener("submit", async (event) => {
   } finally {
     save.disabled = false;
     save.textContent = "Gem tokens";
-  }
-});
-
-$("economic-disconnect").addEventListener("click", async () => {
-  if (!window.confirm("Afbryd forbindelsen til e-conomic? Dine tokens slettes.")) return;
-  try {
-    const res = await fetch("/api/economic-connection", { method: "DELETE" });
-    if (!res.ok) throw new Error();
-    toast("e-conomic-forbindelsen er afbrudt.");
-    refreshConnectors();
-  } catch {
-    toast("Kunne ikke afbryde e-conomic-forbindelsen.", "error");
-  }
-});
-
-$("resights-disconnect").addEventListener("click", async () => {
-  if (!window.confirm("Afbryd forbindelsen til Resights? Dine tokens slettes.")) return;
-  try {
-    const res = await fetch("/api/connections/resights", { method: "DELETE" });
-    if (!res.ok) throw new Error();
-    toast("Resights-forbindelsen er afbrudt.");
-    refreshConnectors();
-  } catch {
-    toast("Kunne ikke afbryde Resights-forbindelsen.", "error");
-  }
-});
-
-$("dinero-disconnect").addEventListener("click", async () => {
-  if (!window.confirm("Afbryd forbindelsen til Dinero? Din API-nøgle slettes her (den virker stadig i Dinero, indtil du sletter den der).")) return;
-  try {
-    const res = await fetch("/api/connections/dinero", { method: "DELETE" });
-    if (!res.ok) throw new Error();
-    toast("Dinero-forbindelsen er afbrudt.");
-    refreshConnectors();
-  } catch {
-    toast("Kunne ikke afbryde Dinero-forbindelsen.", "error");
   }
 });
 

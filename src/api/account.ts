@@ -5,7 +5,7 @@ import { requireSession } from "../auth/session.js";
 import { deletePersonalConnection } from "../db/connections.js";
 import { MAX_FEEDBACK_CHARS, saveFeedback } from "../db/feedback.js";
 import { deleteAvatar, isLogoMimeType, logoContentMatches, MAX_LOGO_BYTES, uploadAvatar } from "../db/logos.js";
-import { PERSONAL_CONNECTORS } from "../db/organizations.js";
+import { ADMIN_MANAGED_CONNECTORS, PERSONAL_CONNECTORS } from "../db/organizations.js";
 import { setOnboardingCompleted, updateDisplayName, type User } from "../db/users.js";
 
 // Den indloggede brugers egen konto: profil, profilbillede, forbindelser og feedback.
@@ -56,10 +56,14 @@ accountRouter.delete("/api/me/avatar", requireSession, async (_req, res, next) =
 });
 
 // Afbryder en personlig forbindelse ved at slette brugerens tokens. Altid tilladt, også hvis orgen har slået connectoren fra.
+// e-conomic, Resights og Dinero afbrydes kun af platform admin (se også DELETE /api/admin/users/:id/connections/:connector).
 accountRouter.delete("/api/connections/:connector", requireSession, async (req, res, next) => {
   try {
     const connector = z.enum(PERSONAL_CONNECTORS).safeParse(req.params.connector);
     if (!connector.success) return void res.status(400).json({ error: `connector skal være en af: ${PERSONAL_CONNECTORS.join(", ")}.` });
+    if (ADMIN_MANAGED_CONNECTORS.includes(connector.data) && (res.locals.user as User).role !== "platform_admin") {
+      return void res.status(403).json({ error: "Forbindelsen administreres af platformen. Kontakt din administrator for at afbryde den." });
+    }
     const deleted = await deletePersonalConnection(res.locals.userId as string, connector.data);
     res.json({ success: true, deleted });
   } catch (err) { next(err); }

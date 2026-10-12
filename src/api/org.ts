@@ -1,12 +1,12 @@
 import { Router, type Request, type Response } from "express";
 import * as z from "zod/v4";
-import { requireAdmin } from "../auth/session.js";
+import { requireAdmin, requirePlatformAdmin } from "../auth/session.js";
 import { getOrganization } from "../db/organizations.js";
 import { deleteUser, getConnectorStatus, getUserById, getUsersByOrg, updateUserRole, type User } from "../db/users.js";
 import { canAccessOrg, inviteUser, publicUser } from "./admin.js";
 
-// Brugerstyring i "min organisation". Org admin arbejder altid i sin egen org;
-// platform admin vælger org med ?orgId= (org-kontekst på indstillingssiden).
+// Brugere i "min organisation". Org admin kan kun se brugerne i sin egen org (read-only);
+// invitation, roller og fjernelse er platform admins, som vælger org med ?orgId= (org-kontekst på indstillingssiden).
 
 const idSchema = z.uuid();
 
@@ -71,7 +71,7 @@ orgRouter.get("/api/org/users", async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-orgRouter.post("/api/org/invite", async (req, res, next) => {
+orgRouter.post("/api/org/invite", requirePlatformAdmin, async (req, res, next) => {
   try {
     const orgId = await resolveOrgId(req, res);
     if (!orgId) return;
@@ -79,7 +79,7 @@ orgRouter.post("/api/org/invite", async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-orgRouter.patch("/api/org/users/:id/role", async (req, res, next) => {
+orgRouter.patch("/api/org/users/:id/role", requirePlatformAdmin, async (req, res, next) => {
   try {
     const parsed = z.object({ role: z.enum(["org_admin", "user"]) }).safeParse(req.body);
     if (!parsed.success) return void res.status(400).json({ error: "Rollen skal være user eller org_admin." });
@@ -92,7 +92,7 @@ orgRouter.patch("/api/org/users/:id/role", async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-orgRouter.delete("/api/org/users/:id", async (req, res, next) => {
+orgRouter.delete("/api/org/users/:id", requirePlatformAdmin, async (req, res, next) => {
   try {
     const orgId = await resolveOrgId(req, res);
     if (!orgId) return;

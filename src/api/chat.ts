@@ -55,7 +55,7 @@ import type { User } from "../db/users.js";
 import { executeTool, getAnthropicToolDefinitions, hasTool, toolSource } from "../tools/registry.js";
 import { ACTION_TOOLS, mergeActions, quickActionsFor, type QuickAction } from "../tools/quick-actions.js";
 import type { ToolContext } from "../tools/types.js";
-import { personalConnectorBlocked } from "../db/users.js";
+import { enabledPersonalConnectors, personalConnectorBlocked } from "../db/users.js";
 
 const MODEL = "claude-haiku-4-5-20251001";
 const MAX_TOKENS = 4096;
@@ -359,8 +359,6 @@ const confirmRequestSchema = z.object({
     .default([]),
 });
 
-// Anthropic-tooldefinitioner genereres fra de samme zod-schemas som MCP-serveren bruger.
-const tools: Anthropic.Tool[] = getAnthropicToolDefinitions();
 
 let client: Anthropic | undefined;
 
@@ -373,6 +371,8 @@ function anthropic(): Anthropic {
 
 interface ChatSettings {
   client: Anthropic;
+  // Anthropic-tooldefinitioner (fra de samme zod-schemas som MCP-serveren) for de connectors, brugerens org har slået til.
+  tools: Anthropic.Tool[];
   model: string;
   maxTokens: number;
   orgPrompt: string;
@@ -381,10 +381,12 @@ interface ChatSettings {
 
 // Orgens AI-instruktioner og AI-konfiguration (sat i admin). Tomme felter og brugere uden org bruger platformens defaults.
 async function chatSettings(user: User): Promise<ChatSettings> {
-  if (!user.orgId) return { client: anthropic(), model: MODEL, maxTokens: MAX_TOKENS, orgPrompt: "", orgId: null };
+  const tools = getAnthropicToolDefinitions(enabledPersonalConnectors(user));
+  if (!user.orgId) return { client: anthropic(), tools, model: MODEL, maxTokens: MAX_TOKENS, orgPrompt: "", orgId: null };
   const [prompt, ai] = await Promise.all([getSystemPrompt(user.orgId), getAiConfig(user.orgId)]);
   return {
     client: ai.apiKey ? new Anthropic({ apiKey: ai.apiKey }) : anthropic(),
+    tools,
     model: ai.model ?? MODEL,
     maxTokens: ai.maxTokens ?? MAX_TOKENS,
     orgPrompt: prompt.trim(),
@@ -473,7 +475,7 @@ async function streamConversation(
   ctx: ToolContext,
   messages: Anthropic.MessageParam[],
   signal: AbortSignal,
-  { client, model, maxTokens, orgPrompt, orgId }: ChatSettings,
+  { client, tools, model, maxTokens, orgPrompt, orgId }: ChatSettings,
   systemSuffix = "",
 ): Promise<void> {
   for (let i = 0; i < MAX_ITERATIONS; i++) {

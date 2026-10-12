@@ -108,20 +108,37 @@ function userCell(user) {
   );
 }
 
-function connectorChips(c) {
-  const chip = (label, on, title) => el("span", { className: on ? "chip on" : "chip", textContent: label, title });
+// Forbindelses-chips for en bruger. Med user og onChange (kun platform admin) får forbundne personlige
+// connectors en ×-knap, der afbryder brugerens forbindelse.
+function connectorChips(c, user, onChange) {
+  const chip = (key, label, on, title) => {
+    const node = el("span", { className: on ? "chip on" : "chip", textContent: label, title });
+    if (on && key && user && onChange && isPlatformAdmin()) {
+      const remove = el("button", { type: "button", className: "chip-remove", textContent: "×", title: `Afbryd ${label} for ${user.email}`, ariaLabel: `Afbryd ${label} for ${user.email}` });
+      remove.addEventListener("click", () => {
+        if (!confirm(`Afbryd ${label} for ${user.email}? Brugerens tokens/nøgle slettes, og brugeren skal forbinde igen.`)) return;
+        run(remove, async () => {
+          await api(`/api/admin/users/${encodeURIComponent(user.id)}/connections/${key}`, { method: "DELETE" });
+          notify(`${label} er afbrudt for ${user.email}.`, "success");
+          await onChange();
+        });
+      });
+      node.append(remove);
+    }
+    return node;
+  };
   const sql = c?.sql || {};
   return el(
     "div",
     { className: "connectors" },
-    chip("Outlook", c?.outlook, c?.outlook ? "Forbundet" : "Ikke forbundet"),
-    chip("Slack", c?.slack?.connected, c?.slack?.connected ? `Forbundet: ${c.slack.teamName || "workspace"}` : "Ikke forbundet"),
-    chip("Google", c?.google?.connected, c?.google?.connected ? "Forbundet" : "Ikke forbundet"),
-    chip("GitHub", c?.github?.connected, c?.github?.connected ? `Forbundet: ${c.github.username || "GitHub"}` : "Ikke forbundet"),
-    chip("e-conomic", c?.economic?.connected, c?.economic?.connected ? `Forbundet: ${c.economic.companyName || "e-conomic"}` : "Ikke forbundet"),
-    chip("Resights", c?.resights?.connected, c?.resights?.connected ? `Forbundet: ${c.resights.email || "Resights"}` : "Ikke forbundet"),
-    chip("Dinero", c?.dinero?.connected, c?.dinero?.connected ? `Forbundet: ${c.dinero.organizationName || "Dinero"}` : "Ikke forbundet"),
-    chip(sql.shared ? "SQL · delt" : "SQL", sql.shared || sql.personal, sql.shared ? `Delt: ${sql.sharedName || "SQL Server"}` : sql.personal ? "Personlig forbindelse" : "Ingen"),
+    chip("outlook", "Outlook", c?.outlook, c?.outlook ? "Forbundet" : "Ikke forbundet"),
+    chip("slack", "Slack", c?.slack?.connected, c?.slack?.connected ? `Forbundet: ${c.slack.teamName || "workspace"}` : "Ikke forbundet"),
+    chip("google", "Google", c?.google?.connected, c?.google?.connected ? "Forbundet" : "Ikke forbundet"),
+    chip("github", "GitHub", c?.github?.connected, c?.github?.connected ? `Forbundet: ${c.github.username || "GitHub"}` : "Ikke forbundet"),
+    chip("economic", "e-conomic", c?.economic?.connected, c?.economic?.connected ? `Forbundet: ${c.economic.companyName || "e-conomic"}` : "Ikke forbundet"),
+    chip("resights", "Resights", c?.resights?.connected, c?.resights?.connected ? `Forbundet: ${c.resights.email || "Resights"}` : "Ikke forbundet"),
+    chip("dinero", "Dinero", c?.dinero?.connected, c?.dinero?.connected ? `Forbundet: ${c.dinero.organizationName || "Dinero"}` : "Ikke forbundet"),
+    chip(null, sql.shared ? "SQL · delt" : "SQL", sql.shared || sql.personal, sql.shared ? `Delt: ${sql.sharedName || "SQL Server"}` : sql.personal ? "Personlig forbindelse" : "Ingen"),
   );
 }
 
@@ -183,7 +200,8 @@ const SECTIONS = {
   // Branding og AI-instruktioner styres kun af platform admin (API'et tjekker det også).
   organization: { role: "platform", org: true, title: "Organisation", load: loadOrganization },
   users: { role: "admin", org: true, title: "Brugere", load: loadOrgUsers },
-  api: { role: "admin", org: true, title: "API & integrationer", load: loadApi },
+  // Org admins ser brugere (read-only) og forbrug; connectors, MCP og AI-konfiguration styres af platform admin.
+  api: { role: "platform", org: true, title: "API & integrationer", load: loadApi },
   usage: { role: "admin", org: true, title: "Forbrug", load: loadUsage },
   "all-orgs": { role: "platform", title: "Alle organisationer", load: loadOrganizations },
   "all-users": { role: "platform", title: "Alle brugere", load: loadAllUsers },
@@ -373,7 +391,11 @@ function renderConnections() {
     else if (!isEnabled) stateText = "Ikke aktiveret af din organisation";
 
     const actions = el("div", { className: "button-row" });
-    if (connected) {
+    const adminManaged = (me.adminManagedConnectors || []).includes(def.key) && !isPlatformAdmin();
+    if (connected && adminManaged) {
+      if (isEnabled) actions.append(connectButton(def, "Forbind igen", "secondary small"));
+      actions.append(el("small", { className: "muted", textContent: "Afbrydes af administrator" }));
+    } else if (connected) {
       if (isEnabled) actions.append(connectButton(def, "Forbind igen", "secondary small"));
       const disconnect = el("button", { type: "button", className: "danger small", textContent: "Afbryd" });
       disconnect.addEventListener("click", () => {
@@ -725,9 +747,11 @@ async function loadOrgUsers() {
   const admins = users.filter((u) => u.role === "org_admin").length;
   $("org-users-summary").textContent = `${users.length} ${users.length === 1 ? "bruger" : "brugere"}, heraf ${admins} org ${admins === 1 ? "admin" : "admins"}.`;
 
+  // Org admin ser kun brugerne; invitation, roller, (de)aktivering og fjernelse er platform admins.
+  const readOnly = !isPlatformAdmin();
   const rows = users.map((user) => {
     const isMe = user.email === me.email;
-    const locked = isMe || user.role === "platform_admin";
+    const locked = readOnly || isMe || user.role === "platform_admin";
     const role = locked
       ? el("span", { className: user.role === "user" ? "badge" : "badge accent", textContent: ROLE_NAMES[user.role] || user.role })
       : el(
@@ -769,11 +793,11 @@ async function loadOrgUsers() {
       el("td", {}, role),
       el("td", {}, statusEl(user.active)),
       lastLoginCell(user),
-      el("td", {}, connectorChips(user.connectors)),
-      el("td", {}, el("div", { className: "row-actions" }, toggleActiveButton(user, loadOrgUsers), remove)),
+      el("td", {}, connectorChips(user.connectors, user, loadOrgUsers)),
+      el("td", {}, readOnly ? null : el("div", { className: "row-actions" }, toggleActiveButton(user, loadOrgUsers), remove)),
     );
   });
-  $("org-users").replaceChildren(...(rows.length ? rows : [emptyRow(6, "Ingen brugere endnu. Invitér den første ovenfor.")]));
+  $("org-users").replaceChildren(...(rows.length ? rows : [emptyRow(6, readOnly ? "Ingen brugere endnu." : "Ingen brugere endnu. Invitér den første ovenfor.")]));
 }
 
 $("invite").addEventListener("submit", (event) => {
@@ -1099,7 +1123,7 @@ async function loadAllUsers() {
         el("td", {}, role),
         el("td", {}, statusEl(user.active)),
         lastLoginCell(user),
-        el("td", {}, connectorChips(user.connectors)),
+        el("td", {}, connectorChips(user.connectors, user, loadAllUsers)),
         el("td", {}, el("div", { className: "row-actions" }, toggleActiveButton(user, loadAllUsers))),
       );
     }),

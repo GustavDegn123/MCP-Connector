@@ -31,6 +31,7 @@ import { auditTools } from "../connectors/audit/tools.js";
 import { auditToolCall, isAudited } from "./audit.js";
 import { sourceLabel } from "./sources.js";
 import type { ConnectorTool, ToolContext } from "./types.js";
+import { isPersonalConnector, type PersonalConnector } from "../db/organizations.js";
 
 // --- Tool-katalog: én kilde til navn, beskrivelse, schema og implementation ---
 
@@ -56,6 +57,12 @@ const toolGroups: [connector: string, tools: ConnectorTool[]][] = [
 export const allTools: ConnectorTool[] = toolGroups.flatMap(([connector, tools]) => tools.map((tool) => ({ ...tool, connector })));
 
 const toolsByName = new Map(allTools.map((tool) => [tool.name, tool]));
+
+// Tools brugeren må se: personlige connectors som organisationen har slået fra, vises slet ikke for Claude.
+// (Kørslen tjekker det også, så et kald til et skjult tool stadig afvises.)
+export function toolsFor(enabled: readonly PersonalConnector[]): ConnectorTool[] {
+  return allTools.filter((tool) => !isPersonalConnector(tool.connector) || enabled.includes(tool.connector));
+}
 
 export function hasTool(name: string): boolean {
   return toolsByName.has(name);
@@ -84,15 +91,16 @@ async function runAudited(tool: ConnectorTool, ctx: ToolContext, input: unknown)
 
 // --- Chat-API: Anthropic-tooldefinitioner genereres fra de samme zod-schemas som MCP-serveren bruger ---
 
-export function getAnthropicToolDefinitions(): Anthropic.Tool[] {
-  return allTools.map((tool) => {
+// JSON-schemas genereres én gang; listen filtreres pr. bruger.
+const anthropicDefinitions = new Map(
+  allTools.map((tool) => {
     const { $schema: _ignored, ...inputSchema } = z.toJSONSchema(tool.schema, { io: "input" });
-    return {
-      name: tool.name,
-      description: tool.description,
-      input_schema: inputSchema as Anthropic.Tool.InputSchema,
-    };
-  });
+    return [tool.name, { name: tool.name, description: tool.description, input_schema: inputSchema as Anthropic.Tool.InputSchema }] as const;
+  }),
+);
+
+export function getAnthropicToolDefinitions(enabled: readonly PersonalConnector[]): Anthropic.Tool[] {
+  return toolsFor(enabled).map((tool) => anthropicDefinitions.get(tool.name)!);
 }
 
 // --- MCP-registrering ---
@@ -108,8 +116,8 @@ function userIdFrom(ctx: { http?: { authInfo?: AuthInfo } }): string {
   return userId;
 }
 
-export function registerMcpTools(server: McpServer): void {
-  for (const tool of allTools) {
+export function registerMcpTools(server: McpServer, enabled: readonly PersonalConnector[]): void {
+  for (const tool of toolsFor(enabled)) {
     if (tool.chatOnly) continue;
     server.registerTool(
       tool.name,
