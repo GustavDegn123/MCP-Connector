@@ -1,7 +1,8 @@
 node_modules
-src
+dist
+.git
+.github
 .env
 .env.example
 supabase
-*.ts
-tsconfig.json
+scripts

@@ -39,7 +39,7 @@ app.use(
     oauthMetadata,
     resourceServerUrl: MCP_URL,
     scopesSupported: oauthMetadata.scopes_supported,
-    resourceName: "Outlook MCP",
+    resourceName: "G&A Consulting",
   }),
 );
 app.use(oauthRouter);
@@ -54,5 +54,5 @@ app.use(connectionsRouter);
 app.use(mcpRouter);
 
 app.listen(PORT, "0.0.0.0", () => {
-  console.log(`outlook-mcp lytter på port ${PORT}`);
+  console.log(`ga-consulting-mcp lytter på port ${PORT}`);
 });

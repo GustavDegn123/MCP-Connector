@@ -9,7 +9,7 @@ import { registerMcpTools } from "../tools/registry.js";
 export const MCP_URL = new URL(`${SERVER_URL}/mcp`);
 
 function createServer(): McpServer {
-  const server = new McpServer({ name: "outlook-mcp", version: "0.2.0" });
+  const server = new McpServer({ name: "ga-consulting-mcp", version: "0.2.0" });
   registerMcpTools(server);
   return server;
 }

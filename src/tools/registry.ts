@@ -109,8 +109,6 @@ export function registerMcpTools(server: McpServer): void {
       { description: tool.description, inputSchema: tool.schema, annotations: tool.annotations },
       async (args, ctx) => {
         const userId = userIdFrom(ctx);
-        // TODO: midlertidig debug-log af MCP user_id – fjern når Google-adgang er verificeret.
-        console.log(`[mcp-tool] ${tool.name} user_id=${userId}`);
         const text = await runAudited(tool, { userId, accessToken: () => refreshTokenIfNeeded(userId), channel: "mcp" }, args);
         return { content: [{ type: "text", text }] };
       },
