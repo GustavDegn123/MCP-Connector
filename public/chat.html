@@ -54,45 +54,54 @@
           <div class="connections-menu">
             <div class="connection">
               <span class="connection-dot" id="outlook-dot" aria-hidden="true"></span>
+              <span data-connector-logo="outlook" data-size="20"></span>
               <span><strong>Outlook</strong><small id="outlook-status">Tjekker…</small></span>
               <a class="connect-link" id="outlook-connect" href="/auth/microsoft/connect" hidden>Forbind</a>
             </div>
             <div class="connection">
               <span class="connection-dot" id="slack-dot" aria-hidden="true"></span>
+              <span data-connector-logo="slack" data-size="20"></span>
               <span><strong>Slack</strong><small id="slack-status">Tjekker…</small></span>
               <a class="connect-link" id="slack-connect" href="/auth/slack/login" hidden>Forbind</a>
             </div>
             <div class="connection">
               <span class="connection-dot" id="google-dot" aria-hidden="true"></span>
+              <span data-connector-logo="google" data-size="20"></span>
               <span><strong>Google</strong><small id="google-status">Tjekker…</small></span>
               <a class="connect-link" id="google-connect" href="/auth/google/login" hidden>Forbind</a>
             </div>
             <div class="connection">
               <span class="connection-dot" id="github-dot" aria-hidden="true"></span>
+              <span data-connector-logo="github" data-size="20"></span>
               <span><strong>GitHub</strong><small id="github-status">Tjekker…</small></span>
               <a class="connect-link" id="github-connect" href="/auth/github/login" hidden>Forbind</a>
             </div>
             <div class="connection">
               <span class="connection-dot" id="economic-dot" aria-hidden="true"></span>
+              <span data-connector-logo="economic" data-size="20"></span>
               <span><strong>e-conomic</strong><small id="economic-status">Tjekker…</small></span>
               <button type="button" class="connect-link" id="economic-connect" hidden>Forbind</button>
             </div>
             <div class="connection">
               <span class="connection-dot" id="resights-dot" aria-hidden="true"></span>
+              <span data-connector-logo="resights" data-size="20"></span>
               <span><strong>Resights</strong><small id="resights-status">Tjekker…</small></span>
               <a class="connect-link" id="resights-connect" href="/auth/resights/login" hidden>Forbind</a>
             </div>
             <div class="connection">
               <span class="connection-dot" id="dinero-dot" aria-hidden="true"></span>
+              <span data-connector-logo="dinero" data-size="20"></span>
               <span><strong>Dinero</strong><small id="dinero-status">Tjekker…</small></span>
               <a class="connect-link" id="dinero-connect" href="/auth/dinero/login" hidden>Forbind</a>
             </div>
             <div class="connection">
               <span class="connection-dot" id="sql-dot" aria-hidden="true"></span>
+              <span data-connector-logo="sql" data-size="20"></span>
               <span><strong>SQL Server</strong><small id="sql-status">Tjekker…</small></span>
             </div>
             <div class="connection">
               <span class="connection-dot on" aria-hidden="true"></span>
+              <span data-connector-logo="web" data-size="20"></span>
               <span><strong>Websider</strong><small>Altid tilgængelig</small></span>
             </div>
             <a class="connect-more" href="/onboarding?step=connect">+ Forbind flere systemer</a>
@@ -178,7 +187,7 @@
 
   <dialog class="modal" id="economic-dialog" aria-labelledby="economic-dialog-title">
     <form id="economic-form" method="dialog" novalidate>
-      <h2 id="economic-dialog-title">Forbind e-conomic</h2>
+      <h2 id="economic-dialog-title" class="with-logo"><span data-connector-logo="economic" data-size="24"></span>Forbind e-conomic</h2>
       <p>Log ind i e-conomic og godkend adgangen til jeres aftale. Du sendes tilbage hertil bagefter.</p>
       <a class="button install" href="/auth/economic/login">Godkend i e-conomic</a>
       <p class="divider">eller indtast API-tokens manuelt</p>

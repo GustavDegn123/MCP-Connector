@@ -46,8 +46,7 @@ function renderConnectors() {
 
     const icon = document.createElement("span");
     icon.className = "connector-icon";
-    icon.setAttribute("aria-hidden", "true");
-    icon.textContent = meta.icon;
+    icon.append(connectorIcon(key, 24));
 
     const info = document.createElement("div");
     info.className = "connector-info";
@@ -91,15 +90,7 @@ async function loadSuggestions() {
         const button = document.createElement("button");
         button.type = "button";
         button.className = "suggestion";
-        const icon = CONNECTOR_META[q.connector]?.icon;
-        if (icon) {
-          const badge = document.createElement("span");
-          badge.className = "suggestion-icon";
-          badge.setAttribute("aria-hidden", "true");
-          badge.textContent = icon;
-          button.append(badge);
-        }
-        button.append(q.text);
+        button.append(connectorIcon(q.connector, 18), q.text);
         button.addEventListener("click", () => finish(`/chat?q=${encodeURIComponent(q.text)}`));
         return button;
       }),

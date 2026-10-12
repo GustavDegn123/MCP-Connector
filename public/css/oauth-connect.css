@@ -1,10 +1,4 @@
 :root {
-  --microsoft: #2563eb;
-  --google-red: #ea4335;
-  --google-yellow: #fbbc05;
-  --google-green: #34a853;
-  --google-blue: #4285f4;
-  --slack: #4a154b;
 }
 
 .panel {
@@ -42,21 +36,11 @@
   place-items: center;
   width: 38px;
   height: 38px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
   border-radius: 10px;
-  font-size: 18px;
-  font-weight: 800;
-  line-height: 1;
+  background: #fff;
+  color: #181717; /* GitHub-logoet bruger currentColor */
 }
-.microsoft .icon { background: rgba(37, 99, 235, 0.1); color: var(--microsoft); }
-.google .icon {
-  background: linear-gradient(90deg, var(--google-blue) 0 25%, var(--google-red) 25% 50%, var(--google-yellow) 50% 75%, var(--google-green) 75% 100%);
-  color: #fff;
-}
-.slack .icon { background: rgba(74, 21, 75, 0.1); color: var(--slack); }
-.github .icon { background: rgba(36, 41, 47, 0.1); color: #24292f; }
-.economic .icon { background: rgba(0, 122, 94, 0.1); color: #007a5e; }
-.resights .icon { background: rgba(37, 99, 235, 0.1); color: #2563eb; }
-.dinero .icon { background: rgba(15, 23, 42, 0.08); color: #0f172a; }
 
 .name {
   margin: 0;

@@ -112,7 +112,7 @@ function userCell(user) {
 // connectors en ×-knap, der afbryder brugerens forbindelse.
 function connectorChips(c, user, onChange) {
   const chip = (key, label, on, title) => {
-    const node = el("span", { className: on ? "chip on" : "chip", textContent: label, title });
+    const node = el("span", { className: on ? "chip on" : "chip", title }, connectorIcon(key || "sql", 14), label);
     if (on && key && user && onChange && isPlatformAdmin()) {
       const remove = el("button", { type: "button", className: "chip-remove", textContent: "×", title: `Afbryd ${label} for ${user.email}`, ariaLabel: `Afbryd ${label} for ${user.email}` });
       remove.addEventListener("click", () => {
@@ -355,19 +355,19 @@ $("avatar-remove").addEventListener("click", (event) => {
 
 // connectUrl får ?return=settings, så OAuth-flowet sender brugeren tilbage hertil.
 const CONNECTIONS = [
-  { key: "outlook", name: "Microsoft 365", icon: "M", services: "Outlook-mail, kalender, OneDrive, kontakter og opgaver", connectUrl: "/auth/microsoft/connect",
+  { key: "outlook", name: "Microsoft 365", services: "Outlook-mail, kalender, OneDrive, kontakter og opgaver", connectUrl: "/auth/microsoft/connect",
     connected: (c) => Boolean(c.outlook), detail: () => "Microsoft 365" },
-  { key: "google", name: "Google Workspace", icon: "G", services: "Gmail, kalender, Drive, kontakter og opgaver", connectUrl: "/auth/google/login",
+  { key: "google", name: "Google Workspace", services: "Gmail, kalender, Drive, kontakter og opgaver", connectUrl: "/auth/google/login",
     connected: (c) => Boolean(c.google?.connected), detail: () => "Google Workspace" },
-  { key: "slack", name: "Slack", icon: "#", services: "Kanaler, søgning og beskeder", connectUrl: "/auth/slack/login",
+  { key: "slack", name: "Slack", services: "Kanaler, søgning og beskeder", connectUrl: "/auth/slack/login",
     connected: (c) => Boolean(c.slack?.connected), detail: (c) => c.slack.teamName || "Slack" },
-  { key: "github", name: "GitHub", icon: "GH", services: "Repositories, issues, pull requests og kodesøgning", connectUrl: "/auth/github/login",
+  { key: "github", name: "GitHub", services: "Repositories, issues, pull requests og kodesøgning", connectUrl: "/auth/github/login",
     connected: (c) => Boolean(c.github?.connected), detail: (c) => c.github.username || "GitHub" },
-  { key: "economic", name: "e-conomic", icon: "e", services: "Kunder, fakturaer og varer", connectUrl: null,
+  { key: "economic", name: "e-conomic", services: "Kunder, fakturaer og varer", connectUrl: null,
     connected: (c) => Boolean(c.economic?.connected), detail: (c) => c.economic.companyName || "e-conomic" },
-  { key: "resights", name: "Resights", icon: "R", services: "Ejendomme, ejere, handler, tinglysning, CVR, leje og byggeri", connectUrl: "/auth/resights/login",
+  { key: "resights", name: "Resights", services: "Ejendomme, ejere, handler, tinglysning, CVR, leje og byggeri", connectUrl: "/auth/resights/login",
     connected: (c) => Boolean(c.resights?.connected), detail: (c) => c.resights.email || "Resights" },
-  { key: "dinero", name: "Dinero", icon: "D", services: "Fakturaer, kontakter, produkter og saldobalance", connectUrl: "/auth/dinero/login",
+  { key: "dinero", name: "Dinero", services: "Fakturaer, kontakter, produkter og saldobalance", connectUrl: "/auth/dinero/login",
     connected: (c) => Boolean(c.dinero?.connected), detail: (c) => c.dinero.organizationName || "Dinero" },
 ];
 
@@ -415,7 +415,7 @@ function renderConnections() {
     return el(
       "div",
       { className: connected ? "connection-card connected" : "connection-card" },
-      el("span", { className: "connection-icon", textContent: def.icon, ariaHidden: "true" }),
+      el("span", { className: "connection-icon" }, connectorIcon(def.key, 24)),
       el(
         "div",
         { className: "connection-info" },
@@ -432,7 +432,7 @@ function renderConnections() {
     el(
       "div",
       { className: sql.personal || sql.shared ? "connection-card connected" : "connection-card" },
-      el("span", { className: "connection-icon", textContent: "DB", ariaHidden: "true" }),
+      el("span", { className: "connection-icon" }, connectorIcon("sql", 22)),
       el(
         "div",
         { className: "connection-info" },

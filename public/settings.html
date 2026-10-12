@@ -375,7 +375,7 @@
               <p class="hint" id="shared-hint">Bruges af alle i organisationen og går forud for personlige forbindelser.</p>
               <div class="connector-list" id="shared-connectors"></div>
               <form class="connector-form" id="connector-form" novalidate data-platform-only hidden>
-                <h3>Tilføj SQL Server</h3>
+                <h3 class="with-logo"><span data-connector-logo="sql" data-size="20"></span>Tilføj SQL Server</h3>
                 <div class="form-row sql">
                   <input name="displayName" required placeholder="Visningsnavn, fx ERP" aria-label="Visningsnavn" autocomplete="off">
                   <input name="host" required placeholder="Host" aria-label="Host" autocomplete="off">
@@ -396,13 +396,13 @@
               <h2 id="personal-title">Personlige connectors</h2>
               <p class="hint">Bestem hvilke tjenester brugerne selv må forbinde med deres egen konto. Slår du en fra, stopper den også for brugere, der allerede har forbundet.</p>
               <div class="toggles" id="personal-connectors">
-                <label class="toggle"><input type="checkbox" value="outlook"><span><strong>Outlook</strong><small>Mail og kalender</small></span></label>
-                <label class="toggle"><input type="checkbox" value="slack"><span><strong>Slack</strong><small>Kanaler, søgning og beskeder</small></span></label>
-                <label class="toggle"><input type="checkbox" value="google"><span><strong>Google Workspace</strong><small>Gmail, kalender, Drive, kontakter og opgaver</small></span></label>
-                <label class="toggle"><input type="checkbox" value="github"><span><strong>GitHub</strong><small>Repositories, issues, pull requests og kodesøgning</small></span></label>
-                <label class="toggle"><input type="checkbox" value="economic"><span><strong>e-conomic</strong><small>Kunder, fakturaer og varer; kan oprette og bogføre fakturaer efter bekræftelse</small></span></label>
-                <label class="toggle"><input type="checkbox" value="resights"><span><strong>Resights</strong><small>Ejendomme, ejere, handler, tinglysning, CVR, leje og byggeri; brugerne logger ind med deres egen Resights-konto</small></span></label>
-                <label class="toggle"><input type="checkbox" value="dinero"><span><strong>Dinero</strong><small>Fakturaer, kontakter, produkter og saldobalance; kan oprette fakturakladder og kontakter efter bekræftelse. Brugerne forbinder med en API-nøgle fra deres egen Dinero</small></span></label>
+                <label class="toggle"><input type="checkbox" value="outlook"><span data-connector-logo="outlook" data-size="24"></span><span><strong>Outlook</strong><small>Mail og kalender</small></span></label>
+                <label class="toggle"><input type="checkbox" value="slack"><span data-connector-logo="slack" data-size="24"></span><span><strong>Slack</strong><small>Kanaler, søgning og beskeder</small></span></label>
+                <label class="toggle"><input type="checkbox" value="google"><span data-connector-logo="google" data-size="24"></span><span><strong>Google Workspace</strong><small>Gmail, kalender, Drive, kontakter og opgaver</small></span></label>
+                <label class="toggle"><input type="checkbox" value="github"><span data-connector-logo="github" data-size="24"></span><span><strong>GitHub</strong><small>Repositories, issues, pull requests og kodesøgning</small></span></label>
+                <label class="toggle"><input type="checkbox" value="economic"><span data-connector-logo="economic" data-size="24"></span><span><strong>e-conomic</strong><small>Kunder, fakturaer og varer; kan oprette og bogføre fakturaer efter bekræftelse</small></span></label>
+                <label class="toggle"><input type="checkbox" value="resights"><span data-connector-logo="resights" data-size="24"></span><span><strong>Resights</strong><small>Ejendomme, ejere, handler, tinglysning, CVR, leje og byggeri; brugerne logger ind med deres egen Resights-konto</small></span></label>
+                <label class="toggle"><input type="checkbox" value="dinero"><span data-connector-logo="dinero" data-size="24"></span><span><strong>Dinero</strong><small>Fakturaer, kontakter, produkter og saldobalance; kan oprette fakturakladder og kontakter efter bekræftelse. Brugerne forbinder med en API-nøgle fra deres egen Dinero</small></span></label>
               </div>
             </section>
           </div>
@@ -561,7 +561,7 @@
 
   <dialog class="modal" id="economic-dialog" aria-labelledby="economic-dialog-title">
     <form id="economic-form" method="dialog" novalidate>
-      <h2 id="economic-dialog-title">Forbind e-conomic</h2>
+      <h2 id="economic-dialog-title" class="with-logo"><span data-connector-logo="economic" data-size="24"></span>Forbind e-conomic</h2>
       <p>Log ind i e-conomic og godkend adgangen til jeres aftale. Du sendes tilbage hertil bagefter.</p>
       <a class="button" href="/auth/economic/login?return=settings">Godkend i e-conomic</a>
       <p class="divider">eller indtast API-tokens manuelt</p>
@@ -581,6 +581,7 @@
   </dialog>
 
   <script src="/js/common.js"></script>
+  <script src="/js/connectors.js"></script>
   <script src="/js/settings.js"></script>
 </body>
 </html>

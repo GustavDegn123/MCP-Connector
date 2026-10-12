@@ -322,6 +322,7 @@ td select { width: auto; height: 32px; padding: 0 8px; font-size: 13px; }
 }
 .badge.accent, .status.on, .chip.on { background: var(--accent-soft); color: var(--accent-text); }
 .connectors { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip .connector-logo { margin-right: 5px; }
 /* Platform admin kan afbryde en brugers forbindelse direkte fra chippen. */
 .chip-remove {
   display: inline-grid;

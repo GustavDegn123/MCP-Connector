@@ -683,11 +683,7 @@ function addMeta(el, { sources = [], actions = [] }) {
     for (const key of badges) {
       const badge = document.createElement("span");
       badge.className = "source-badge";
-      const icon = document.createElement("span");
-      icon.className = "source-icon";
-      icon.setAttribute("aria-hidden", "true");
-      icon.textContent = CONNECTOR_META[key].icon;
-      badge.append(icon, CONNECTOR_META[key].name);
+      badge.append(connectorIcon(key, 14), CONNECTOR_META[key].name);
       row.append(badge);
     }
     meta.append(row);
@@ -1894,15 +1890,7 @@ async function loadSuggestions() {
       chip.type = "button";
       chip.className = "chip";
       chip.dataset.send = q.text;
-      const icon = CONNECTOR_META[q.connector]?.icon;
-      if (icon) {
-        const badge = document.createElement("span");
-        badge.className = "chip-icon";
-        badge.setAttribute("aria-hidden", "true");
-        badge.textContent = icon;
-        chip.append(badge);
-      }
-      chip.append(q.text);
+      chip.append(connectorIcon(q.connector, 16), q.text);
       return chip;
     });
     $("chips").replaceChildren(...chips);
