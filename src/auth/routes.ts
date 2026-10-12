@@ -226,6 +226,10 @@ authRouter.get("/connect-link", async (req, res, next) => {
         // Ingen OAuth: formularen sender linket med tilbage, så det binder login til brugeren uden session.
         res.redirect(`/auth/resights/login?link=${encodeURIComponent(String(req.query.token))}`);
         return;
+      case "dinero":
+        // Fælles virksomhedskonto: der er intet at forbinde.
+        res.redirect("/chat");
+        return;
     }
   } catch (err) {
     next(err);

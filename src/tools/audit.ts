@@ -32,6 +32,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "issue.create": "Issue oprettet",
   "invoice.create": "Fakturakladde oprettet",
   "invoice.book": "Faktura bogført",
+  "contact.create": "Kontakt oprettet",
   "reminder.send": "Betalingspåmindelse sendt",
   "presentation.create": "Præsentation genereret",
 };

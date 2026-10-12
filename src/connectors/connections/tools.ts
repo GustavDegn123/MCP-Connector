@@ -13,12 +13,13 @@ const CONNECTOR_LABELS: Record<PersonalConnector, string> = {
   github: "GitHub",
   economic: "e-conomic",
   resights: "Resights (dansk ejendoms-, virksomheds- og handelsdata)",
+  dinero: "Dinero (fakturaer, kontakter, produkter og saldobalance)",
 };
 
 export const connectionStatusSchema = z.object({});
 
 export const connectServiceSchema = z.object({
-  service: z.enum(PERSONAL_CONNECTORS).describe("Servicen der skal forbindes: outlook (Microsoft 365), google, slack, github, economic eller resights"),
+  service: z.enum(PERSONAL_CONNECTORS).describe("Servicen der skal forbindes: outlook (Microsoft 365), google, slack, github, economic, resights eller dinero"),
 });
 
 async function connectionStatus(userId: string): Promise<string> {
@@ -33,6 +34,7 @@ async function connectionStatus(userId: string): Promise<string> {
     github: status.github.connected ? (status.github.username ?? "") : null,
     economic: status.economic.connected ? (status.economic.companyName ?? "") : null,
     resights: status.resights.connected ? (status.resights.email ?? "") : null,
+    dinero: status.dinero.connected ? "fælles virksomhedskonto" : null,
   };
   const allowed = enabledPersonalConnectors(user);
 
@@ -57,6 +59,7 @@ async function connectService(userId: string, { service }: z.output<typeof conne
   const user = await getUserByEmail(userId);
   if (!hasAccess(user)) return "Brugeren har ikke adgang.";
   if (!enabledPersonalConnectors(user).includes(service)) return personalConnectorDisabledMessage(service);
+  if (service === "dinero") return "Dinero kræver ingen forbindelse: organisationen bruger en fælles virksomhedskonto, så dinero_-tools virker allerede.";
 
   return [
     `Link til at forbinde ${CONNECTOR_LABELS[service]}:`,
@@ -71,7 +74,7 @@ export const connectionTools: ConnectorTool[] = [
   defineUserTool({
     name: "connection_status",
     description:
-      "Viser hvilke services (Microsoft 365, Google, Slack, GitHub, e-conomic, Resights, SQL) brugeren har forbundet. " +
+      "Viser hvilke services (Microsoft 365, Google, Slack, GitHub, e-conomic, Resights, Dinero, SQL) brugeren har forbundet. " +
       "Brug når brugeren spørger hvad der er forbundet, eller før du foreslår at forbinde noget.",
     schema: connectionStatusSchema,
     annotations: { title: "Forbindelsesstatus", readOnlyHint: true, openWorldHint: false },

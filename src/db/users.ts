@@ -30,6 +30,8 @@ export interface ConnectorStatus {
   github: { connected: boolean; username: string | null };
   economic: { connected: boolean; companyName: string | null };
   resights: { connected: boolean; email: string | null };
+  // Dinero er én fælles virksomhedskonto (env); "forbundet" betyder, at integrationen er sat op på serveren.
+  dinero: { connected: boolean };
   sql: { personal: boolean; shared: boolean; sharedName: string | null };
 }
 
@@ -66,8 +68,10 @@ export function hasAccess(user: User | null | undefined): user is User {
 
 // Platform admin og brugere uden organisation må alle personlige connectors;
 // kun en organisation kan begrænse dem via enabled_personal_connectors.
+// Undtagelse: Dinero er platformens egen virksomhedskonto og kræver, at platform admin har slået den til for orgen.
 export function enabledPersonalConnectors(user: User): PersonalConnector[] {
-  if (user.role === "platform_admin" || !user.organization) return [...PERSONAL_CONNECTORS];
+  if (user.role === "platform_admin") return [...PERSONAL_CONNECTORS];
+  if (!user.organization) return PERSONAL_CONNECTORS.filter((c) => c !== "dinero");
   return user.organization.enabledPersonalConnectors;
 }
 
@@ -78,6 +82,7 @@ const DISABLED_MESSAGES: Record<PersonalConnector, string> = {
   github: "Din organisation har ikke aktiveret GitHub-integration.",
   economic: "Din organisation har ikke aktiveret e-conomic-integration.",
   resights: "Din organisation har ikke aktiveret Resights-integration.",
+  dinero: "Din organisation har ikke aktiveret Dinero-integration.",
 };
 
 // Returnerer en forklaring, hvis connectoren ikke er tilladt for brugeren, ellers null.
@@ -176,10 +181,11 @@ export function activateUser(userId: string): Promise<User | null> {
 
 // Ét opslag pr. tabel uanset antal brugere.
 export async function getConnectorStatus(emails: string[]): Promise<Map<string, ConnectorStatus>> {
+  const dineroConfigured = Boolean(process.env.DINERO_CLIENT_ID && process.env.DINERO_CLIENT_SECRET && process.env.DINERO_API_KEY);
   const status = new Map<string, ConnectorStatus>(
     emails.map((email) => [
       email,
-      { outlook: false, slack: { connected: false, teamName: null }, google: { connected: false }, github: { connected: false, username: null }, economic: { connected: false, companyName: null }, resights: { connected: false, email: null }, sql: { personal: false, shared: false, sharedName: null } },
+      { outlook: false, slack: { connected: false, teamName: null }, google: { connected: false }, github: { connected: false, username: null }, economic: { connected: false, companyName: null }, resights: { connected: false, email: null }, dinero: { connected: dineroConfigured }, sql: { personal: false, shared: false, sharedName: null } },
     ]),
   );
   if (emails.length === 0) return status;

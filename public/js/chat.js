@@ -339,6 +339,43 @@ const CONFIRMATIONS = {
     outcome: (ok) => (ok ? "Du bekræftede oprettelsen af kladden." : "Du annullerede oprettelsen."),
     note: (ok) => (ok ? "[Brugeren bekræftede oprettelsen af fakturakladden i e-conomic.]" : "[Brugeren annullerede oprettelsen af fakturakladden i e-conomic.]"),
   },
+  confirm_create_dinero_invoice: {
+    title: "Opret fakturakladde i Dinero?",
+    confirmLabel: "Opret kladde",
+    rows: (d) => [
+      ["Kunde", d.customer],
+      ["Dato", d.date || "I dag"],
+      ["Overskrift", d.description],
+      ["Beløb ekskl. moms", typeof d.netTotal === "number" ? `${formatAmount(d.netTotal)} ${d.currency || ""}`.trim() : ""],
+    ],
+    body: (d) =>
+      Array.isArray(d.lines)
+        ? d.lines
+            .map((l) => {
+              const text = l.description || (l.productGuid ? "Produkt" : "");
+              const price = typeof l.unitPrice === "number" ? ` à ${formatAmount(l.unitPrice)}` : " (produktets pris)";
+              return `${l.quantity} × ${text}${price}${l.discount ? ` −${l.discount}%` : ""}`;
+            })
+            .join("\n")
+        : null,
+    outcome: (ok) => (ok ? "Du bekræftede oprettelsen af kladden." : "Du annullerede oprettelsen."),
+    note: (ok) => (ok ? "[Brugeren bekræftede oprettelsen af fakturakladden i Dinero.]" : "[Brugeren annullerede oprettelsen af fakturakladden i Dinero.]"),
+  },
+  confirm_create_dinero_contact: {
+    title: "Opret kontakt i Dinero?",
+    confirmLabel: "Opret kontakt",
+    rows: (d) => [
+      ["Navn", d.name],
+      ["Type", d.isPerson ? "Privatperson" : "Virksomhed"],
+      ["Adresse", d.address],
+      ["Email", d.email],
+      ["Telefon", d.phone],
+      ["CVR", d.vatNumber],
+    ],
+    body: () => null,
+    outcome: (ok) => (ok ? "Du bekræftede oprettelsen." : "Du annullerede oprettelsen."),
+    note: (ok) => (ok ? "[Brugeren bekræftede oprettelsen af kontakten i Dinero.]" : "[Brugeren annullerede oprettelsen af kontakten i Dinero.]"),
+  },
   confirm_payment_reminder: {
     title: "Send denne betalingspåmindelse?",
     confirmLabel: "Send påmindelse",
@@ -926,6 +963,8 @@ async function streamInto(turn, url, body) {
         case "confirm_create_github_issue":
         case "confirm_create_economic_draft":
         case "confirm_book_economic_invoice":
+        case "confirm_create_dinero_invoice":
+        case "confirm_create_dinero_contact":
         case "confirm_payment_reminder":
           turn.closeBubble();
           showConfirmation(turn, event);
@@ -1595,7 +1634,7 @@ function renderConnectors(connectors, enabled = []) {
     if (link) link.hidden = !canConnect;
   };
   if (!connectors) {
-    for (const key of ["outlook", "slack", "google", "github", "economic", "resights", "sql"]) set(key, false, "Kunne ikke hente status", false);
+    for (const key of ["outlook", "slack", "google", "github", "economic", "resights", "dinero", "sql"]) set(key, false, "Kunne ikke hente status", false);
     $("economic-disconnect").hidden = true;
     $("resights-disconnect").hidden = true;
     return;
@@ -1639,6 +1678,13 @@ function renderConnectors(connectors, enabled = []) {
   } else {
     set("resights", false, DISABLED, false);
     $("resights-disconnect").hidden = true;
+  }
+  // Dinero er en fælles virksomhedskonto: tilgængelig, når orgen har den slået til, uden at brugeren forbinder noget.
+  const dinero = connectors.dinero || {};
+  if (enabled.includes("dinero")) {
+    set("dinero", Boolean(dinero.connected), dinero.connected ? "Fælles virksomhedskonto" : "Ikke sat op på serveren", false);
+  } else {
+    set("dinero", false, DISABLED, false);
   }
   const sql = connectors.sql || {};
   const sqlText = sql.shared ? `${sql.sharedName || "SQL Server"} · Delt af din organisation` : sql.personal ? "Personlig forbindelse" : "Sættes op af administrator";
@@ -1707,7 +1753,7 @@ fetch("/api/me")
     const enabled = data.enabledPersonalConnectors || [];
     renderConnectors(data.connectors, enabled);
     const c = data.connectors;
-    if (c && !c.outlook && !c.slack?.connected && !c.google?.connected && !c.github?.connected && !c.economic?.connected && !c.resights?.connected && !c.sql?.personal && !c.sql?.shared) {
+    if (c && !c.outlook && !c.slack?.connected && !c.google?.connected && !c.github?.connected && !c.economic?.connected && !c.resights?.connected && !(c.dinero?.connected && enabled.includes("dinero")) && !c.sql?.personal && !c.sql?.shared) {
       const names = enabled.map((k) => ({ outlook: "Outlook", slack: "Slack", google: "Google", github: "GitHub", economic: "e-conomic", resights: "Resights" })[k]).filter(Boolean);
       $("welcome-hint").textContent = names.length
         ? `Tip: Forbind ${names.join(" eller ")} under Forbindelser nederst i sidepanelet for at komme i gang.`

@@ -45,6 +45,7 @@ import {
   economicCustomerName,
   economicDraftSummary,
 } from "../connectors/economic/tools.js";
+import { createContactSchema, createInvoiceSchema, dineroContactName } from "../connectors/dinero/tools.js";
 import { getEconomicOverview } from "../connectors/economic/overview.js";
 import { preparePaymentReminder } from "../connectors/economic/reminder.js";
 import { DEFAULT_TIME_ZONE } from "../lib/format.js";
@@ -220,6 +221,32 @@ const CONFIRM_TOOLS = {
     cancelled: "Brugeren annullerede bogføringen af fakturaen.",
     notes: ["[Brugeren bekræftede bogføringen af fakturaen i e-conomic.]", "[Brugeren annullerede bogføringen af fakturaen i e-conomic.]"],
   },
+  dinero_create_invoice: {
+    event: "confirm_create_dinero_invoice",
+    details: async (input: unknown, ctx: ToolContext) => {
+      const parsed = createInvoiceSchema.safeParse(input);
+      if (!parsed.success) return input;
+      const { contactGuid, date, description, currency, lines } = parsed.data;
+      const name = await dineroContactName(ctx.userId, contactGuid);
+      // Produktlinjer uden pris får prisen fra produktet, så totalen vises kun, når alle priser er kendt.
+      const priced = lines.every((line) => line.unitPrice !== undefined);
+      const netTotal = priced ? lines.reduce((sum, l) => sum + l.quantity * (l.unitPrice ?? 0) * (1 - l.discount / 100), 0) : undefined;
+      return { customer: name ?? contactGuid, date, description, currency: currency ?? "DKK", lines, netTotal };
+    },
+    cancelled: "Brugeren annullerede oprettelsen af fakturakladden.",
+    notes: ["[Brugeren bekræftede oprettelsen af fakturakladden i Dinero.]", "[Brugeren annullerede oprettelsen af fakturakladden i Dinero.]"],
+  },
+  dinero_create_contact: {
+    event: "confirm_create_dinero_contact",
+    details: (input: unknown) => {
+      const parsed = createContactSchema.safeParse(input);
+      if (!parsed.success) return input;
+      const { name, isPerson, street, zipCode, city, countryKey, email, phone, vatNumber } = parsed.data;
+      return { name, isPerson, address: [street, [zipCode, city].filter(Boolean).join(" "), countryKey].filter(Boolean).join(", "), email, phone, vatNumber };
+    },
+    cancelled: "Brugeren annullerede oprettelsen af kontakten.",
+    notes: ["[Brugeren bekræftede oprettelsen af kontakten i Dinero.]", "[Brugeren annullerede oprettelsen af kontakten i Dinero.]"],
+  },
   send_payment_reminder: {
     event: "confirm_payment_reminder",
     details: (input: unknown) => input,
@@ -264,14 +291,14 @@ function systemPrompt(): string {
   }).format(new Date());
   return (
     "Du er en hjælpsom AI-assistent med adgang til brugerens Microsoft 365 (mail, kalender, OneDrive, SharePoint, kontakter, opgaver, Teams), " +
-    "Google Workspace (Gmail, Calendar, Drive, Contacts, Tasks), eventuel Slack, eventuel GitHub (repos, issues, pull requests, kodesøgning), eventuel SQL Server-database, eventuel e-conomic (kunder, fakturaer, varer), eventuel Resights (danske ejendomme, ejere, handler, tinglysning, CVR, leje og byggeri), og IoT-sensordata. Du kan også læse websider. " +
+    "Google Workspace (Gmail, Calendar, Drive, Contacts, Tasks), eventuel Slack, eventuel GitHub (repos, issues, pull requests, kodesøgning), eventuel SQL Server-database, eventuel e-conomic (kunder, fakturaer, varer), eventuel Dinero (fakturaer, kontakter, produkter, saldobalance), eventuel Resights (danske ejendomme, ejere, handler, tinglysning, CVR, leje og byggeri), og IoT-sensordata. Du kan også læse websider. " +
     "Svar på dansk medmindre brugeren skriver på et andet sprog. " +
     "Når du skriver SQL-forespørgsler, brug altid schema-kvalificerede tabelnavne (fx dbo.Tabel). Vis resultater i overskuelige tabeller. " +
     `Lige nu er det ${now} (${DEFAULT_TIME_ZONE}); kalendertider er i denne tidszone. ` +
     // Brugeren har typisk kun én af tjenesterne forbundet; Claude kan ikke se hvilken på forhånd.
     "Brug Google-tools (Gmail, google_*) når brugeren nævner Gmail eller Google, og Microsoft-tools når brugeren nævner Outlook, Teams eller OneDrive. " +
     "Er det uklart, så prøv den ene; svarer den, at der ingen forbindelse er, så brug den anden. " +
-    "Når du kalder send_message, send_gmail, create_event, create_google_event, post_slack_message, upload_file, create_task, create_google_task, complete_task, create_issue, create_draft_invoice, book_invoice eller send_payment_reminder, " +
+    "Når du kalder send_message, send_gmail, create_event, create_google_event, post_slack_message, upload_file, create_task, create_google_task, complete_task, create_issue, create_draft_invoice, book_invoice, dinero_create_invoice, dinero_create_contact eller send_payment_reminder, " +
     "bliver brugeren bedt om at bekræfte, før handlingen udføres. " +
     "Du har adgang til sensordata fra produktionsudstyr (equipment_status, get_sensor_readings, detect_anomalies, equipment_history); " +
     "start med equipment_status, hvis du ikke kender enhedernes id'er. " +
