@@ -6,6 +6,7 @@ import { getConnectedAt } from "../db/connections.js";
 import { getAvatarUrl } from "../db/logos.js";
 import { MCP_URL } from "./mcp.js";
 import { enabledPersonalConnectors, getConnectorStatus, type User } from "../db/users.js";
+import { suggestedQuestions } from "../tools/suggestions.js";
 
 export const connectionsRouter = Router();
 
@@ -34,6 +35,7 @@ connectionsRouter.get("/api/me", requireSession, async (_req, res) => {
     role: user.role,
     organization: user.organization,
     enabledPersonalConnectors: enabledPersonalConnectors(user),
+    onboardingCompleted: user.onboardingCompleted,
     theme: user.orgId ? await getTheme(user.orgId) : {},
     ...(isAdmin ? { mcpUrl: MCP_URL.href } : {}),
   };
@@ -53,4 +55,14 @@ connectionsRouter.get("/api/me", requireSession, async (_req, res) => {
     }),
   ]);
   res.json({ ...me, connectors, connectedAt, avatarUrl });
+});
+
+// Forslag til startskærmen i chatten og onboarding; samme liste som MCP-toolet get_suggested_questions.
+connectionsRouter.get("/api/suggestions", requireSession, async (_req, res, next) => {
+  try {
+    res.set("Cache-Control", "no-store");
+    res.json({ questions: await suggestedQuestions(res.locals.userId as string) });
+  } catch (err) {
+    next(err);
+  }
 });

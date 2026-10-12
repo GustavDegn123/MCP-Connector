@@ -15,6 +15,7 @@ import { presentationsRouter } from "./api/presentations.js";
 import { settingsRouter } from "./api/settings.js";
 import { oauthMetadata, oauthRouter } from "./auth/oauth.js";
 import { authRouter } from "./auth/routes.js";
+import { refreshSession } from "./auth/session.js";
 
 const PORT = Number(process.env.PORT) || 3000;
 // public/ ligger ved siden af både src/ (tsx) og dist/ (node).
@@ -23,6 +24,7 @@ const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..",
 // 1mb i stedet for 100kb, så lange chat-historikker kan sendes.
 const app = createMcpExpressApp({ host: "0.0.0.0", jsonLimit: "1mb" });
 app.use(cookieParser());
+app.use(refreshSession);
 
 // Sider der kræver login (/chat, /settings, /admin, /login) før static, så de ikke serveres direkte.
 app.use(pagesRouter);

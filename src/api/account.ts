@@ -6,7 +6,7 @@ import { deletePersonalConnection } from "../db/connections.js";
 import { MAX_FEEDBACK_CHARS, saveFeedback } from "../db/feedback.js";
 import { deleteAvatar, isLogoMimeType, logoContentMatches, MAX_LOGO_BYTES, uploadAvatar } from "../db/logos.js";
 import { PERSONAL_CONNECTORS } from "../db/organizations.js";
-import { updateDisplayName, type User } from "../db/users.js";
+import { setOnboardingCompleted, updateDisplayName, type User } from "../db/users.js";
 
 // Den indloggede brugers egen konto: profil, profilbillede, forbindelser og feedback.
 
@@ -62,6 +62,14 @@ accountRouter.delete("/api/connections/:connector", requireSession, async (req, 
     if (!connector.success) return void res.status(400).json({ error: `connector skal være en af: ${PERSONAL_CONNECTORS.join(", ")}.` });
     const deleted = await deletePersonalConnection(res.locals.userId as string, connector.data);
     res.json({ success: true, deleted });
+  } catch (err) { next(err); }
+});
+
+// Velkomstguiden er gennemført (eller sprunget over); den vises ikke automatisk igen.
+accountRouter.post("/api/me/onboarding", requireSession, async (_req, res, next) => {
+  try {
+    await setOnboardingCompleted((res.locals.user as User).id);
+    res.json({ success: true });
   } catch (err) { next(err); }
 });
 

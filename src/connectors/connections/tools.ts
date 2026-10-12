@@ -3,6 +3,7 @@ import { defineUserTool, type ConnectorTool } from "../../tools/types.js";
 import { createConnectLink } from "../../auth/connect-link.js";
 import { PERSONAL_CONNECTORS, type PersonalConnector } from "../../db/organizations.js";
 import { enabledPersonalConnectors, getConnectorStatus, getUserByEmail, hasAccess, personalConnectorDisabledMessage } from "../../db/users.js";
+import { suggestedQuestions } from "../../tools/suggestions.js";
 
 // Lader brugeren se og forbinde sine services direkte fra Claude.ai/Desktop (MCP) – uden login i web-appen.
 
@@ -70,6 +71,19 @@ async function connectService(userId: string, { service }: z.output<typeof conne
   ].join("\n");
 }
 
+export const suggestedQuestionsSchema = z.object({});
+
+// Samme forslag som web-chattens startskærm, så Claude.ai/Desktop kan tilbyde dem i sin første besked.
+async function suggestedQuestionsText(userId: string): Promise<string> {
+  const questions = await suggestedQuestions(userId);
+  return [
+    "Foreslåede spørgsmål ud fra brugerens forbundne systemer:",
+    ...questions.map((q) => `- ${q.text}`),
+    "",
+    "Vis dem som korte forslag, brugeren kan vælge imellem.",
+  ].join("\n");
+}
+
 export const connectionTools: ConnectorTool[] = [
   defineUserTool({
     name: "connection_status",
@@ -89,5 +103,14 @@ export const connectionTools: ConnectorTool[] = [
     schema: connectServiceSchema,
     annotations: { title: "Forbind service", readOnlyHint: true, openWorldHint: false },
     run: (userId, args) => connectService(userId, args),
+  }),
+  defineUserTool({
+    name: "get_suggested_questions",
+    description:
+      "Giver 3-4 forslag til spørgsmål, brugeren kan stille, ud fra de systemer brugeren har forbundet. " +
+      "Brug i starten af en samtale, eller når brugeren spørger, hvad du kan hjælpe med.",
+    schema: suggestedQuestionsSchema,
+    annotations: { title: "Foreslåede spørgsmål", readOnlyHint: true, openWorldHint: false },
+    run: (userId) => suggestedQuestionsText(userId),
   }),
 ];

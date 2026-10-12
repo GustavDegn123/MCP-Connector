@@ -43,7 +43,7 @@ function pendingParam(value: unknown): string | undefined {
   return isPendingToken(value) ? value : undefined;
 }
 
-// Startet med ?return=settings fra indstillingssiden: cookien husker det hen over providerens redirect.
+// Startet med ?return=settings (indstillinger) eller ?return=onboarding (velkomstguiden): cookien husker det hen over providerens redirect.
 // "claude" sættes af forbindelseslinks fra MCP (connect_service), som ender på en "gå tilbage til Claude"-side.
 const RETURN_COOKIE = "connect_return";
 
@@ -51,6 +51,7 @@ const RETURN_COOKIE = "connect_return";
 function connectDone(req: Request, pending: string | undefined, connector: PersonalConnector, status: string): string {
   if (pending) return connectPageUrl(pending, { [connector]: status });
   if (req.cookies?.[RETURN_COOKIE] === "settings") return `/settings?${connector}=${status}#connections`;
+  if (req.cookies?.[RETURN_COOKIE] === "onboarding") return `/onboarding?${connector}=${status}`;
   if (req.cookies?.[RETURN_COOKIE] === "claude") return `/auth/connect-done?${connector}=${status}`;
   return `/chat?${connector}=${status}`;
 }
@@ -109,7 +110,7 @@ const CONNECT_START_PATHS = new Set(["/microsoft/connect", "/slack/login", "/goo
 authRouter.use((req, res, next) => {
   if (req.method === "GET" && CONNECT_START_PATHS.has(req.path)) {
     const options = { httpOnly: true, sameSite: "lax" as const, secure: SERVER_URL.startsWith("https://"), path: "/" };
-    if (req.query.return === "settings") res.cookie(RETURN_COOKIE, "settings", { ...options, maxAge: STATE_TTL_MS });
+    if (req.query.return === "settings" || req.query.return === "onboarding") res.cookie(RETURN_COOKIE, req.query.return, { ...options, maxAge: STATE_TTL_MS });
     // Resights-formularen åbnes også fra et forbindelseslink, der lige har sat cookien til "claude".
     else if (!req.query.link) res.clearCookie(RETURN_COOKIE, options);
   }

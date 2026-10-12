@@ -1,0 +1,110 @@
+/* Velkomstguiden bygger på auth.css (header, panel, knapper) og appens tema fra common.css. */
+.panel.wide { max-width: 640px; }
+
+.progress {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 24px;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.progress li {
+  flex: 1;
+  padding-top: 8px;
+  border-top: 3px solid var(--border);
+  color: var(--faint);
+  font-size: 12px;
+  font-weight: 600;
+  counter-increment: step;
+}
+.progress li::before { content: counter(step) ". "; }
+.progress li.done, .progress li.current { border-color: var(--accent); color: var(--text); }
+
+.step-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 24px;
+}
+.step-actions button, .step-actions .button { width: auto; margin-top: 0; padding: 0 20px; }
+.button {
+  display: inline-grid;
+  place-items: center;
+  height: 44px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+.button:hover { background: var(--accent-hover); color: var(--on-accent); }
+button.secondary { border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+button.secondary:hover { background: var(--hover); }
+.skip { margin-right: auto; color: var(--muted); font-size: 14px; }
+
+.connector-grid { display: grid; gap: 10px; }
+.connector-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+}
+.connector-card.connected { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: var(--accent-soft); }
+.connector-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--hover);
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 800;
+}
+.connector-info { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.connector-info strong { color: var(--text); font-size: 15px; }
+.connector-info small { color: var(--muted); font-size: 13px; }
+.connector-state { flex: none; color: var(--accent-text); font-size: 13px; font-weight: 600; }
+.connector-card .button { height: 36px; padding: 0 14px; font-size: 14px; }
+.empty { color: var(--muted); font-size: 14px; }
+
+.suggestions { display: grid; gap: 8px; }
+.suggestion {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: auto;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font-weight: 500;
+  text-align: left;
+}
+.suggestion:hover { border-color: var(--accent); background: var(--accent-soft); }
+.suggestion-icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: var(--hover);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+@media (max-width: 480px) {
+  .connector-card { flex-wrap: wrap; }
+  .step-actions { flex-wrap: wrap; }
+}

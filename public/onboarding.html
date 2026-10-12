@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="da" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Kom i gang · G&A Consulting</title>
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%236b9e8a'/%3E%3Cpath d='M12 7v6M20 7v6M9 13h14v3a7 7 0 0 1-14 0zM16 23v3' stroke='white' stroke-width='2.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <script src="/js/theme-init.js"></script>
+  <link rel="stylesheet" href="/css/common.css">
+  <link rel="stylesheet" href="/css/auth.css">
+  <link rel="stylesheet" href="/css/onboarding.css">
+</head>
+<body>
+  <header>
+    <a class="logo" href="/chat" id="brand">G&A Consulting</a>
+  </header>
+
+  <main>
+    <div class="panel wide">
+      <ol class="progress" aria-label="Trin">
+        <li data-step="welcome">Velkommen</li>
+        <li data-step="connect">Forbind</li>
+        <li data-step="done">Klar</li>
+      </ol>
+
+      <section data-step="welcome">
+        <h1 id="welcome-title">Velkommen</h1>
+        <p class="lead">Forbind dine systemer, så din AI-assistent kan hjælpe dig. Den kan så læse mails og kalender, slå fakturaer op, finde ejendomsdata og meget mere – og kun med dine egne adgange.</p>
+        <div class="step-actions">
+          <a href="/chat" class="skip" data-finish>Spring over</a>
+          <button type="button" data-go="connect">Kom i gang</button>
+        </div>
+      </section>
+
+      <section data-step="connect" hidden>
+        <h1>Forbind dine systemer</h1>
+        <p class="lead">Vælg de systemer, du bruger. Du logger ind hos hver tjeneste og kommer tilbage hertil bagefter.</p>
+        <p class="notice" id="notice" role="status" hidden></p>
+        <div class="connector-grid" id="connector-grid" aria-live="polite"></div>
+        <p class="empty" id="no-connectors" hidden>Din organisation har ikke slået nogen systemer til endnu. Du kan stadig bede assistenten læse websider, og din administrator kan slå flere systemer til.</p>
+        <div class="step-actions">
+          <button type="button" class="secondary" data-go="welcome">Tilbage</button>
+          <button type="button" data-go="done">Fortsæt</button>
+        </div>
+      </section>
+
+      <section data-step="done" hidden>
+        <h1>Du er klar!</h1>
+        <p class="lead" id="done-lead">Prøv at stille et af disse spørgsmål:</p>
+        <div class="suggestions" id="suggestions"></div>
+        <div class="step-actions">
+          <button type="button" class="secondary" data-go="connect">Forbind flere</button>
+          <a href="/chat" class="button" data-finish>Gå til chatten</a>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="/js/common.js"></script>
+  <script src="/js/connectors.js"></script>
+  <script src="/js/onboarding.js"></script>
+</body>
+</html>

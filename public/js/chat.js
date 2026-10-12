@@ -667,6 +667,78 @@ messagesEl.addEventListener("click", (event) => {
 });
 
 // index: brugerbeskedens plads i conversation (bruges til regenerér/redigér).
+// Kilde-badges og hurtighandlinger under et assistent-svar.
+function addMeta(el, { sources = [], actions = [] }) {
+  el.querySelector(":scope > .message-meta")?.remove();
+  const badges = sources.filter((s) => CONNECTOR_META[s]);
+  const buttons = actions.filter((a) => a.type === "tool_call" || (a.type === "external_link" && safeActionUrl(a.payload?.url)));
+  if (!badges.length && !buttons.length) return;
+
+  const meta = document.createElement("div");
+  meta.className = "message-meta";
+  if (badges.length) {
+    const row = document.createElement("div");
+    row.className = "sources";
+    row.setAttribute("aria-label", "Kilder");
+    for (const key of badges) {
+      const badge = document.createElement("span");
+      badge.className = "source-badge";
+      const icon = document.createElement("span");
+      icon.className = "source-icon";
+      icon.setAttribute("aria-hidden", "true");
+      icon.textContent = CONNECTOR_META[key].icon;
+      badge.append(icon, CONNECTOR_META[key].name);
+      row.append(badge);
+    }
+    meta.append(row);
+  }
+  if (buttons.length) {
+    const row = document.createElement("div");
+    row.className = "quick-actions";
+    for (const action of buttons) {
+      if (action.type === "external_link") {
+        const link = document.createElement("a");
+        link.className = "quick-action";
+        link.href = safeActionUrl(action.payload.url);
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = action.label;
+        row.append(link);
+      } else {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "quick-action primary";
+        button.textContent = action.label;
+        button.addEventListener("click", () => runAction(action));
+        row.append(button);
+      }
+    }
+    meta.append(row);
+  }
+  el.append(meta);
+}
+
+// tool_call-handling: knappens tekst sendes som brugerens besked, og serveren viser bekræftelseskortet for toolet.
+async function runAction(action) {
+  if (busy || input.disabled) return;
+  const userMessage = { role: "user", content: action.label };
+  const history = conversation.map(({ role, content }) => ({ role, content }));
+  conversation.push(userMessage);
+  const userEl = addMessage("user", action.label, conversation.length - 1);
+  setBusy(true);
+  const turn = createTurn({ userIndex: conversation.length - 1, userEl });
+  const outcome = await streamInto(turn, "/api/chat/action", {
+    conversationId: currentId || undefined,
+    messages: history,
+    label: action.label,
+    action: action.payload,
+  });
+  if (outcome !== "confirm") {
+    setBusy(false);
+    if (!mobileQuery.matches) input.focus();
+  }
+}
+
 function addMessage(role, content, index) {
   const el = document.createElement("div");
   el.className = `message ${role}`;
@@ -942,6 +1014,15 @@ async function streamInto(turn, url, body) {
           // Tænke-teksterne bliver stående, indtil næste runde begynder at streame tekst.
           if (turn.activeTools === 0) turn.setStatus("");
           break;
+        // Efter en bekræftelse starter serveren forfra; det, turen allerede har, beholdes.
+        case "sources":
+          turn.sources = [...new Set([...(turn.sources || []), ...event.sources])];
+          break;
+        case "actions": {
+          const known = new Set((turn.actions || []).map((a) => a.label));
+          turn.actions = [...(turn.actions || []), ...event.actions.filter((a) => !known.has(a.label))];
+          break;
+        }
         case "conversation":
           onConversationSaved(event);
           break;
@@ -1016,6 +1097,9 @@ async function syncConversation(fallback) {
 async function finishTurn(turn) {
   turn.closeBubble();
   if (!turn.text.trim()) addMessage("assistant", "(tomt svar)");
+  // Kilder og handlinger fra hele turen (også før en bekræftelse) vises under det sidste svar.
+  const last = turn.bubble.el.isConnected ? turn.bubble.el : [...messagesEl.querySelectorAll(".message.assistant")].at(-1);
+  if (last) addMeta(last, turn);
   await syncConversation(() => conversation.push({ role: "assistant", content: historyText(turn) || "(tomt svar)" }));
 }
 
@@ -1511,7 +1595,10 @@ async function openConversation(id) {
   currentId = data.id;
   resetChat();
   conversation = data.messages;
-  data.messages.forEach((m, i) => addMessage(m.role, m.content, m.role === "user" ? i : undefined));
+  data.messages.forEach((m, i) => {
+    const el = addMessage(m.role, m.content, m.role === "user" ? i : undefined);
+    if (m.role === "assistant") addMeta(el, m);
+  });
   setTitle(data.title);
   setUrl();
   renderConversationList();
@@ -1791,17 +1878,44 @@ $("file-input").addEventListener("change", (event) => {
   if (file) uploadFile(file);
 });
 
-for (const chip of document.querySelectorAll(".chip")) {
-  chip.addEventListener("click", () => {
-    if (chip.dataset.send) {
-      send(chip.dataset.send);
-    } else {
-      input.value = chip.dataset.prefill;
-      autoresize();
-      input.focus();
-      input.setSelectionRange(input.value.length, input.value.length);
-    }
-  });
+$("chips").addEventListener("click", (event) => {
+  const chip = event.target.closest(".chip");
+  if (!chip) return;
+  if (chip.dataset.send) {
+    send(chip.dataset.send);
+  } else {
+    input.value = chip.dataset.prefill;
+    autoresize();
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+  }
+});
+
+// Forslag ud fra brugerens forbundne systemer erstatter de faste; fejler opslaget, bliver de faste stående.
+async function loadSuggestions() {
+  try {
+    const res = await fetch("/api/suggestions");
+    if (!res.ok) return;
+    const { questions } = await res.json();
+    if (!Array.isArray(questions) || !questions.length) return;
+    const chips = questions.map((q) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "chip";
+      chip.dataset.send = q.text;
+      const icon = CONNECTOR_META[q.connector]?.icon;
+      if (icon) {
+        const badge = document.createElement("span");
+        badge.className = "chip-icon";
+        badge.setAttribute("aria-hidden", "true");
+        badge.textContent = icon;
+        chip.append(badge);
+      }
+      chip.append(q.text);
+      return chip;
+    });
+    $("chips").replaceChildren(...chips, ...$("chips").querySelectorAll(".chip[data-prefill]"));
+  } catch {}
 }
 
 $("new-chat").addEventListener("click", newConversation);
@@ -1951,7 +2065,11 @@ for (const [param, messages] of Object.entries(RESULT_MESSAGES)) {
 }
 
 updateWelcome();
+loadSuggestions();
 loadConversations();
 const startId = params.get("c");
 if (startId && /^[0-9a-f-]{36}$/i.test(startId)) openConversation(startId);
 else setUrl();
+// Et forslag valgt i velkomstguiden (/chat?q=…) stilles med det samme i en ny samtale.
+const startQuestion = params.get("q")?.trim().slice(0, 500);
+if (startQuestion && !startId) send(startQuestion);

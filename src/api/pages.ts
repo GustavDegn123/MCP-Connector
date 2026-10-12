@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 import { Router } from "express";
 import { getSessionUser } from "../auth/session.js";
 import { getTheme, type OrganizationTheme } from "../db/organizations.js";
+import type { User } from "../db/users.js";
+import { activeConnectors } from "../tools/suggestions.js";
 
 // public/ ligger ved siden af både src/ (tsx) og dist/ (node).
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "public");
@@ -44,6 +46,18 @@ async function themedChatHtml(theme: OrganizationTheme): Promise<string> {
     .replace("</head>", `${themeScript}\n</head>`);
 }
 
+// Velkomstguiden vises, indtil brugeren har gennemført den, men kun så længe intet system er forbundet.
+// Fejler opslaget, går brugeren til chatten som før.
+async function needsOnboarding(user: User): Promise<boolean> {
+  if (user.onboardingCompleted) return false;
+  try {
+    return (await activeConnectors(user.email)).length === 0;
+  } catch (err) {
+    console.error("Kunne ikke tjekke onboarding:", err);
+    return false;
+  }
+}
+
 // Landingssiden er flyttet til et separat projekt: "/" sender til chatten, eller til login uden session.
 pagesRouter.get("/", async (req, res, next) => {
   try {
@@ -63,7 +77,25 @@ pagesRouter.get("/chat", async (req, res, next) => {
       return;
     }
     res.set("Cache-Control", "no-store");
+    if (await needsOnboarding(user)) {
+      res.redirect("/onboarding");
+      return;
+    }
     res.type("html").send(await themedChatHtml(user.orgId ? await getTheme(user.orgId) : {}));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Velkomstguiden: vises automatisk første gang (se /chat) og kan altid åbnes igen for at forbinde flere systemer.
+pagesRouter.get(["/onboarding", "/onboarding.html"], async (req, res, next) => {
+  try {
+    if (!(await getSessionUser(req))) {
+      res.redirect("/login");
+      return;
+    }
+    res.set("Cache-Control", "no-store");
+    res.sendFile(path.join(PUBLIC_DIR, "onboarding.html"));
   } catch (err) {
     next(err);
   }

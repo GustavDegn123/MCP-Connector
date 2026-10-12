@@ -4,7 +4,9 @@ import { requireEnv, SERVER_URL } from "../lib/env.js";
 import { getUserByEmail, hasAccess, type User } from "../db/users.js";
 
 const COOKIE_NAME = "session";
-const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+// "Husk mig": sessionen holder 30 dage fra sidste fornyelse og fornyes højst én gang i døgnet ved brug.
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const SESSION_REFRESH_AFTER_MS = 24 * 60 * 60 * 1000;
 
 interface SessionPayload {
   userId: string;
@@ -33,6 +35,10 @@ export function createSessionToken(userId: string, orgId: string | null = null):
 }
 
 export function verifySessionToken(token: string): string | null {
+  return readSessionToken(token)?.userId ?? null;
+}
+
+function readSessionToken(token: string): SessionPayload | null {
   const [encoded, signature] = token.split(".");
   if (!encoded || !signature) return null;
 
@@ -44,7 +50,7 @@ export function verifySessionToken(token: string): string | null {
     const payload = JSON.parse(Buffer.from(encoded, "base64url").toString()) as SessionPayload;
     if (typeof payload.userId !== "string" || typeof payload.issuedAt !== "number") return null;
     if (Date.now() - payload.issuedAt > SESSION_TTL_MS) return null;
-    return payload.userId;
+    return payload;
   } catch {
     return null;
   }
@@ -53,6 +59,15 @@ export function verifySessionToken(token: string): string | null {
 export function setSessionCookie(res: Response, userId: string, orgId: string | null = null): void {
   res.cookie(COOKIE_NAME, createSessionToken(userId, orgId), { ...cookieOptions(), maxAge: SESSION_TTL_MS });
 }
+
+// Glidende udløb: en gyldig session, der er over et døgn gammel, får en ny cookie med fornyet levetid.
+// Kun signaturen tjekkes her; adgangen tjekkes stadig mod users-tabellen ved hver beskyttet request.
+export const refreshSession: RequestHandler = (req, res, next) => {
+  const token: unknown = req.cookies?.[COOKIE_NAME];
+  const payload = typeof token === "string" ? readSessionToken(token) : null;
+  if (payload && Date.now() - payload.issuedAt > SESSION_REFRESH_AFTER_MS) setSessionCookie(res, payload.userId, payload.org_id);
+  next();
+};
 
 export async function getSessionUserId(req: Request): Promise<string | null> {
   return (await getSessionUser(req))?.email ?? null;

@@ -21,6 +21,7 @@ export interface User {
   invitedBy: string | null;
   createdAt: Date | null;
   lastLoginAt: Date | null;
+  onboardingCompleted: boolean;
 }
 
 export interface ConnectorStatus {
@@ -35,7 +36,7 @@ export interface ConnectorStatus {
   sql: { personal: boolean; shared: boolean; sharedName: string | null };
 }
 
-const USER_COLUMNS = "id, email, display_name, role, org_id, active, invited_by, created_at, last_login_at, organizations!users_org_id_fkey(id, name, slug, plan, active, enabled_personal_connectors)";
+const USER_COLUMNS = "id, email, display_name, role, org_id, active, invited_by, created_at, last_login_at, onboarding_completed, organizations!users_org_id_fkey(id, name, slug, plan, active, enabled_personal_connectors)";
 
 function toUser(row: any): User {
   return {
@@ -58,6 +59,7 @@ function toUser(row: any): User {
     invitedBy: row.invited_by,
     createdAt: row.created_at ? new Date(row.created_at) : null,
     lastLoginAt: row.last_login_at ? new Date(row.last_login_at) : null,
+    onboardingCompleted: row.onboarding_completed === true,
   };
 }
 
@@ -121,6 +123,11 @@ export async function createUser(email: string, displayName: string | null, role
     .single();
   if (error) throw new Error(`Kunne ikke oprette bruger: ${error.message}`);
   return toUser(data);
+}
+
+export async function setOnboardingCompleted(userId: string): Promise<void> {
+  const { error } = await supabase().from("users").update({ onboarding_completed: true }).eq("id", userId);
+  if (error) throw new Error(`Kunne ikke gemme onboarding: ${error.message}`);
 }
 
 export async function updateLastLogin(email: string): Promise<void> {

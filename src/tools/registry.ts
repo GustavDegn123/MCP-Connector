@@ -29,6 +29,7 @@ import { presentationTools } from "../connectors/presentations/tools.js";
 import { connectionTools } from "../connectors/connections/tools.js";
 import { auditTools } from "../connectors/audit/tools.js";
 import { auditToolCall, isAudited } from "./audit.js";
+import { sourceLabel } from "./sources.js";
 import type { ConnectorTool, ToolContext } from "./types.js";
 
 // --- Tool-katalog: én kilde til navn, beskrivelse, schema og implementation ---
@@ -58,6 +59,12 @@ const toolsByName = new Map(allTools.map((tool) => [tool.name, tool]));
 
 export function hasTool(name: string): boolean {
   return toolsByName.has(name);
+}
+
+// Tool-gruppens nøgle (fx "resights"), hvis toolet henter data fra et system der vises som kilde; ellers undefined.
+export function toolSource(name: string): string | undefined {
+  const connector = toolsByName.get(name)?.connector;
+  return sourceLabel(connector) ? connector : undefined;
 }
 
 // Validerer input via toolets schema og kører det; kaster ved ukendt tool.
@@ -110,7 +117,9 @@ export function registerMcpTools(server: McpServer): void {
       async (args, ctx) => {
         const userId = userIdFrom(ctx);
         const text = await runAudited(tool, { userId, accessToken: () => refreshTokenIfNeeded(userId), channel: "mcp" }, args);
-        return { content: [{ type: "text", text }] };
+        // Claude.ai/Desktop har ingen kilde-badges; kilden står i svaret i stedet.
+        const source = sourceLabel(tool.connector);
+        return { content: [{ type: "text", text: source ? `${text}\n\n[Kilde: ${source}]` : text }] };
       },
     );
   }

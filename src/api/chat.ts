@@ -52,7 +52,8 @@ import { DEFAULT_TIME_ZONE } from "../lib/format.js";
 import { getAiConfig, getSystemPrompt } from "../db/organizations.js";
 import { logUsage } from "../db/usage.js";
 import type { User } from "../db/users.js";
-import { executeTool, getAnthropicToolDefinitions, hasTool } from "../tools/registry.js";
+import { executeTool, getAnthropicToolDefinitions, hasTool, toolSource } from "../tools/registry.js";
+import { ACTION_TOOLS, mergeActions, quickActionsFor, type QuickAction } from "../tools/quick-actions.js";
 import type { ToolContext } from "../tools/types.js";
 import { personalConnectorBlocked } from "../db/users.js";
 
@@ -437,6 +438,35 @@ function startStream(res: Response): (event: Record<string, unknown>) => void {
 
 type Send = ReturnType<typeof startStream>;
 
+// Viser bekræftelseskortet for et tool-kald med sideeffekter. Returnerer false, hvis der intet er at bekræfte
+// (fx ingen forfaldne fakturaer); så er svaret lagt i toolResults til Claude.
+async function requestConfirmation(
+  send: Send,
+  ctx: ToolContext,
+  pending: { id: string; name: ConfirmToolName; input: unknown },
+  messages: Anthropic.MessageParam[],
+  toolResults: Anthropic.ToolResultBlockParam[],
+): Promise<boolean> {
+  const confirmTool: ConfirmTool = CONFIRM_TOOLS[pending.name];
+  let input = pending.input;
+  let details: unknown;
+  if (confirmTool.prepare) {
+    send({ type: "tool_start", tool: pending.name });
+    const prepared = await confirmTool.prepare(pending.input, ctx);
+    send({ type: "tool_result", tool: pending.name });
+    if (prepared.kind === "answer") {
+      toolResults.push({ type: "tool_result", tool_use_id: pending.id, content: prepared.result, is_error: prepared.isError });
+      return false;
+    }
+    ({ input, details } = prepared);
+  } else {
+    details = await confirmTool.details(pending.input, ctx);
+  }
+  // Klienten sender samtalen retur til /api/chat/confirm; serveren gemmer intet.
+  send({ type: confirmTool.event, details, messages, pendingTool: { id: pending.id, name: pending.name, input }, toolResults });
+  return true;
+}
+
 // Tool-loopet: streamer hver runde, kører tools og pauser ved send_message indtil brugeren bekræfter.
 async function streamConversation(
   send: Send,
@@ -496,38 +526,17 @@ async function streamConversation(
         send({ type: "tool_start", tool: block.name });
         const result = await runTool(ctx, orgId, block);
         send({ type: "tool_result", tool: block.name });
+        send(toolDone(block, result));
         return result;
       }),
     );
     const toolResults = results.filter((r): r is Anthropic.ToolResultBlockParam => r !== null);
 
     if (pending && isConfirmTool(pending.name)) {
-      const confirmTool: ConfirmTool = CONFIRM_TOOLS[pending.name];
-      let input = pending.input;
-      let details: unknown;
-      if (confirmTool.prepare) {
-        send({ type: "tool_start", tool: pending.name });
-        const prepared = await confirmTool.prepare(pending.input, ctx);
-        send({ type: "tool_result", tool: pending.name });
-        if (prepared.kind === "answer") {
-          // Intet at bekræfte (fx ingen forfaldne fakturaer): Claude får svaret, og samtalen fortsætter.
-          toolResults.push({ type: "tool_result", tool_use_id: pending.id, content: prepared.result, is_error: prepared.isError });
-          messages.push({ role: "user", content: toolResults });
-          continue;
-        }
-        ({ input, details } = prepared);
-      } else {
-        details = await confirmTool.details(pending.input, ctx);
-      }
-      // Klienten sender samtalen retur til /api/chat/confirm; serveren gemmer intet.
-      send({
-        type: confirmTool.event,
-        details,
-        messages,
-        pendingTool: { id: pending.id, name: pending.name, input },
-        toolResults,
-      });
-      return;
+      if (await requestConfirmation(send, ctx, { id: pending.id, name: pending.name, input: pending.input }, messages, toolResults)) return;
+      // Intet at bekræfte: Claude får svaret, og samtalen fortsætter.
+      messages.push({ role: "user", content: toolResults });
+      continue;
     }
 
     messages.push({ role: "user", content: toolResults });
@@ -546,15 +555,32 @@ const WAITING_PLACEHOLDER = "[Venter på bekræftelse]";
 interface TurnRecord {
   text: string;
   needsBreak: boolean;
+  // Kilder (tool-gruppernes nøgler) og hurtighandlinger fra de tools, svaret brugte.
+  sources: string[];
+  actions: QuickAction[];
   // done, error eller confirm_* – holdes tilbage, til samtalen er gemt, så klienten får id'et først.
   terminal: Record<string, unknown> | null;
 }
 
 // Samme sammenføjning af tekst på tværs af tool-runder som i chat.html (afsnitsskift efter et tool-kald).
 function recordTurn(send: Send): { turn: TurnRecord; send: Send } {
-  const turn: TurnRecord = { text: "", needsBreak: false, terminal: null };
+  const turn: TurnRecord = { text: "", needsBreak: false, sources: [], actions: [], terminal: null };
   const recorded: Send = (event) => {
-    if (event.type === "text_delta" && typeof event.text === "string") {
+    if (event.type === "tool_done") {
+      // Intern: tool-output sendes aldrig til klienten, kun de kilder og handlinger der udledes af det.
+      if (event.isError) return;
+      const tool = String(event.tool);
+      const source = toolSource(tool);
+      if (source && !turn.sources.includes(source)) {
+        turn.sources = [...turn.sources, source];
+        send({ type: "sources", sources: turn.sources });
+      }
+      const actions = mergeActions(turn.actions, quickActionsFor(tool, event.input, String(event.output ?? "")));
+      if (actions.length !== turn.actions.length) {
+        turn.actions = actions;
+        send({ type: "actions", actions });
+      }
+    } else if (event.type === "text_delta" && typeof event.text === "string") {
       let text = event.text;
       if (text && turn.needsBreak && turn.text) text = `\n\n${text.replace(/^\s+/, "")}`;
       if (text) turn.needsBreak = false;
@@ -570,6 +596,28 @@ function recordTurn(send: Send): { turn: TurnRecord; send: Send } {
     }
   };
   return { turn, send: recorded };
+}
+
+// Til recordTurn: tool-resultatet som tekst (Claude får det samme), så kilder og handlinger kan udledes.
+function toolDone(block: { name: string; input: unknown }, result: Anthropic.ToolResultBlockParam): Record<string, unknown> {
+  const output = typeof result.content === "string" ? result.content : "";
+  return { type: "tool_done", tool: block.name, input: block.input, output, isError: result.is_error === true };
+}
+
+// Kilder og handlinger gemmes kun, når der er nogen.
+function turnMeta(turn: TurnRecord, previous?: StoredMessage): Pick<StoredMessage, "sources" | "actions"> {
+  const sources = [...new Set([...(previous?.sources ?? []), ...turn.sources])];
+  const actions = mergeActions(previous?.actions ?? [], turn.actions);
+  return { ...(sources.length ? { sources } : {}), ...(actions.length ? { actions } : {}) };
+}
+
+// Klienten sender kun tekst; kilder og handlinger på tidligere svar hentes fra den gemte samtale, hvor beskeden er uændret.
+function withStoredMeta(history: StoredMessage[], stored: StoredMessage[] | undefined): StoredMessage[] {
+  return history.map((m, i) => {
+    const prev = stored?.[i];
+    if (!prev || prev.role !== m.role || prev.content !== m.content || (!prev.sources && !prev.actions)) return { role: m.role, content: m.content };
+    return { role: m.role, content: m.content, ...(prev.sources ? { sources: prev.sources } : {}), ...(prev.actions ? { actions: prev.actions } : {}) };
+  });
 }
 
 function isPaused(turn: TurnRecord): boolean {
@@ -801,7 +849,8 @@ chatRouter.post("/api/chat", requireSession, async (req, res) => {
 
   const userId = res.locals.userId as string;
   const { conversationId, fileId } = parsed.data;
-  if (conversationId && !(await getConversation(conversationId, userId).catch(() => null))) {
+  const previous = conversationId ? await getConversation(conversationId, userId).catch(() => null) : null;
+  if (conversationId && !previous) {
     res.status(404).json({ error: "Samtalen findes ikke." });
     return;
   }
@@ -831,7 +880,7 @@ chatRouter.post("/api/chat", requireSession, async (req, res) => {
     },
     async (turn) => {
       const reply = turn.text.trim() || (isPaused(turn) ? WAITING_PLACEHOLDER : "(tomt svar)");
-      const stored = [...history, { role: "assistant" as const, content: reply }];
+      const stored = [...withStoredMeta(history, previous?.messages), { role: "assistant" as const, content: reply, ...turnMeta(turn) }];
       // Ny samtale oprettes først, når der er noget at gemme – så tomme samtaler ikke fylder listen.
       const id = conversationId ?? (await createConversation(userId));
       if (file) attachToConversation(id, file.id);
@@ -884,6 +933,7 @@ chatRouter.post("/api/chat/confirm", requireSession, async (req, res) => {
         // Kun dette kald er godkendt af brugeren; efterfølgende tool-kald i samme tur er det ikke.
         result = await runTool({ ...ctx, confirmed: true }, settings.orgId, pendingTool);
         send({ type: "tool_result", tool: pendingTool.name });
+        send(toolDone(pendingTool, result));
       } else {
         result = { type: "tool_result", tool_use_id: pendingTool.id, content: CONFIRM_TOOLS[pendingTool.name].cancelled };
       }
@@ -904,9 +954,66 @@ chatRouter.post("/api/chat/confirm", requireSession, async (req, res) => {
       const note = CONFIRM_TOOLS[pendingTool.name].notes[confirmed ? 0 : 1];
       const after = turn.text.trim() || (isPaused(turn) ? WAITING_PLACEHOLDER : "");
       const content = [before, note, after].filter(Boolean).join("\n\n");
-      if (last?.role === "assistant") stored[stored.length - 1] = { role: "assistant", content };
-      else stored.push({ role: "assistant", content });
+      if (last?.role === "assistant") stored[stored.length - 1] = { role: "assistant", content, ...turnMeta(turn, last) };
+      else stored.push({ role: "assistant", content, ...turnMeta(turn) });
       return updateConversation(conversationId, userId, stored);
+    },
+  );
+});
+
+// Hurtighandling fra en knap under et svar (fx "Send rykker"): toolet kaldes direkte uden at gå via Claude,
+// men viser samme bekræftelseskort som når Claude kalder det. Efter bekræftelsen fortsætter /api/chat/confirm som normalt.
+const actionRequestSchema = z.object({
+  conversationId: z.uuid().optional(),
+  messages: chatRequestSchema.shape.messages,
+  label: z.string().trim().min(1).max(200),
+  action: z.object({ tool: z.enum(ACTION_TOOLS), input: z.record(z.string(), z.unknown()) }),
+});
+
+chatRouter.post("/api/chat/action", requireSession, async (req, res) => {
+  const parsed = actionRequestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: z.prettifyError(parsed.error) });
+    return;
+  }
+
+  const userId = res.locals.userId as string;
+  const { conversationId, label, action } = parsed.data;
+  const previous = conversationId ? await getConversation(conversationId, userId).catch(() => null) : null;
+  if (conversationId && !previous) {
+    res.status(404).json({ error: "Samtalen findes ikke." });
+    return;
+  }
+
+  // Knappens tekst bliver brugerens besked, og tool-kaldet lægges ind som Claudes svar, så samtalen er gyldig for /api/chat/confirm.
+  const history: StoredMessage[] = parsed.data.messages;
+  const messages: Anthropic.MessageParam[] = [
+    ...history,
+    { role: "user", content: label },
+    { role: "assistant", content: [{ type: "tool_use", id: `toolu_action_${randomUUID().replace(/-/g, "")}`, name: action.tool, input: action.input }] },
+  ];
+  const toolUse = (messages.at(-1)!.content as Anthropic.ToolUseBlockParam[])[0];
+
+  await streamTurn(
+    res,
+    userId,
+    "/api/chat/action",
+    async (send, ctx, signal) => {
+      const toolResults: Anthropic.ToolResultBlockParam[] = [];
+      if (await requestConfirmation(send, ctx, { id: toolUse.id, name: action.tool, input: action.input }, messages, toolResults)) return;
+      // Intet at bekræfte (fx ingen forfaldne fakturaer): Claude forklarer resultatet.
+      messages.push({ role: "user", content: toolResults });
+      const [settings, overview] = await Promise.all([chatSettings(res.locals.user as User), cachedEconomicOverview(userId, conversationId)]);
+      await streamConversation(send, ctx, messages, signal, settings, overviewContext(overview) + fileContext(userId, conversationId));
+    },
+    async (turn) => {
+      const reply = turn.text.trim() || (isPaused(turn) ? WAITING_PLACEHOLDER : "(tomt svar)");
+      const stored: StoredMessage[] = [
+        ...withStoredMeta(history, previous?.messages),
+        { role: "user", content: label },
+        { role: "assistant", content: reply, ...turnMeta(turn) },
+      ];
+      return updateConversation(conversationId ?? (await createConversation(userId)), userId, stored);
     },
   );
 });

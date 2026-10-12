@@ -1,12 +1,16 @@
 import { supabase } from "./supabase.js";
+import type { QuickAction } from "../tools/quick-actions.js";
 
 export const DEFAULT_TITLE = "Ny samtale";
 const TITLE_LENGTH = 25;
 
-// Gemt historik er kun tekst; tool-kald og -resultater gemmes ikke.
+// Gemt historik er kun tekst; tool-kald og -resultater gemmes ikke. Assistent-svar kan have kilder
+// (tool-gruppernes nøgler) og hurtighandlinger, så de vises igen, når samtalen åbnes.
 export interface StoredMessage {
   role: "user" | "assistant";
   content: string;
+  sources?: string[];
+  actions?: QuickAction[];
 }
 
 export interface ConversationSummary {
