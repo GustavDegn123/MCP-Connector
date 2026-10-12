@@ -2,7 +2,7 @@ import * as z from "zod/v4";
 import type { ConnectorTool, ToolSpec } from "../../tools/types.js";
 import { DEFAULT_TIME_ZONE } from "../../lib/format.js";
 import { personalConnectorBlocked } from "../../db/users.js";
-import { DEFAULT_PAGE_SIZE, type DineroPage, dineroClient as client, dineroError, MAX_PAGE_SIZE } from "./auth.js";
+import { DEFAULT_PAGE_SIZE, type DineroClient, type DineroPage, getDineroClient, MAX_PAGE_SIZE, withDineroClient } from "./auth.js";
 
 const pageFields = {
   pageSize: z.number().int().min(1).max(MAX_PAGE_SIZE).default(DEFAULT_PAGE_SIZE).describe(`Antal pr. side (max ${MAX_PAGE_SIZE})`),
@@ -258,9 +258,9 @@ function invoiceDetails(invoice: Invoice) {
 
 const CONTACT_LIST_FIELDS = "ContactGuid,Name,IsPerson,Email,Phone,City,VatNumber";
 
-// --- Dinero-kald: én virksomhedskonto for hele platformen (se auth.ts) ---
+// --- Dinero-kald: med brugerens klient (dinero_connections) ---
 
-export async function listInvoices(_userId: string, { status, search, contactGuid, startDate, endDate, page, pageSize }: z.output<typeof listInvoicesSchema>): Promise<string> {
+export async function listInvoices(client: DineroClient, { status, search, contactGuid, startDate, endDate, page, pageSize }: z.output<typeof listInvoicesSchema>): Promise<string> {
   const result = await client.get<DineroPage<InvoiceListItem>>("/invoices", {
     fields: "Number,Guid,ContactName,ContactGuid,Date,PaymentDate,Description,Currency,Status,TotalExclVat,TotalInclVat,TotalInclVatInDkk,MailOutStatus",
     statusFilter: status?.join(","),
@@ -292,24 +292,24 @@ export async function listInvoices(_userId: string, { status, search, contactGui
   );
 }
 
-export async function getInvoice(_userId: string, { guid }: z.output<typeof getInvoiceSchema>): Promise<string> {
+export async function getInvoice(client: DineroClient, { guid }: z.output<typeof getInvoiceSchema>): Promise<string> {
   return json(invoiceDetails(await client.get<Invoice>(`/invoices/${guid}`)));
 }
 
 // Linjer uden konto bogføres på organisationens første synlige omsætningskonto (1000 med moms, 1050 hos momsfrie).
-async function defaultSalesAccount(): Promise<number> {
+async function defaultSalesAccount(client: DineroClient): Promise<number> {
   const accounts = await client.get<EntryAccount[]>("/accounts/entry", { fields: "AccountNumber,Name,IsHidden,Category" });
   const turnover = accounts.filter((a) => a.Category === "Turnover" && !a.IsHidden).sort((a, b) => a.AccountNumber - b.AccountNumber);
   if (!turnover[0]) throw new Error("Fandt ingen omsætningskonto i Dinero. Angiv accountNumber på linjerne.");
   return turnover[0].AccountNumber;
 }
 
-export async function createInvoice(_userId: string, input: z.output<typeof createInvoiceSchema>): Promise<string> {
+export async function createInvoice(client: DineroClient, input: z.output<typeof createInvoiceSchema>): Promise<string> {
   const contact = await client.get<Contact>(`/contacts/${input.contactGuid}`);
 
   const productGuids = [...new Set(input.lines.flatMap((l) => (l.productGuid ? [l.productGuid] : [])))];
   const products = new Map(await Promise.all(productGuids.map(async (g) => [g, await client.get<Product>(`/products/${g}`)] as const)));
-  const fallbackAccount = input.lines.some((l) => !l.accountNumber && !l.productGuid) ? await defaultSalesAccount() : undefined;
+  const fallbackAccount = input.lines.some((l) => !l.accountNumber && !l.productGuid) ? await defaultSalesAccount(client) : undefined;
 
   const created = await client.post<{ Guid: string }>("/invoices", {
     ContactGuid: input.contactGuid,
@@ -343,7 +343,7 @@ export async function createInvoice(_userId: string, input: z.output<typeof crea
   });
 }
 
-export async function listContacts(_userId: string, { search, email, vatNumber, page, pageSize }: z.output<typeof listContactsSchema>): Promise<string> {
+export async function listContacts(client: DineroClient, { search, email, vatNumber, page, pageSize }: z.output<typeof listContactsSchema>): Promise<string> {
   const conditions = [
     search && `Name contains '${filterValue(search)}'`,
     email && `Email contains '${filterValue(email)}'`,
@@ -390,11 +390,11 @@ function contactDetails(c: Contact) {
   };
 }
 
-export async function getContact(_userId: string, { guid }: z.output<typeof getContactSchema>): Promise<string> {
+export async function getContact(client: DineroClient, { guid }: z.output<typeof getContactSchema>): Promise<string> {
   return json(contactDetails(await client.get<Contact>(`/contacts/${guid}`)));
 }
 
-export async function createContact(_userId: string, input: z.output<typeof createContactSchema>): Promise<string> {
+export async function createContact(client: DineroClient, input: z.output<typeof createContactSchema>): Promise<string> {
   // Dinero anbefaler at genbruge en eksisterende kontakt; samme CVR-nummer er næsten altid en dublet.
   if (input.vatNumber) {
     const existing = await client.get<DineroPage<Contact>>("/contacts", {
@@ -430,7 +430,7 @@ export async function createContact(_userId: string, input: z.output<typeof crea
   return json({ message: `Kontakten ${contact.Name} er oprettet i Dinero.`, ...contactDetails(contact) });
 }
 
-export async function listProducts(_userId: string, { search, page, pageSize }: z.output<typeof listProductsSchema>): Promise<string> {
+export async function listProducts(client: DineroClient, { search, page, pageSize }: z.output<typeof listProductsSchema>): Promise<string> {
   const result = await client.get<DineroPage<Product>>("/products", {
     fields: "ProductGuid,Name,ProductNumber,BaseAmountValue,BaseAmountValueInclVat,Unit,AccountNumber,Comment",
     freeTextSearch: search,
@@ -455,7 +455,7 @@ export async function listProducts(_userId: string, { search, page, pageSize }: 
 }
 
 // Det regnskabsår, dagens dato ligger i; ellers det seneste.
-async function currentAccountingYear(): Promise<string> {
+async function currentAccountingYear(client: DineroClient): Promise<string> {
   const years = await client.get<AccountingYear[]>("/accountingyears");
   const date = today();
   const year = years.find((y) => y.FromDate <= date && date <= y.ToDate) ?? [...years].sort((a, b) => b.ToDate.localeCompare(a.ToDate))[0];
@@ -463,8 +463,8 @@ async function currentAccountingYear(): Promise<string> {
   return year.Name;
 }
 
-export async function getAccountBalance(_userId: string, { year, includeZero }: z.output<typeof getAccountBalanceSchema>): Promise<string> {
-  const accountingYear = year ?? (await currentAccountingYear());
+export async function getAccountBalance(client: DineroClient, { year, includeZero }: z.output<typeof getAccountBalanceSchema>): Promise<string> {
+  const accountingYear = year ?? (await currentAccountingYear(client));
   const lines = await client.get<{ AccountNumber: number; AccountName?: string | null; Amount: number }[]>(
     `/${encodeURIComponent(accountingYear)}/reports/saldo`,
     { showZeroAccount: includeZero, includeSummaryAccount: true },
@@ -481,24 +481,22 @@ export async function getAccountBalance(_userId: string, { year, includeZero }: 
 export async function dineroContactName(userId: string, contactGuid: string): Promise<string | undefined> {
   try {
     if (await personalConnectorBlocked(userId, "dinero")) return undefined;
-    return (await client.get<Contact>(`/contacts/${contactGuid}`)).Name;
+    const client = await getDineroClient(userId);
+    return client ? (await client.get<Contact>(`/contacts/${contactGuid}`)).Name : undefined;
   } catch {
     return undefined;
   }
 }
 
-function defineDineroTool<S extends z.ZodObject>(tool: ToolSpec<S, string>): ConnectorTool {
+// Dinero er en personlig connector: kræver at organisationen har slået den til, og at brugeren har forbundet sin konto.
+function defineDineroTool<S extends z.ZodObject>(tool: ToolSpec<S, DineroClient>): ConnectorTool {
   return {
     ...tool,
     run: async (ctx, input) => {
       const args = tool.schema.parse(input);
       const blocked = await personalConnectorBlocked(ctx.userId, "dinero");
       if (blocked) throw new Error(blocked);
-      try {
-        return await tool.run(ctx.userId, args);
-      } catch (err) {
-        throw dineroError(err);
-      }
+      return withDineroClient(ctx.userId, (client) => tool.run(client, args));
     },
   };
 }

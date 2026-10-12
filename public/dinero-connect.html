@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="da">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Forbind Dinero · G&amp;A Consulting</title>
+  <meta name="color-scheme" content="light">
+  <meta name="robots" content="noindex">
+  <link rel="stylesheet" href="/css/common.css">
+  <link rel="stylesheet" href="/css/oauth.css">
+  <link rel="stylesheet" href="/css/oauth-login.css">
+</head>
+<body>
+  <header>
+    <span class="logo">G&amp;A Consulting</span>
+  </header>
+
+  <main>
+    <section class="panel" aria-labelledby="title">
+      <h1 id="title">Forbind Dinero</h1>
+      <p class="lead">Indsæt en API-nøgle fra din Dinero-organisation. Nøglen gemmes krypteret og bruges kun til at hente og oprette data i Dinero for dig.</p>
+
+      <ol class="hint">
+        <li>Log ind i Dinero og åbn <strong>Integrationer</strong> i menuen til venstre.</li>
+        <li>Klik på <strong>Se og opret API-nøgler</strong> → <strong>Opret ny API-nøgle</strong>, og giv den et navn, fx "G&amp;A Consulting".</li>
+        <li>Kopiér nøglen og indsæt den herunder. Integrationer kræver Dinero Pro.</li>
+      </ol>
+
+      <form id="form" novalidate>
+        <label for="api-key">API-nøgle</label>
+        <input id="api-key" name="apiKey" type="password" autocomplete="off" spellcheck="false" required autofocus>
+        <button type="submit" id="submit">Forbind</button>
+      </form>
+
+      <p class="notice" id="notice" role="status" hidden></p>
+    </section>
+  </main>
+
+  <script src="/js/common.js"></script>
+  <script src="/js/dinero-connect.js"></script>
+</body>
+</html>

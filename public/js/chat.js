@@ -1724,6 +1724,7 @@ function renderConnectors(connectors, enabled = []) {
     for (const key of ["outlook", "slack", "google", "github", "economic", "resights", "dinero", "sql"]) set(key, false, "Kunne ikke hente status", false);
     $("economic-disconnect").hidden = true;
     $("resights-disconnect").hidden = true;
+    $("dinero-disconnect").hidden = true;
     return;
   }
   const DISABLED = "Ikke aktiveret af din organisation";
@@ -1766,12 +1767,13 @@ function renderConnectors(connectors, enabled = []) {
     set("resights", false, DISABLED, false);
     $("resights-disconnect").hidden = true;
   }
-  // Dinero er en fælles virksomhedskonto: tilgængelig, når orgen har den slået til, uden at brugeren forbinder noget.
   const dinero = connectors.dinero || {};
   if (enabled.includes("dinero")) {
-    set("dinero", Boolean(dinero.connected), dinero.connected ? "Fælles virksomhedskonto" : "Ikke sat op på serveren", false);
+    set("dinero", Boolean(dinero.connected), dinero.connected ? dinero.organizationName || "Forbundet" : "Ikke forbundet", !dinero.connected);
+    $("dinero-disconnect").hidden = !dinero.connected;
   } else {
     set("dinero", false, DISABLED, false);
+    $("dinero-disconnect").hidden = true;
   }
   const sql = connectors.sql || {};
   const sqlText = sql.shared ? `${sql.sharedName || "SQL Server"} · Delt af din organisation` : sql.personal ? "Personlig forbindelse" : "Sættes op af administrator";
@@ -1840,8 +1842,8 @@ fetch("/api/me")
     const enabled = data.enabledPersonalConnectors || [];
     renderConnectors(data.connectors, enabled);
     const c = data.connectors;
-    if (c && !c.outlook && !c.slack?.connected && !c.google?.connected && !c.github?.connected && !c.economic?.connected && !c.resights?.connected && !(c.dinero?.connected && enabled.includes("dinero")) && !c.sql?.personal && !c.sql?.shared) {
-      const names = enabled.map((k) => ({ outlook: "Outlook", slack: "Slack", google: "Google", github: "GitHub", economic: "e-conomic", resights: "Resights" })[k]).filter(Boolean);
+    if (c && !c.outlook && !c.slack?.connected && !c.google?.connected && !c.github?.connected && !c.economic?.connected && !c.resights?.connected && !c.dinero?.connected && !c.sql?.personal && !c.sql?.shared) {
+      const names = enabled.map((k) => ({ outlook: "Outlook", slack: "Slack", google: "Google", github: "GitHub", economic: "e-conomic", resights: "Resights", dinero: "Dinero" })[k]).filter(Boolean);
       $("welcome-hint").textContent = names.length
         ? `Tip: Forbind ${names.join(" eller ")} under Forbindelser nederst i sidepanelet for at komme i gang.`
         : "Din organisation har endnu ikke slået nogen forbindelser til – men du kan altid bede mig læse en webside.";
@@ -2025,6 +2027,18 @@ $("resights-disconnect").addEventListener("click", async () => {
   }
 });
 
+$("dinero-disconnect").addEventListener("click", async () => {
+  if (!window.confirm("Afbryd forbindelsen til Dinero? Din API-nøgle slettes her (den virker stadig i Dinero, indtil du sletter den der).")) return;
+  try {
+    const res = await fetch("/api/connections/dinero", { method: "DELETE" });
+    if (!res.ok) throw new Error();
+    toast("Dinero-forbindelsen er afbrudt.");
+    refreshConnectors();
+  } catch {
+    toast("Kunne ikke afbryde Dinero-forbindelsen.", "error");
+  }
+});
+
 const RESULT_MESSAGES = {
   outlook: {
     connected: ["success", "Microsoft 365 er forbundet. Du kan nu spørge til mail, kalender, filer, kontakter og opgaver."],
@@ -2055,6 +2069,9 @@ const RESULT_MESSAGES = {
   },
   resights: {
     connected: ["success", "Resights er forbundet. Du kan nu spørge til ejendomme, ejere, handler og virksomheder."],
+  },
+  dinero: {
+    connected: ["success", "Dinero er forbundet. Du kan nu spørge til fakturaer, kontakter, produkter og saldobalance."],
   },
   error: { admin: ["error", "Admin-siden kræver administrator-adgang."] },
 };

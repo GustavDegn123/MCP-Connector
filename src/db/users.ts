@@ -31,8 +31,7 @@ export interface ConnectorStatus {
   github: { connected: boolean; username: string | null };
   economic: { connected: boolean; companyName: string | null };
   resights: { connected: boolean; email: string | null };
-  // Dinero er én fælles virksomhedskonto (env); "forbundet" betyder, at integrationen er sat op på serveren.
-  dinero: { connected: boolean };
+  dinero: { connected: boolean; organizationName: string | null };
   sql: { personal: boolean; shared: boolean; sharedName: string | null };
 }
 
@@ -70,10 +69,8 @@ export function hasAccess(user: User | null | undefined): user is User {
 
 // Platform admin og brugere uden organisation må alle personlige connectors;
 // kun en organisation kan begrænse dem via enabled_personal_connectors.
-// Undtagelse: Dinero er platformens egen virksomhedskonto og kræver, at platform admin har slået den til for orgen.
 export function enabledPersonalConnectors(user: User): PersonalConnector[] {
-  if (user.role === "platform_admin") return [...PERSONAL_CONNECTORS];
-  if (!user.organization) return PERSONAL_CONNECTORS.filter((c) => c !== "dinero");
+  if (user.role === "platform_admin" || !user.organization) return [...PERSONAL_CONNECTORS];
   return user.organization.enabledPersonalConnectors;
 }
 
@@ -188,25 +185,25 @@ export function activateUser(userId: string): Promise<User | null> {
 
 // Ét opslag pr. tabel uanset antal brugere.
 export async function getConnectorStatus(emails: string[]): Promise<Map<string, ConnectorStatus>> {
-  const dineroConfigured = Boolean(process.env.DINERO_CLIENT_ID && process.env.DINERO_CLIENT_SECRET && process.env.DINERO_API_KEY);
   const status = new Map<string, ConnectorStatus>(
     emails.map((email) => [
       email,
-      { outlook: false, slack: { connected: false, teamName: null }, google: { connected: false }, github: { connected: false, username: null }, economic: { connected: false, companyName: null }, resights: { connected: false, email: null }, dinero: { connected: dineroConfigured }, sql: { personal: false, shared: false, sharedName: null } },
+      { outlook: false, slack: { connected: false, teamName: null }, google: { connected: false }, github: { connected: false, username: null }, economic: { connected: false, companyName: null }, resights: { connected: false, email: null }, dinero: { connected: false, organizationName: null }, sql: { personal: false, shared: false, sharedName: null } },
     ]),
   );
   if (emails.length === 0) return status;
 
-  const [outlook, slack, google, github, economic, resights, sql] = await Promise.all([
+  const [outlook, slack, google, github, economic, resights, dinero, sql] = await Promise.all([
     supabase().from("oauth_tokens").select("user_id").eq("provider", "outlook").in("user_id", emails),
     supabase().from("slack_tokens").select("user_id, team_name, updated_at").in("user_id", emails).order("updated_at", { ascending: true }),
     supabase().from("google_tokens").select("user_id").in("user_id", emails),
     supabase().from("github_tokens").select("user_id, username").in("user_id", emails),
     supabase().from("economic_connections").select("user_id, company_name").in("user_id", emails),
     supabase().from("resights_connections").select("user_id, resights_email").in("user_id", emails),
+    supabase().from("dinero_connections").select("user_id, organization_name").in("user_id", emails),
     supabase().from("sql_connections").select("user_id").in("user_id", emails),
   ]);
-  for (const result of [outlook, slack, google, github, economic, resights, sql]) {
+  for (const result of [outlook, slack, google, github, economic, resights, dinero, sql]) {
     if (result.error) throw new Error(`Kunne ikke hente forbindelser: ${result.error.message}`);
   }
 
@@ -217,6 +214,7 @@ export async function getConnectorStatus(emails: string[]): Promise<Map<string, 
   for (const row of github.data ?? []) status.get(row.user_id)!.github = { connected: true, username: row.username };
   for (const row of economic.data ?? []) status.get(row.user_id)!.economic = { connected: true, companyName: row.company_name };
   for (const row of resights.data ?? []) status.get(row.user_id)!.resights = { connected: true, email: row.resights_email };
+  for (const row of dinero.data ?? []) status.get(row.user_id)!.dinero = { connected: true, organizationName: row.organization_name };
   for (const row of sql.data ?? []) status.get(row.user_id)!.sql.personal = true;
 
   // Delte SQL-connectors: ét opslag for brugernes org_id og ét for orgernes connectors.

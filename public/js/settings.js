@@ -120,6 +120,7 @@ function connectorChips(c) {
     chip("GitHub", c?.github?.connected, c?.github?.connected ? `Forbundet: ${c.github.username || "GitHub"}` : "Ikke forbundet"),
     chip("e-conomic", c?.economic?.connected, c?.economic?.connected ? `Forbundet: ${c.economic.companyName || "e-conomic"}` : "Ikke forbundet"),
     chip("Resights", c?.resights?.connected, c?.resights?.connected ? `Forbundet: ${c.resights.email || "Resights"}` : "Ikke forbundet"),
+    chip("Dinero", c?.dinero?.connected, c?.dinero?.connected ? `Forbundet: ${c.dinero.organizationName || "Dinero"}` : "Ikke forbundet"),
     chip(sql.shared ? "SQL · delt" : "SQL", sql.shared || sql.personal, sql.shared ? `Delt: ${sql.sharedName || "SQL Server"}` : sql.personal ? "Personlig forbindelse" : "Ingen"),
   );
 }
@@ -348,9 +349,8 @@ const CONNECTIONS = [
     connected: (c) => Boolean(c.economic?.connected), detail: (c) => c.economic.companyName || "e-conomic" },
   { key: "resights", name: "Resights", icon: "R", services: "Ejendomme, ejere, handler, tinglysning, CVR, leje og byggeri", connectUrl: "/auth/resights/login",
     connected: (c) => Boolean(c.resights?.connected), detail: (c) => c.resights.email || "Resights" },
-  // Fælles virksomhedskonto: ingen forbind/afbryd, den virker, når organisationen har den slået til.
-  { key: "dinero", name: "Dinero", icon: "D", services: "Fakturaer, kontakter, produkter og saldobalance", managed: true,
-    connected: (c) => Boolean(c.dinero?.connected), detail: () => "Fælles virksomhedskonto" },
+  { key: "dinero", name: "Dinero", icon: "D", services: "Fakturaer, kontakter, produkter og saldobalance", connectUrl: "/auth/dinero/login",
+    connected: (c) => Boolean(c.dinero?.connected), detail: (c) => c.dinero.organizationName || "Dinero" },
 ];
 
 async function refreshMe() {
@@ -367,7 +367,6 @@ function renderConnections() {
   const cards = CONNECTIONS.map((def) => {
     const connected = def.connected(c);
     const isEnabled = enabled.includes(def.key);
-    if (def.managed) return managedConnectionCard(def, isEnabled && def.connected(c));
     const since = me.connectedAt?.[def.key];
     let stateText = "Ikke forbundet";
     if (connected) stateText = `Forbundet${since ? ` siden ${shortDateFormat.format(new Date(since))}` : ""}`;
@@ -425,21 +424,6 @@ function renderConnections() {
     ),
   );
   $("connection-list").replaceChildren(...cards);
-}
-
-function managedConnectionCard(def, available) {
-  return el(
-    "div",
-    { className: available ? "connection-card connected" : "connection-card" },
-    el("span", { className: "connection-icon", textContent: def.icon, ariaHidden: "true" }),
-    el(
-      "div",
-      { className: "connection-info" },
-      el("strong", { textContent: def.name }),
-      el("small", { textContent: available ? `${def.detail()} · ${def.services}` : def.services }),
-      el("span", { className: available ? "connection-state on" : "connection-state", textContent: available ? "Tilgængelig" : "Ikke aktiveret af din organisation" }),
-    ),
-  );
 }
 
 function connectButton(def, label, className) {
@@ -852,8 +836,6 @@ async function loadApi() {
   renderSharedConnectors(organization.id, connectors);
   for (const box of $("personal-connectors").querySelectorAll("input")) {
     box.checked = (organization.enabledPersonalConnectors || []).includes(box.value);
-    // Dinero er platformens egen konto; serveren ignorerer også ændringer fra andre end platform admin.
-    if (box.value === "dinero") box.closest("label").hidden = !isPlatformAdmin();
   }
 }
 

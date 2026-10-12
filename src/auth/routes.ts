@@ -21,6 +21,7 @@ import {
   verifyEconomicState,
 } from "../connectors/economic/auth.js";
 import { loginResights, saveResightsConnection, tokensFromRefreshToken } from "../connectors/resights/auth.js";
+import { saveDineroConnection } from "../connectors/dinero/auth.js";
 import { ResightsError } from "../connectors/resights/client.js";
 import {
   createUser,
@@ -106,7 +107,7 @@ function startEconomicConnect(res: Response, userId: string, pending: string | u
 export const authRouter = Router();
 
 // Start-routes for personlige connectors. Hver start sætter eller rydder retur-cookien, så et senere flow fra chatten ikke ender i indstillinger.
-const CONNECT_START_PATHS = new Set(["/microsoft/connect", "/slack/login", "/google/login", "/github/login", "/economic/login", "/resights/login"]);
+const CONNECT_START_PATHS = new Set(["/microsoft/connect", "/slack/login", "/google/login", "/github/login", "/economic/login", "/resights/login", "/dinero/login"]);
 authRouter.use((req, res, next) => {
   if (req.method === "GET" && CONNECT_START_PATHS.has(req.path)) {
     const options = { httpOnly: true, sameSite: "lax" as const, secure: SERVER_URL.startsWith("https://"), path: "/" };
@@ -228,8 +229,7 @@ authRouter.get("/connect-link", async (req, res, next) => {
         res.redirect(`/auth/resights/login?link=${encodeURIComponent(String(req.query.token))}`);
         return;
       case "dinero":
-        // Fælles virksomhedskonto: der er intet at forbinde.
-        res.redirect("/chat");
+        res.redirect(`/auth/dinero/login?link=${encodeURIComponent(String(req.query.token))}`);
         return;
     }
   } catch (err) {
@@ -531,11 +531,12 @@ const resightsConnectSchema = z.union([
   z.object({ refreshToken: z.string().trim().min(20).max(4096) }),
 ]);
 
-async function resightsConnectUser(req: Request): Promise<User | null> {
+// Formular-connectors (Resights, Dinero): brugeren er den indloggede, eller den i et forbindelseslink fra MCP.
+async function formConnectUser(req: Request, connector: "resights" | "dinero"): Promise<User | null> {
   const link = typeof req.query.link === "string" ? verifyConnectLink(req.query.link) : null;
   const sessionUser = await getSessionUser(req);
   if (link) {
-    if (link.connector !== "resights") return null;
+    if (link.connector !== connector) return null;
     // Er der en session, skal den tilhøre samme bruger som linket.
     if (sessionUser && sessionUser.email !== link.userId) return null;
     return getUserByEmail(link.userId);
@@ -547,7 +548,7 @@ authRouter.get("/resights/login", async (req, res, next) => {
   try {
     res.set("Cache-Control", "no-store");
     res.set("Referrer-Policy", "no-referrer");
-    const user = await resightsConnectUser(req);
+    const user = await formConnectUser(req, "resights");
     if (!user) {
       if (req.query.link) res.status(400).type("text").send("Linket er udløbet eller ugyldigt. Bed Claude om et nyt forbindelseslink.");
       else res.redirect("/login");
@@ -565,7 +566,7 @@ authRouter.get("/resights/login", async (req, res, next) => {
 
 authRouter.post("/resights/login", async (req, res, next) => {
   try {
-    const user = await resightsConnectUser(req);
+    const user = await formConnectUser(req, "resights");
     if (!user) {
       res.status(401).json({ error: "Linket er udløbet, eller du er ikke logget ind. Start forbindelsen forfra." });
       return;
@@ -594,6 +595,58 @@ authRouter.post("/resights/login", async (req, res, next) => {
       throw err;
     }
     res.json({ redirect: connectDone(req, pendingParam(req.query.pending), "resights", "connected") });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// --- Connector: Dinero. Ingen OAuth for os: brugeren indsætter en API-nøgle fra sin Dinero-organisation,
+// som testes og gemmes krypteret. Brugeren identificeres af sessionen eller et forbindelseslink fra MCP.
+
+const dineroConnectSchema = z.object({ apiKey: z.string().trim().min(10).max(512) });
+
+authRouter.get("/dinero/login", async (req, res, next) => {
+  try {
+    res.set("Cache-Control", "no-store");
+    res.set("Referrer-Policy", "no-referrer");
+    const user = await formConnectUser(req, "dinero");
+    if (!user) {
+      if (req.query.link) res.status(400).type("text").send("Linket er udløbet eller ugyldigt. Bed Claude om et nyt forbindelseslink.");
+      else res.redirect("/login");
+      return;
+    }
+    if (!hasAccess(user) || !connectorAllowed(user, "dinero")) {
+      res.status(403).type("text").send(personalConnectorDisabledMessage("dinero"));
+      return;
+    }
+    res.sendFile(path.join(PUBLIC_DIR, "dinero-connect.html"));
+  } catch (err) {
+    next(err);
+  }
+});
+
+authRouter.post("/dinero/login", async (req, res, next) => {
+  try {
+    const user = await formConnectUser(req, "dinero");
+    if (!user) {
+      res.status(401).json({ error: "Linket er udløbet, eller du er ikke logget ind. Start forbindelsen forfra." });
+      return;
+    }
+    if (!hasAccess(user) || !connectorAllowed(user, "dinero")) {
+      res.status(403).json({ error: personalConnectorDisabledMessage("dinero") });
+      return;
+    }
+    const parsed = dineroConnectSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Indsæt API-nøglen fra Dinero." });
+      return;
+    }
+    const result = await saveDineroConnection(user.email, parsed.data.apiKey);
+    if (!result.success) {
+      res.status(400).json({ error: result.message });
+      return;
+    }
+    res.json({ redirect: connectDone(req, pendingParam(req.query.pending), "dinero", "connected") });
   } catch (err) {
     next(err);
   }

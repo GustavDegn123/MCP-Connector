@@ -35,7 +35,7 @@ async function connectionStatus(userId: string): Promise<string> {
     github: status.github.connected ? (status.github.username ?? "") : null,
     economic: status.economic.connected ? (status.economic.companyName ?? "") : null,
     resights: status.resights.connected ? (status.resights.email ?? "") : null,
-    dinero: status.dinero.connected ? "fælles virksomhedskonto" : null,
+    dinero: status.dinero.connected ? (status.dinero.organizationName ?? "") : null,
   };
   const allowed = enabledPersonalConnectors(user);
 
@@ -60,7 +60,6 @@ async function connectService(userId: string, { service }: z.output<typeof conne
   const user = await getUserByEmail(userId);
   if (!hasAccess(user)) return "Brugeren har ikke adgang.";
   if (!enabledPersonalConnectors(user).includes(service)) return personalConnectorDisabledMessage(service);
-  if (service === "dinero") return "Dinero kræver ingen forbindelse: organisationen bruger en fælles virksomhedskonto, så dinero_-tools virker allerede.";
 
   return [
     `Link til at forbinde ${CONNECTOR_LABELS[service]}:`,
@@ -97,7 +96,7 @@ export const connectionTools: ConnectorTool[] = [
   defineUserTool({
     name: "connect_service",
     description:
-      "Giver et personligt link, som brugeren åbner i browseren for at forbinde en service (Microsoft 365, Google, Slack, GitHub, e-conomic eller Resights). " +
+      "Giver et personligt link, som brugeren åbner i browseren for at forbinde en service (Microsoft 365, Google, Slack, GitHub, e-conomic, Resights eller Dinero). " +
       "Brug når brugeren vil forbinde en service, eller når et andet tool svarer at der ingen forbindelse er. " +
       "Brugeren behøver ikke logge ind i web-appen først.",
     schema: connectServiceSchema,

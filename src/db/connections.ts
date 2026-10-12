@@ -3,14 +3,14 @@ import { supabase } from "./supabase.js";
 import { normalizeEmail } from "./users.js";
 
 // Personlige forbindelser pr. connector. user_id er brugerens email i alle token-tabellerne.
-// Dinero har ingen tabel: den bruger én fælles virksomhedskonto fra env.
-const TABLES: Record<Exclude<PersonalConnector, "dinero">, { table: string; provider?: string }> = {
+const TABLES: Record<PersonalConnector, { table: string; provider?: string }> = {
   outlook: { table: "oauth_tokens", provider: "outlook" },
   slack: { table: "slack_tokens" },
   google: { table: "google_tokens" },
   github: { table: "github_tokens" },
   economic: { table: "economic_connections" },
   resights: { table: "resights_connections" },
+  dinero: { table: "dinero_connections" },
 };
 
 export type ConnectedAt = Partial<Record<PersonalConnector, string>>;
@@ -34,7 +34,6 @@ export async function getConnectedAt(email: string): Promise<ConnectedAt> {
 
 // Sletter brugerens tokens for connectoren (alle Slack-workspaces). Returnerer om der var noget at slette.
 export async function deletePersonalConnection(email: string, connector: PersonalConnector): Promise<boolean> {
-  if (connector === "dinero") return false;
   const { table, provider } = TABLES[connector];
   let query = supabase().from(table).delete().eq("user_id", normalizeEmail(email));
   if (provider) query = query.eq("provider", provider);

@@ -80,13 +80,7 @@ adminRouter.put("/api/admin/organizations/:id/personal-connectors", async (req, 
     if (!canAccessOrg(admin, id)) return void res.status(403).json({ error: "Ingen adgang til organisationen." });
     const parsed = z.object({ connectors: z.array(z.enum(PERSONAL_CONNECTORS)).max(10) }).safeParse(req.body);
     if (!parsed.success) return void res.status(400).json({ error: `connectors skal være en liste med: ${PERSONAL_CONNECTORS.join(", ")}.` });
-    // Dinero er platformens egen virksomhedskonto, så kun platform admin må slå den til eller fra.
-    let requested = parsed.data.connectors;
-    if (admin.role !== "platform_admin") {
-      const current = (await getOrganization(id))?.enabledPersonalConnectors ?? [];
-      requested = [...requested.filter((c) => c !== "dinero"), ...current.filter((c) => c === "dinero")];
-    }
-    const connectors = await setEnabledPersonalConnectors(id, requested);
+    const connectors = await setEnabledPersonalConnectors(id, parsed.data.connectors);
     if (!connectors) return void res.status(404).json({ error: "Organisationen findes ikke." });
     res.json({ connectors });
   } catch (err) { next(err); }

@@ -6,7 +6,7 @@ const CONNECTOR_META = {
   slack: { name: "Slack", icon: "#", services: "Kanaler, søgning og beskeder", connectUrl: "/auth/slack/login" },
   github: { name: "GitHub", icon: "GH", services: "Repositories, issues, pull requests og kodesøgning", connectUrl: "/auth/github/login" },
   economic: { name: "e-conomic", icon: "e", services: "Kunder, fakturaer og varer", connectUrl: "/auth/economic/login" },
-  dinero: { name: "Dinero", icon: "D", services: "Fakturaer, kontakter, produkter og saldobalance", connectUrl: null },
+  dinero: { name: "Dinero", icon: "D", services: "Fakturaer, kontakter, produkter og saldobalance", connectUrl: "/auth/dinero/login" },
   resights: { name: "Resights", icon: "R", services: "Ejendomme, ejere, handler, tinglysning og CVR", connectUrl: "/auth/resights/login" },
   sql: { name: "SQL Server", icon: "DB" },
   web: { name: "Web", icon: "W" },

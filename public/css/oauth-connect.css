@@ -56,6 +56,7 @@
 .github .icon { background: rgba(36, 41, 47, 0.1); color: #24292f; }
 .economic .icon { background: rgba(0, 122, 94, 0.1); color: #007a5e; }
 .resights .icon { background: rgba(37, 99, 235, 0.1); color: #2563eb; }
+.dinero .icon { background: rgba(15, 23, 42, 0.08); color: #0f172a; }
 
 .name {
   margin: 0;

@@ -472,6 +472,45 @@ export async function upsertResightsConnection(row: ResightsConnectionRow): Prom
   if (error) throw new Error(`Kunne ikke gemme Resights-forbindelse: ${error.message}`);
 }
 
+// --- Dinero-forbindelser (dinero_connections) ---
+
+// API-nøglen er krypteret (se connectors/dinero/auth.ts); denne fil ser kun ciphertext.
+export interface DineroConnectionRow {
+  userId: string;
+  apiKey: string;
+  organizationId: string;
+  organizationName: string | null;
+}
+
+export async function getDineroConnection(userId: string): Promise<DineroConnectionRow | null> {
+  const { data, error } = await supabase()
+    .from("dinero_connections")
+    .select("user_id, api_key, organization_id, organization_name")
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (error) throw new Error(`Kunne ikke hente Dinero-forbindelse: ${error.message}`);
+  if (!data) return null;
+  return { userId: data.user_id, apiKey: data.api_key, organizationId: data.organization_id, organizationName: data.organization_name };
+}
+
+export async function upsertDineroConnection(row: DineroConnectionRow): Promise<void> {
+  const { error } = await supabase()
+    .from("dinero_connections")
+    .upsert(
+      {
+        user_id: row.userId,
+        api_key: row.apiKey,
+        organization_id: row.organizationId,
+        organization_name: row.organizationName,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id" },
+    );
+
+  if (error) throw new Error(`Kunne ikke gemme Dinero-forbindelse: ${error.message}`);
+}
+
 // --- Slack user tokens (slack_tokens) ---
 
 export interface SlackTokenRow {

@@ -99,3 +99,14 @@ input + label { margin-top: 14px; }
 @media (min-width: 640px) {
   .panel { padding: 38px 32px 30px; }
 }
+
+/* Trin-vejledning over formularen (fx hvor man finder en API-nøgle) */
+ol.hint {
+  margin: 0 0 20px;
+  padding-left: 20px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+ol.hint li + li { margin-top: 4px; }
+ol.hint strong { color: var(--text); }
