@@ -74,6 +74,7 @@ const artifacts = (() => {
   if (initialWidth) setWidth(initialWidth);
 
   function setOpen(open) {
+    if (!open) destroyChart();
     app.classList.toggle("artifact-open", open);
     panel.setAttribute("aria-hidden", String(!open));
     if (!open && document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -162,6 +163,191 @@ const artifacts = (() => {
     if (content.downloadUrl) download.href = content.downloadUrl;
   }
 
+  // --- Grafer (Chart.js, indlæses først når en graf vises) ---
+
+  const CHART_JS_URL = "https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js";
+  // Samme palette og regel som PowerPoint-filen (presentations/tools.ts): orgens primærfarve forrest.
+  const CHART_PALETTE = ["#6b9e8a", "#1e3a2f", "#e8dcc8", "#4a7a68", "#2d5a47", "#c4b5a0"];
+  // Mørke slides: samme farver, men de lyse først; de mørkeste grønne forsvinder ellers mod baggrunden.
+  const CHART_PALETTE_DARK = ["#6b9e8a", "#e8dcc8", "#4a7a68", "#c4b5a0", "#2d5a47", "#1e3a2f"];
+  const HEX = /^#?[0-9a-f]{6}$/i;
+  // Farver efter slidets tema (ikke appens), så grafen passer til slidet i både lyse og mørke decks.
+  const CHART_THEMES = {
+    light: { text: "#4a5568", muted: "#a0aec0", grid: "rgba(0, 0, 0, 0.06)", surface: "#ffffff" },
+    dark: { text: "#cbd5e1", muted: "#7c8796", grid: "rgba(255, 255, 255, 0.08)", surface: "#111317" },
+  };
+  const numberFormat = new Intl.NumberFormat("da-DK", { maximumFractionDigits: 2 });
+  let chartJs = null;
+  let activeChart = null;
+
+  function loadChartJs() {
+    chartJs ??= new Promise((resolve, reject) => {
+      if (window.Chart) return resolve(window.Chart);
+      const script = document.createElement("script");
+      script.src = CHART_JS_URL;
+      script.onload = () => resolve(window.Chart);
+      script.onerror = () => {
+        chartJs = null; // næste graf prøver igen
+        reject(new Error("Chart.js kunne ikke hentes"));
+      };
+      document.head.append(script);
+    });
+    return chartJs;
+  }
+
+  // Kun gyldige grafer vises; ellers falder slidet tilbage til punkter/tabel.
+  function validChart(chart) {
+    if (!chart || !["bar", "line", "pie", "doughnut"].includes(chart.type) || !Array.isArray(chart.labels) || !Array.isArray(chart.datasets)) return null;
+    const datasets = chart.datasets.filter((d) => Array.isArray(d?.data) && d.data.every((v) => typeof v === "number" && Number.isFinite(v)));
+    return datasets.length ? { ...chart, datasets } : null;
+  }
+
+  function chartPalette(theme) {
+    const base = theme === "dark" ? CHART_PALETTE_DARK : CHART_PALETTE;
+    const primary = getComputedStyle(document.documentElement).getPropertyValue("--org-primary").trim();
+    if (!HEX.test(primary)) return base;
+    const first = `#${primary.replace(/^#/, "").toLowerCase()}`;
+    return [first, ...base.filter((c) => c !== first)].slice(0, base.length);
+  }
+
+  const isRound = (chart) => chart.type === "pie" || chart.type === "doughnut";
+  const seriesColor = (dataset, i, palette) => (HEX.test(dataset.color || "") ? `#${dataset.color.replace(/^#/, "")}` : palette[i % palette.length]);
+  const withUnit = (value, unit) => `${numberFormat.format(value)}${unit ? (unit === "%" ? " %" : ` ${unit}`) : ""}`;
+
+  function chartSummary(chart) {
+    return chart.datasets.map((d) => `${d.label}: ${chart.labels.map((l, i) => `${l} ${withUnit(d.data[i] ?? 0, chart.unit)}`).join(", ")}`).join(". ");
+  }
+
+  function destroyChart() {
+    activeChart?.destroy();
+    activeChart = null;
+  }
+
+  async function mountChart(canvas, chart, theme) {
+    let Chart;
+    try {
+      Chart = await loadChartJs();
+    } catch {
+      canvas.replaceWith(el("p", "slide-chart-error", "Grafen kunne ikke vises. Tjek forbindelsen og prøv igen."));
+      return;
+    }
+    // Slidet kan være skiftet, mens Chart.js blev hentet.
+    if (!canvas.isConnected) return;
+    destroyChart();
+    const colors = CHART_THEMES[theme] || CHART_THEMES.light;
+    const palette = chartPalette(theme);
+    const round = isRound(chart);
+    // Skriftstørrelser følger grafens bredde, så de passer både i panelet og i fuld skærm.
+    const font = (scale = 1) => (ctx) => ({ family: "Inter, system-ui, sans-serif", size: Math.round(Math.min(16, Math.max(9, (ctx.chart.width / 58) * scale))) });
+
+    const datasets = chart.datasets.map((d, i) => {
+      if (round) {
+        return { label: d.label, data: d.data, backgroundColor: chart.labels.map((_, j) => palette[j % palette.length]), borderColor: colors.surface, borderWidth: 2, hoverOffset: 6 };
+      }
+      const color = seriesColor(d, i, palette);
+      return chart.type === "line"
+        ? { label: d.label, data: d.data, borderColor: color, backgroundColor: color, borderWidth: 2, pointRadius: 4, pointHoverRadius: 6, pointBorderColor: colors.surface, pointBorderWidth: 2, tension: 0.25 }
+        : { label: d.label, data: d.data, backgroundColor: color, borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: "start", maxBarThickness: 72, categoryPercentage: 0.7, barPercentage: chart.datasets.length > 1 ? 0.9 : 0.75 };
+    });
+
+    const legendLabels = { color: colors.text, usePointStyle: true, pointStyle: round ? "rectRounded" : chart.type === "line" ? "line" : "rectRounded", boxWidth: 10, boxHeight: 10, padding: 16, font: font() };
+    // Cirkeldiagrammer: andelen står i legenden, så den kan læses uden at holde musen over.
+    if (round) {
+      legendLabels.generateLabels = (c) => {
+        const total = c.data.datasets[0].data.reduce((sum, v) => sum + v, 0) || 1;
+        return Chart.overrides[c.config.type].plugins.legend.labels.generateLabels(c).map((item) => ({
+          ...item,
+          text: `${item.text} ${numberFormat.format(Math.round((c.data.datasets[0].data[item.index] / total) * 1000) / 10)} %`,
+          fontColor: colors.text,
+        }));
+      };
+    }
+
+    activeChart = new Chart(canvas, {
+      type: chart.type,
+      data: { labels: chart.labels, datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? false : { duration: 450 },
+        layout: { padding: { top: 4 } },
+        cutout: chart.type === "doughnut" ? "58%" : undefined,
+        interaction: round ? { mode: "nearest", intersect: true } : { mode: "index", intersect: false },
+        plugins: {
+          legend: { display: round || chart.datasets.length > 1, position: "bottom", labels: legendLabels },
+          tooltip: {
+            backgroundColor: theme === "dark" ? "#f3f4f6" : "#1a1a2e",
+            titleColor: theme === "dark" ? "#111317" : "#ffffff",
+            bodyColor: theme === "dark" ? "#111317" : "#ffffff",
+            titleFont: { family: "Inter, system-ui, sans-serif", weight: "600" },
+            bodyFont: { family: "Inter, system-ui, sans-serif" },
+            padding: 10,
+            cornerRadius: 8,
+            boxPadding: 4,
+            callbacks: { label: (ctx) => ` ${round ? ctx.label : ctx.dataset.label}: ${withUnit(ctx.parsed.y ?? ctx.parsed, chart.unit)}` },
+          },
+        },
+        scales: round
+          ? {}
+          : {
+              x: { grid: { display: false }, border: { color: colors.grid }, ticks: { color: colors.text, font: font() } },
+              y: {
+                beginAtZero: chart.type === "bar",
+                grace: chart.type === "line" ? "10%" : 0,
+                grid: { color: colors.grid },
+                border: { display: false },
+                ticks: { color: colors.muted, font: font(0.9), callback: (v) => numberFormat.format(v), maxTicksLimit: 6 },
+                title: chart.unit ? { display: true, text: chart.unit, color: colors.muted, font: font(0.9) } : { display: false },
+              },
+            },
+      },
+    });
+  }
+
+  // Statisk miniature af grafen (SVG eller conic-gradient), så miniaturerne ikke hver får en Chart.js-instans.
+  function chartPreview(chart, theme) {
+    const palette = chartPalette(theme);
+    const wrap = el("div", "slide-chart-preview");
+    if (isRound(chart)) {
+      const values = chart.datasets[0].data;
+      const total = values.reduce((sum, v) => sum + Math.max(0, v), 0) || 1;
+      let angle = 0;
+      const stops = values.map((v, i) => {
+        const start = angle;
+        angle += (Math.max(0, v) / total) * 360;
+        return `${palette[i % palette.length]} ${start}deg ${angle}deg`;
+      });
+      const pie = el("span", `chart-preview-pie${chart.type === "doughnut" ? " doughnut" : ""}`);
+      pie.style.background = `conic-gradient(${stops.join(", ")})`;
+      wrap.append(pie);
+      return wrap;
+    }
+    const W = 100, H = 56;
+    const all = chart.datasets.flatMap((d) => d.data);
+    const max = Math.max(...all, 0) || 1;
+    const min = chart.type === "line" ? Math.min(...all) : 0;
+    const y = (v) => H - ((v - min) / (max - min || 1)) * (H - 4);
+    const n = chart.labels.length;
+    let marks = "";
+    chart.datasets.forEach((d, s) => {
+      const color = seriesColor(d, s, palette);
+      if (chart.type === "line") {
+        const points = d.data.map((v, i) => `${(i / Math.max(1, n - 1)) * W},${y(v)}`).join(" ");
+        marks += `<polyline points="${points}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+      } else {
+        const slot = W / n;
+        const barW = (slot * 0.7) / chart.datasets.length;
+        d.data.forEach((v, i) => {
+          const x = i * slot + slot * 0.15 + s * barW;
+          marks += `<rect x="${x}" y="${y(v)}" width="${Math.max(1, barW - 0.6)}" height="${H - y(v)}" fill="${color}"/>`;
+        });
+      }
+    });
+    // Kun tal og validerede hex-farver indgår i markuppen.
+    wrap.innerHTML = `<svg viewBox="-2 -2 104 60" preserveAspectRatio="none" aria-hidden="true">${marks}</svg>`;
+    return wrap;
+  }
+
   // --- Præsentation: slides som HTML i samme design som PowerPoint-filen ---
 
   const ROWS_PER_SLIDE = 12; // som i generate_presentation
@@ -181,6 +367,7 @@ const artifacts = (() => {
           title: page === 0 ? slide.title : `${slide.title} (fortsat)`,
           bullets: page === 0 ? slide.bullets || [] : [],
           table: slide.table ? { headers: slide.table.headers, rows: rows.slice(page * ROWS_PER_SLIDE, (page + 1) * ROWS_PER_SLIDE) } : null,
+          chart: page === 0 ? validChart(slide.chart) : null,
           note: slide.note || "",
         });
       }
@@ -188,7 +375,8 @@ const artifacts = (() => {
     return { pages, company };
   }
 
-  function slideElement(page, number, theme, company) {
+  // live: hovedvisningen får et <canvas>, som showSlide giver en Chart.js-graf; miniaturerne en statisk tegning.
+  function slideElement(page, number, theme, company, { live = false } = {}) {
     const slide = el("div", `slide slide-kind-${page.kind} slide-theme-${theme}`);
     if (page.kind === "title") {
       slide.append(el("span", "slide-accent"), el("h3", "slide-title", page.title), el("p", "slide-byline", page.byline));
@@ -196,7 +384,26 @@ const artifacts = (() => {
     }
     const inner = el("div", "slide-content");
     inner.append(el("h3", "slide-heading", page.title), el("span", "slide-accent"));
-    if (page.bullets.length) {
+    if (page.chart) {
+      // Alene fylder grafen slidet; med punkter står grafen til venstre (60 %) og punkterne til højre.
+      const area = el("div", `slide-chart-area${page.bullets.length ? " with-text" : ""}`);
+      const box = el("div", "slide-chart");
+      if (live) {
+        const canvas = el("canvas");
+        canvas.setAttribute("role", "img");
+        canvas.setAttribute("aria-label", chartSummary(page.chart));
+        box.append(canvas);
+      } else {
+        box.append(chartPreview(page.chart, theme));
+      }
+      area.append(box);
+      if (page.bullets.length) {
+        const ul = el("ul", "slide-bullets");
+        for (const bullet of page.bullets) ul.append(el("li", "", bullet));
+        area.append(ul);
+      }
+      inner.append(area);
+    } else if (page.bullets.length) {
       const ul = el("ul", "slide-bullets");
       for (const bullet of page.bullets) ul.append(el("li", "", bullet));
       inner.append(ul);
@@ -275,7 +482,9 @@ const artifacts = (() => {
     if (!deck) return;
     slideIndex = Math.max(0, Math.min(index, deck.pages.length - 1));
     const page = deck.pages[slideIndex];
-    deck.frame.replaceChildren(slideElement(page, slideIndex + 1, deck.theme, deck.company));
+    destroyChart();
+    deck.frame.replaceChildren(slideElement(page, slideIndex + 1, deck.theme, deck.company, { live: true }));
+    if (page.chart) mountChart(deck.frame.querySelector("canvas"), page.chart, deck.theme);
     deck.counter.textContent = `${slideIndex + 1} / ${deck.pages.length}`;
     deck.prev.disabled = slideIndex === 0;
     deck.next.disabled = slideIndex === deck.pages.length - 1;
@@ -289,6 +498,7 @@ const artifacts = (() => {
   }
 
   function renderBody(artifact) {
+    destroyChart();
     deck = null;
     if (artifact.type === "presentation") renderPresentation(artifact);
     else body.replaceChildren(el("p", "artifact-empty", "Denne type artefakt kan endnu ikke vises her."));
@@ -369,6 +579,7 @@ const artifacts = (() => {
 
   // Ny samtale eller skift af samtale.
   function reset() {
+    destroyChart();
     list = [];
     current = null;
     deck = null;
