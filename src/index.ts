@@ -7,12 +7,14 @@ import { createMcpExpressApp, mcpAuthMetadataRouter } from "@modelcontextprotoco
 import { accountRouter } from "./api/account.js";
 import { adminRouter } from "./api/admin.js";
 import { artifactsRouter } from "./api/artifacts.js";
+import { auditRouter } from "./api/audit.js";
 import { chatRouter } from "./api/chat.js";
 import { connectionsRouter } from "./api/connections.js";
 import { MCP_URL, mcpRouter } from "./api/mcp.js";
 import { orgRouter } from "./api/org.js";
 import { pagesRouter } from "./api/pages.js";
 import { presentationsRouter } from "./api/presentations.js";
+import { searchRouter } from "./api/search.js";
 import { settingsRouter } from "./api/settings.js";
 import { oauthMetadata, oauthRouter } from "./auth/oauth.js";
 import { authRouter } from "./auth/routes.js";
@@ -54,6 +56,8 @@ app.use(orgRouter);
 app.use(accountRouter);
 app.use(presentationsRouter);
 app.use(artifactsRouter);
+app.use(auditRouter);
+app.use(searchRouter);
 app.use(connectionsRouter);
 app.use(mcpRouter);
 

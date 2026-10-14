@@ -1,0 +1,228 @@
+/* Rapporter-modulet (reports.js): liste med filtre og kort, og en rapportvisning som et "papir" på den grå flade.
+   Bygger på platformens tokens fra common.css og layout.css, så lyst og mørkt tema virker uden ekstra regler. */
+
+:root[data-theme="light"] {
+  --chart-bar: #2f2f2f;
+  --chart-grid: #e5e5e3;
+  --status-ready: #16a34a;
+  --status-generating: #b45309;
+}
+:root[data-theme="dark"] {
+  --chart-bar: #d4d4d8;
+  --chart-grid: rgba(255, 255, 255, 0.1);
+  --status-ready: #4ade80;
+  --status-generating: #fbbf24;
+}
+
+.reports { padding: 28px 40px 56px; }
+.reports > * { max-width: 1080px; margin-left: auto; margin-right: auto; }
+
+/* ---------- Liste ---------- */
+.reports-head { margin-bottom: 20px; }
+.reports-title { margin: 0; color: var(--text); font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
+.reports-subtitle { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+
+.report-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 20px; }
+.report-filter {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--chip-bg);
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+.report-filter[aria-pressed="true"] { border-color: var(--text); background: var(--text); color: var(--bg); }
+
+.report-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.report-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  height: 100%;
+  padding: 16px;
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: var(--card-shadow);
+  color: var(--text);
+  text-decoration: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.report-card.is-generating { cursor: default; }
+.report-card.is-generating .report-card-title { color: var(--muted); }
+.report-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.report-card-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--muted);
+}
+.report-card-icon svg { width: 17px; height: 17px; stroke-width: 1.75; }
+.report-badge {
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.report-card-title { flex: 1; margin: 0; font-size: 14.5px; font-weight: 600; line-height: 1.35; }
+.report-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.report-status { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
+.report-status.ready { color: var(--text); }
+.report-status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--status-ready); }
+.report-status.generating { color: var(--status-generating); }
+.report-status svg { width: 13px; height: 13px; }
+.spin { animation: report-spin 1s linear infinite; }
+@keyframes report-spin { to { transform: rotate(360deg); } }
+.reports-empty { color: var(--muted); font-size: 14px; }
+
+/* ---------- Rapportvisning ---------- */
+.report-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 16px;
+  padding: 6px 10px 6px 6px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+}
+.report-back svg { width: 16px; height: 16px; }
+.reports > .report-back { display: flex; width: fit-content; margin-left: max(0px, calc((100% - 880px) / 2)); }
+.reports > .report-paper { max-width: 880px; }
+
+.report-paper {
+  overflow: hidden;
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: var(--card-shadow);
+}
+/* Mørk header som sidebaren, så orgens (lyse) logo står på den baggrund, det er lavet til. */
+.report-header { padding: 28px 36px 30px; background: var(--nav-bg); color: #ffffff; }
+.report-header-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 36px; }
+.report-brand { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 14px; font-weight: 600; }
+.report-brand img { height: 28px; width: auto; max-width: 120px; object-fit: contain; }
+.report-header-meta { display: flex; align-items: center; gap: 12px; color: rgba(255, 255, 255, 0.6); font-size: 12.5px; white-space: nowrap; }
+.report-badge.on-dark { border-color: rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.85); }
+.report-title { margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; }
+.report-period { margin: 6px 0 0; color: rgba(255, 255, 255, 0.6); font-size: 14px; }
+
+.report-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; padding: 32px 36px 36px; }
+.report-h {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.report-text { max-width: 68ch; margin: 0 0 10px; color: var(--text); font-size: 14px; line-height: 1.65; }
+.report-text:last-child { margin-bottom: 0; }
+
+.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+.kpi { min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 10px; }
+.kpi-label { margin: 0; color: var(--muted); font-size: 12.5px; font-weight: 500; }
+.kpi-value { margin: 6px 0 2px; color: var(--text); font-size: 22px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.kpi-unit { color: var(--muted); font-size: 12px; font-weight: 500; letter-spacing: 0; white-space: nowrap; }
+.kpi-note { margin: 0; color: var(--faint); font-size: 12px; }
+
+.report-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+.report-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.report-table th, .report-table td { padding: 10px 14px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+.report-table th { background: var(--table-head); color: var(--muted); font-size: 12px; font-weight: 600; }
+.report-table tbody tr:last-child td { border-bottom: 0; }
+.report-table .num { text-align: right; }
+
+/* Søjlediagram: én neutral serie, recessivt gitter, værdi på seneste kvartal og tooltip ved hover. */
+.report-chart { margin: 0; padding-left: 32px; }
+.chart-plot { position: relative; display: flex; align-items: flex-end; gap: 24px; height: 200px; margin-top: 18px; padding: 0 12px; }
+.chart-gridline { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--chart-grid); }
+.chart-gridline.base { border-top-color: var(--faint); }
+.chart-tick { position: absolute; right: calc(100% + 10px); top: -8px; color: var(--muted); font-size: 12px; line-height: 16px; }
+.chart-col { position: relative; z-index: 1; flex: 1; display: flex; justify-content: center; align-items: flex-end; height: 100%; outline: none; }
+.chart-bar { position: relative; width: min(56px, 60%); border-radius: 4px 4px 0 0; background: var(--chart-bar); transition: opacity 0.15s; }
+.chart-value { position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); color: var(--text); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.chart-plot:has(.chart-col:hover) .chart-bar,
+.chart-plot:has(.chart-col:focus-visible) .chart-bar { opacity: 0.35; }
+/* Samme specificitet som :has()-reglen ovenfor og senere i filen, så søjlen under markøren står fuldt frem. */
+.chart-plot .chart-col:is(:hover, :focus-visible) .chart-bar { opacity: 1; }
+.chart-labels { display: flex; gap: 24px; padding: 8px 12px 0; }
+.chart-labels span { flex: 1; color: var(--muted); font-size: 12px; text-align: center; }
+.chart-tip {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+  transform: translateX(-50%);
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: var(--menu-shadow);
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.chart-tip strong { color: var(--text); font-weight: 600; }
+.chart-tip span { color: var(--muted); }
+
+.report-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 36px;
+  border-top: 1px solid var(--border);
+  color: var(--faint);
+  font-size: 12px;
+}
+
+@media (hover: hover) {
+  .report-filter:not([aria-pressed="true"]):hover { border-color: var(--chip-border-hover); color: var(--text); }
+  .report-card:not(.is-generating):hover { border-color: var(--chip-border-hover); }
+  .report-back:hover { background: var(--hover); color: var(--text); }
+}
+
+@media (max-width: 767px) {
+  .reports { padding: 20px 16px 40px; }
+  .report-header { padding: 22px 20px 24px; }
+  .report-header-top { flex-wrap: wrap; margin-bottom: 24px; }
+  .report-title { font-size: 21px; }
+  .report-body { padding: 24px 20px 28px; }
+  .report-footer { flex-direction: column; gap: 4px; padding: 14px 20px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin { animation: none; }
+}
+
+/* Tooltippen dækker selv værdien på seneste kvartal, mens den vises. */
+.chart-col.is-latest:hover .chart-value, .chart-col.is-latest:focus-visible .chart-value { visibility: hidden; }

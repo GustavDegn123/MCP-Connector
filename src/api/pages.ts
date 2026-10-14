@@ -45,13 +45,19 @@ async function themedChatHtml(theme: OrganizationTheme, user: User): Promise<str
   const logoUrl = theme.logoUrl?.trim() || "";
   // Ikonet i browserfanen: orgens favicon, ellers dens logo, ellers standardikonet i chat.html.
   const faviconUrl = theme.faviconUrl?.trim() || logoUrl;
-  const brandHtml = `${logoUrl ? `<img src="${escapeAttr(logoUrl)}" alt="">` : ""}<span id="brand-name">${escapeHtml(companyName)}</span>`;
+  // Lille mærke i sidebaren: logoet, ellers forbogstavet i orgens navn.
+  const brandMark = logoUrl ? `<img src="${escapeAttr(logoUrl)}" alt="">` : escapeHtml(companyName.charAt(0).toUpperCase());
+  const brandHtml = `<span class="brand-mark${logoUrl ? " has-logo" : ""}" id="brand-mark" aria-hidden="true">${brandMark}</span><span id="brand-name">${escapeHtml(companyName)}</span>`;
 
-  const themeScript = `<script>window.__ORG_THEME__=${scriptJson(theme)};try{const t=window.__ORG_THEME__||{};if(t.primaryColor)document.documentElement.style.setProperty("--primary",t.primaryColor);if(t.accentColor)document.documentElement.style.setProperty("--accent",t.accentColor);if(t.headerBg)document.documentElement.style.setProperty("--org-header-bg",t.headerBg);if(t.headerText)document.documentElement.style.setProperty("--org-header-text",t.headerText);}catch{}</script>`;
+  // Platformens farver er neutrale (layout.css); orgen styrer kun primærfarven (accent-bjælke og send-knap).
+  const themeScript = `<script>window.__ORG_THEME__=${scriptJson(theme)};try{const t=window.__ORG_THEME__||{};if(t.primaryColor){document.documentElement.style.setProperty("--primary",t.primaryColor);document.documentElement.style.setProperty("--org-primary",t.primaryColor);}}catch{}</script>`;
 
   return (await userPage("chat.html", user))
     .replace("<title>Chat · G&A Consulting</title>", `<title>Chat · ${escapeHtml(companyName)}</title>`)
-    .replace('<a class="logo" href="/chat" id="brand-link"><span id="brand-name">G&A Consulting</span></a>', `<a class="logo" href="/chat" id="brand-link">${brandHtml}</a>`)
+    .replace(
+      '<a class="brand" href="/chat#chat" id="brand-link"><span class="brand-mark" id="brand-mark" aria-hidden="true">G</span><span id="brand-name">G&A Consulting</span></a>',
+      `<a class="brand" href="/chat#chat" id="brand-link">${brandHtml}</a>`,
+    )
     .replace(
       '<img class="welcome-logo" id="welcome-logo" alt="" hidden>',
       logoUrl ? `<img class="welcome-logo" id="welcome-logo" src="${escapeAttr(logoUrl)}" alt="${escapeAttr(companyName)}">` : '<img class="welcome-logo" id="welcome-logo" alt="" hidden>',

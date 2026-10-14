@@ -64,7 +64,8 @@ const artifacts = (() => {
     }
   }
   function setWidth(px) {
-    const max = Math.max(360, app.clientWidth - 380);
+    // Chat-modulet (uden sidebaren) deles mellem chat og panel; chatten beholder mindst 380px.
+    const max = Math.max(360, panel.parentElement.clientWidth - 380);
     const width = Math.round(Math.min(Math.max(px, 360), max));
     app.style.setProperty("--artifact-w", `${width}px`);
     return width;
@@ -106,9 +107,14 @@ const artifacts = (() => {
     const width = setWidth(panel.getBoundingClientRect().width + (event.key === "ArrowLeft" ? 40 : -40));
     try { localStorage.setItem(WIDTH_KEY, String(width)); } catch {}
   });
-  window.addEventListener("resize", () => {
+  const reapplyWidth = () => {
     const width = savedWidth();
     if (width) setWidth(width);
+  };
+  window.addEventListener("resize", reapplyWidth);
+  // Er siden åbnet i et andet modul, har chat-modulet ingen bredde endnu; regn igen, når det vises.
+  document.addEventListener("modulechange", (event) => {
+    if (event.detail.module === "chat") reapplyWidth();
   });
 
   $id("artifact-close").addEventListener("click", close);

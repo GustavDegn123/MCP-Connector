@@ -21,9 +21,8 @@ import { type CustomerSummary, formatDkk, formatEconomicDate, loadCustomerSummar
 // Genbruger de eksisterende tools (og deres auth/org-tjek), så ingen API-kald er duplikeret her.
 
 const SYSTEMS = ["economic", "outlook", "google", "slack", "github"] as const;
-type SystemKey = (typeof SYSTEMS)[number];
 
-const SYSTEM_NAMES: Record<SystemKey, string> = {
+export const SYSTEM_NAMES: Record<SystemKey, string> = {
   economic: "e-conomic",
   outlook: "Microsoft 365",
   google: "Google Workspace",
@@ -49,6 +48,8 @@ const MAX_GITHUB = 5;
 const MAX_CUSTOMERS = 2;
 const MIN_QUERY_LENGTH = 3;
 
+export type SystemKey = (typeof SYSTEMS)[number];
+
 export const searchEverywhereSchema = z.object({
   query: z.string().trim().min(1).max(200).describe("Søgeord: kundenavn, person, projektnavn eller emne"),
   timeframe: z.enum(["week", "month", "3months", "year", "all"]).default("3months")
@@ -59,15 +60,16 @@ export const searchEverywhereSchema = z.object({
 
 // --- Resultattyper ---
 
-interface Email { source: string; date?: string; subject: string; from?: string }
-interface CalendarEvent { source: string; start?: string; end?: string; allDay?: boolean; title: string }
-interface DriveFile { source: string; name: string; modified?: string; folder?: boolean; url?: string }
-interface Contact { source: string; name?: string; email?: string; company?: string }
-interface SlackMessage { channel?: string; time?: string; text: string }
-interface GitHubItem { type: string; repo?: string; number: number; title: string; state: string; updated?: string; url?: string }
-interface EconomicResult { summaries: CustomerSummary[]; otherMatches: string[] }
+// preview og url bruges af Dokumenter-modulet (/api/search); toolets tekstsvar bruger dem ikke.
+export interface Email { source: string; date?: string; subject: string; from?: string; preview?: string; url?: string }
+export interface CalendarEvent { source: string; start?: string; end?: string; allDay?: boolean; title: string }
+export interface DriveFile { source: string; name: string; modified?: string; folder?: boolean; url?: string }
+export interface Contact { source: string; name?: string; email?: string; company?: string }
+export interface SlackMessage { channel?: string; time?: string; text: string; url?: string }
+export interface GitHubItem { type: string; repo?: string; number: number; title: string; state: string; updated?: string; url?: string }
+export interface EconomicResult { summaries: CustomerSummary[]; otherMatches: string[] }
 
-interface Results {
+export interface Results {
   economic?: EconomicResult;
   emails: Email[];
   events: CalendarEvent[];
@@ -131,7 +133,7 @@ function wallClockDate(value: string): Date {
 const eventDayFormat = new Intl.DateTimeFormat("da-DK", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const eventTimeFormat = new Intl.DateTimeFormat("da-DK", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
 
-function formatEventStart(e: CalendarEvent): string {
+export function formatEventStart(e: CalendarEvent): string {
   if (!e.start) return "Ukendt tidspunkt";
   const date = wallClockDate(e.start);
   return e.allDay ? eventDayFormat.format(date) : `${eventDayFormat.format(date)} kl. ${eventTimeFormat.format(date)}`;
@@ -187,7 +189,7 @@ function buildSearches(ctx: ToolContext, systems: SystemKey[], query: string, da
     const found = messages
       .filter((m) => !since || (m.received && new Date(m.received) >= since))
       .slice(0, MAX_ITEMS)
-      .map((m): Email => ({ source: "Outlook", date: formatGraphTime(m.received), subject: m.subject || "(intet emne)", from: m.from }));
+      .map((m): Email => ({ source: "Outlook", date: formatGraphTime(m.received), subject: m.subject || "(intet emne)", from: m.from, preview: preview(m.preview, 200) }));
     results.emails.push(...found);
     return found.length;
   });
@@ -220,7 +222,14 @@ function buildSearches(ctx: ToolContext, systems: SystemKey[], query: string, da
     // Gmails egen søgesyntaks; after: er inklusiv og respekterer tidsrummet direkte.
     const q = `"${query.replace(/"/g, "")}"${sinceDay ? ` after:${sinceDay.replace(/-/g, "/")}` : ""}`;
     const messages: any[] = (await runTool(gmailTools, "search_gmail", ctx, { query: q, maxResults: MAX_ITEMS })) ?? [];
-    const found = messages.map((m): Email => ({ source: "Gmail", date: m.date, subject: m.subject || "(intet emne)", from: m.from }));
+    const found = messages.map((m): Email => ({
+      source: "Gmail",
+      date: m.date,
+      subject: m.subject || "(intet emne)",
+      from: m.from,
+      preview: preview(m.snippet, 200),
+      url: m.id ? `https://mail.google.com/mail/#all/${encodeURIComponent(m.id)}` : undefined,
+    }));
     results.emails.push(...found);
     return found.length;
   });
@@ -254,7 +263,7 @@ function buildSearches(ctx: ToolContext, systems: SystemKey[], query: string, da
     // Slacks after: er eksklusiv, så dagen før medtages.
     const after = since ? ` after:${isoDay(new Date(since.getTime() - 86_400_000))}` : "";
     const data = await runTool(slackTools, "search_slack", ctx, { query: `${query}${after}`, count: MAX_ITEMS });
-    const found = (data?.matches ?? []).map((m: any): SlackMessage => ({ channel: m.channel, time: m.time, text: preview(m.text) }));
+    const found = (data?.matches ?? []).map((m: any): SlackMessage => ({ channel: m.channel, time: m.time, text: preview(m.text), url: m.permalink }));
     results.slack.push(...found);
     return found.length;
   });
@@ -327,7 +336,7 @@ function formatResults(
   timeframe: keyof typeof TIMEFRAMES,
   searched: SystemKey[],
   results: Results,
-  status: { empty: SystemKey[]; failed: string[]; notConnected: SystemKey[]; disabled: SystemKey[] },
+  status: SearchStatus,
 ): string {
   const total =
     (results.economic ? results.economic.summaries.length + results.economic.otherMatches.length : 0) +
@@ -384,11 +393,18 @@ function formatResults(
   return lines.join("\n").trimEnd();
 }
 
-// --- Selve toolet ---
+// --- Indsamling (bruges af toolet og af /api/search) ---
 
-export async function searchEverywhere(ctx: ToolContext, { query, timeframe, systems }: z.output<typeof searchEverywhereSchema>): Promise<string> {
+export interface SearchStatus { empty: SystemKey[]; failed: string[]; notConnected: SystemKey[]; disabled: SystemKey[] }
+
+// Enten en besked til brugeren (for kort søgning, intet forbundet) eller de samlede resultater.
+export type CollectedSearch =
+  | { kind: "message"; text: string }
+  | { kind: "results"; query: string; timeframe: keyof typeof TIMEFRAMES; searched: SystemKey[]; results: Results; status: SearchStatus };
+
+export async function collectEverywhere(ctx: ToolContext, { query, timeframe, systems }: z.output<typeof searchEverywhereSchema>): Promise<CollectedSearch> {
   if (query.length < MIN_QUERY_LENGTH) {
-    return `Søgeordet "${query}" er for kort til at give brugbare resultater. Skriv et kundenavn, en person eller et emne på mindst ${MIN_QUERY_LENGTH} tegn.`;
+    return { kind: "message", text: `Søgeordet "${query}" er for kort til at give brugbare resultater. Skriv et kundenavn, en person eller et emne på mindst ${MIN_QUERY_LENGTH} tegn.` };
   }
 
   const user = await getUserByEmail(ctx.userId);
@@ -406,11 +422,11 @@ export async function searchEverywhere(ctx: ToolContext, { query, timeframe, sys
   const notConnected = SYSTEMS.filter((s) => enabled.includes(s) && !connected[s]);
 
   if (!available.length) {
-    return "Du har ikke forbundet nogen systemer, der kan søges i endnu. Forbind fx e-conomic, Microsoft 365, Google Workspace eller Slack under Indstillinger → Forbindelser, så kan jeg samle information på tværs af dem.";
+    return { kind: "message", text: "Du har ikke forbundet nogen systemer, der kan søges i endnu. Forbind fx e-conomic, Microsoft 365, Google Workspace eller Slack under Indstillinger → Forbindelser, så kan jeg samle information på tværs af dem." };
   }
   const searched = systems ? available.filter((s) => systems.includes(s)) : available;
   if (!searched.length) {
-    return `Ingen af de valgte systemer (${systems!.map((s) => SYSTEM_NAMES[s]).join(", ")}) er forbundet. Forbundne systemer: ${available.map((s) => SYSTEM_NAMES[s]).join(", ")}.`;
+    return { kind: "message", text: `Ingen af de valgte systemer (${systems!.map((s) => SYSTEM_NAMES[s]).join(", ")}) er forbundet. Forbundne systemer: ${available.map((s) => SYSTEM_NAMES[s]).join(", ")}.` };
   }
 
   const results: Results = { emails: [], events: [], files: [], contacts: [], slack: [], github: [] };
@@ -438,7 +454,22 @@ export async function searchEverywhere(ctx: ToolContext, { query, timeframe, sys
   // Uden resultater = alle systemets søgninger lykkedes eller fejlede, men ingen fandt noget.
   const empty = searched.filter((s) => !found.get(s) && searches.some((x) => x.system === s && settled[searches.indexOf(x)]!.status === "fulfilled"));
 
-  return formatResults(query, timeframe, searched, results, { empty, failed, notConnected: systems ? [] : notConnected, disabled: systems ? [] : disabled });
+  return {
+    kind: "results",
+    query,
+    timeframe,
+    searched,
+    results,
+    status: { empty, failed, notConnected: systems ? [] : notConnected, disabled: systems ? [] : disabled },
+  };
+}
+
+// --- Selve toolet ---
+
+export async function searchEverywhere(ctx: ToolContext, args: z.output<typeof searchEverywhereSchema>): Promise<string> {
+  const collected = await collectEverywhere(ctx, args);
+  if (collected.kind === "message") return collected.text;
+  return formatResults(collected.query, collected.timeframe, collected.searched, collected.results, collected.status);
 }
 
 export const crossSystemTools: ConnectorTool[] = [

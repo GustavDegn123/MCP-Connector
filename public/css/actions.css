@@ -1,0 +1,153 @@
+/* Handlinger-modulet (actions.js): tre kolonner (Foreslåede, Igangværende, Afsluttede), der stables på smalle skærme.
+   Bygger på platformens tokens fra common.css og layout.css. */
+
+:root[data-theme="light"] {
+  --action-done: #16a34a;
+  --action-done-soft: rgba(22, 163, 74, 0.1);
+  --progress-track: #ececea;
+}
+:root[data-theme="dark"] {
+  --action-done: #4ade80;
+  --action-done-soft: rgba(74, 222, 128, 0.12);
+  --progress-track: rgba(255, 255, 255, 0.1);
+}
+
+.module-actions { position: relative; }
+.actions-page { padding: 28px 40px 56px; }
+.actions-page > * { max-width: 1280px; margin-left: auto; margin-right: auto; }
+
+.actions-head { margin-bottom: 24px; }
+.actions-title { margin: 0; color: var(--text); font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
+.actions-subtitle { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+
+/* Kolonnerne følger modulets bredde (ikke vinduets), så de stables, når sidebaren tager pladsen. */
+.actions-page { container-type: inline-size; }
+.action-board { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+@container (min-width: 900px) {
+  .action-board { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
+}
+
+.action-col { min-width: 0; }
+.action-col > header { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; padding: 0 2px; }
+.action-col h3 { margin: 0; color: var(--text); font-size: 13px; font-weight: 600; }
+.action-count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--active);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+.action-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.action-empty {
+  padding: 18px 14px;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  color: var(--faint);
+  font-size: 13px;
+  text-align: center;
+}
+.action-note { margin: 10px 2px 0; color: var(--faint); font-size: 12px; }
+
+/* Kort: foreslåede og igangværende */
+.action-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 12px;
+  padding: 14px;
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: var(--card-shadow);
+  animation: action-in 0.25s ease;
+}
+@keyframes action-in { from { opacity: 0; transform: translateY(4px); } }
+.action-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+}
+.action-icon svg { width: 16px; height: 16px; stroke-width: 1.75; }
+.action-body { min-width: 0; }
+.action-title { margin: 0; color: var(--text); font-size: 13.5px; font-weight: 600; line-height: 1.4; }
+.action-desc { margin: 4px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.action-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 10px; color: var(--muted); font-size: 12px; }
+.action-category { font-weight: 500; }
+.action-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.action-foot { grid-column: 2; display: flex; justify-content: flex-end; margin-top: 8px; }
+.action-run { min-height: 32px; padding: 0 14px; border-radius: 8px; font-size: 13px; }
+
+.action-status { display: flex; align-items: center; gap: 10px; margin-top: 10px; color: var(--muted); font-size: 12.5px; }
+.action-status svg { width: 14px; height: 14px; }
+.action-progress { flex: 1; height: 6px; overflow: hidden; border-radius: 999px; background: var(--progress-track); }
+.action-progress-fill { display: block; height: 100%; border-radius: inherit; background: var(--text); transition: width 0.2s linear; }
+.action-percent { min-width: 36px; color: var(--text); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; }
+.action-started { margin: 6px 0 0; color: var(--faint); font-size: 12px; }
+
+/* Afsluttede: kompakte rækker */
+.action-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: var(--card-shadow);
+  animation: action-in 0.25s ease;
+}
+.action-check {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--action-done-soft);
+  color: var(--action-done);
+}
+.action-check svg { width: 12px; height: 12px; stroke-width: 2.5; }
+.action-row .action-title { font-weight: 500; }
+.action-row .action-meta { margin-top: 4px; }
+.action-time { font-variant-numeric: tabular-nums; }
+.action-tool { margin: 4px 0 0; color: var(--faint); font-family: var(--mono); font-size: 11px; }
+.action-badge {
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.action-badge.confirmed { color: var(--text); }
+
+.action-dialog h2 { font-size: 16px; }
+.action-dialog .button { min-height: 36px; font-size: 13.5px; }
+
+@media (max-width: 767px) {
+  .actions-page { padding: 20px 16px 40px; }
+  .action-run { min-height: 40px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .action-card, .action-row { animation: none; }
+}

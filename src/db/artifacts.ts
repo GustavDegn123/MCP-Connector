@@ -110,6 +110,21 @@ export async function latestArtifacts(conversationId: string, userId: string): P
   return rows.filter((row) => !superseded.has(row.id));
 }
 
+// Seneste version (med indhold) af brugerens artefakter af én type på tværs af samtaler, nyeste først.
+export async function latestArtifactsOfType(userId: string, type: ArtifactType, limit = 50): Promise<Artifact[]> {
+  const { data, error } = await supabase()
+    .from("artifacts")
+    .select(COLUMNS)
+    .eq("user_id", userId)
+    .eq("type", type)
+    .order("created_at", { ascending: false })
+    .limit(500);
+  if (error) throw new Error(`Kunne ikke hente artefakter: ${error.message}`);
+  const rows = (data ?? []).map(toArtifact);
+  const superseded = new Set(rows.map((row) => row.parentId).filter(Boolean));
+  return rows.filter((row) => !superseded.has(row.id)).slice(0, limit);
+}
+
 // En ny samtale får først sit id, når svaret gemmes; artefakter oprettet undervejs knyttes til den bagefter.
 export async function attachArtifacts(ids: string[], conversationId: string, userId: string): Promise<void> {
   if (!ids.length) return;

@@ -1,13 +1,35 @@
 import { Router } from "express";
 import * as z from "zod/v4";
 import { requireSession } from "../auth/session.js";
-import { getArtifact, listArtifacts } from "../db/artifacts.js";
+import { getArtifact, latestArtifactsOfType, listArtifacts } from "../db/artifacts.js";
 import type { User } from "../db/users.js";
 
 // Artefakter til artefakt-panelet i web-chatten. Kun den indloggede ejers egne (filtreret på users.id i db/artifacts.ts).
 export const artifactsRouter = Router();
 
 const idSchema = z.uuid();
+
+// Præsentationer-modulet: seneste version af hver præsentation, uden slides (de hentes, når en præsentation åbnes).
+artifactsRouter.get("/api/presentations", requireSession, async (_req, res, next) => {
+  try {
+    const presentations = await latestArtifactsOfType((res.locals.user as User).id, "presentation");
+    res.set("Cache-Control", "private, no-store");
+    res.json({
+      presentations: presentations.map(({ content, ...artifact }) => {
+        const c = (content ?? {}) as { slideCount?: number; theme?: string; companyName?: string | null; downloadUrl?: string | null };
+        return {
+          ...artifact,
+          slideCount: c.slideCount ?? null,
+          theme: c.theme === "dark" ? "dark" : "light",
+          companyName: c.companyName ?? null,
+          downloadUrl: c.downloadUrl ?? null,
+        };
+      }),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
 
 // Skal stå før /:conversationId, så "content" ikke opfattes som et samtale-id.
 artifactsRouter.get("/api/artifacts/content/:id", requireSession, async (req, res, next) => {

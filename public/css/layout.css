@@ -1,0 +1,498 @@
+/* Platform-layoutet: sort sidebar med moduler til venstre, det aktive modul til højre (navigation.js).
+   Indlæses efter chat.css og sætter platformens neutrale standardfarver (Harvey/Legora-stil). Orgens tema styrer
+   kun logo, navn, velkomst, placeholder og --org-primary (accent-bjælken og send-knappen), se pages.ts og chat.js. */
+
+:root[data-theme] {
+  --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --nav-w: 240px;
+  --nav-rail-w: 60px;
+  --nav-bg: #111111;
+  /* Accent-bjælken på det aktive modul; send- og handlingsknapper. */
+  --nav-accent: var(--org-primary, #6b9e8a);
+  --action: var(--org-primary, #111111);
+  --on-action: #ffffff;
+}
+
+/* Lyst tema: varm lys grå flade, hvide kort og bobler, neutrale grå i stedet for grønne accenter. */
+:root[data-theme="light"] {
+  --bg: #f7f7f5;
+  --sidebar: #efefec;
+  --border: #e5e5e3;
+  --text: #111111;
+  --muted: #666666;
+  --faint: #9a9a96;
+  --accent: #b5b5b0;
+  --accent-text: #111111;
+  --accent-soft: rgba(0, 0, 0, 0.04);
+  --header-bg: transparent;
+  --header-text: #111111;
+  --header-border: transparent;
+  --bubble-user: #ffffff;
+  --on-bubble-user: #111111;
+  --bubble-ai: #ffffff;
+  --bubble-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --card: #ffffff;
+  --card-border: #e5e5e3;
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --composer-bg: #ffffff;
+  --chip-bg: #ffffff;
+  --chip-border-hover: #cccccc;
+  --hover: rgba(0, 0, 0, 0.04);
+  --active: rgba(0, 0, 0, 0.06);
+  --code-bg: #efefed;
+  --table-head: #f3f3f1;
+  --focus-ring: rgba(17, 17, 17, 0.35);
+  --scroll-thumb: rgba(0, 0, 0, 0.1);
+}
+/* Mørkt tema beholder common.css' flader; kun accenterne gøres neutrale. */
+:root[data-theme="dark"] {
+  --nav-bg: #0d0d0d;
+  --action: var(--org-primary, #3f3f46);
+  --accent: #52525b;
+  --accent-text: #f4f4f5;
+  --accent-soft: rgba(255, 255, 255, 0.06);
+  --bubble-user: #26272b;
+  --on-bubble-user: #f9fafb;
+  --bubble-shadow: none;
+  --composer-bg: #141416;
+  --chip-bg: transparent;
+  --chip-border-hover: rgba(255, 255, 255, 0.25);
+  --focus-ring: rgba(255, 255, 255, 0.45);
+  --scroll-thumb: rgba(255, 255, 255, 0.12);
+}
+
+body { font-size: 14px; line-height: 1.5; }
+:focus-visible { outline-color: var(--focus-ring); }
+
+.app { display: flex; height: 100dvh; overflow: hidden; }
+.workspace { flex: 1; min-width: 0; display: flex; }
+.module { flex: 1; min-width: 0; display: flex; }
+.module-chat > .chat { flex: 1; }
+
+/* Tynde, diskrete scrollbars i hovedområdet. */
+main, .artifact-body { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
+
+/* ---------- Sidebar ---------- */
+.nav {
+  --text: rgba(255, 255, 255, 0.9);
+  --muted: rgba(255, 255, 255, 0.5);
+  --faint: rgba(255, 255, 255, 0.4);
+  --nav-label: rgba(255, 255, 255, 0.7);
+  --border: rgba(255, 255, 255, 0.06);
+  --hover: rgba(255, 255, 255, 0.06);
+  --active: rgba(255, 255, 255, 0.1);
+  --bg: rgba(255, 255, 255, 0.05);
+  --card: #1c1c1c;
+  --card-border: rgba(255, 255, 255, 0.1);
+  --card-shadow: none;
+  --menu-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.7);
+  --accent-text: #ffffff;
+  --accent-soft: rgba(255, 255, 255, 0.08);
+  --danger-text: #fca5a5;
+  --focus-ring: rgba(255, 255, 255, 0.45);
+  color-scheme: dark;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  width: var(--nav-w);
+  overflow: hidden;
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+  background: var(--nav-bg);
+  color: var(--text);
+  transition: width 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.3s ease;
+}
+
+.nav-icon-button {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.nav-icon-button svg { width: 16px; height: 16px; stroke-width: 1.75; }
+.nav-icon-button.small { width: 26px; height: 26px; }
+.nav-icon-button.small svg { width: 15px; height: 15px; }
+
+.nav-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 60px;
+  padding: 0 10px 0 16px;
+}
+.brand {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+}
+#brand-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Uden logo: forbogstavet på en diskret flise. Med logo: logoet direkte på den sorte baggrund. */
+.brand-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  overflow: hidden;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+}
+.brand-mark.has-logo { width: auto; max-width: 96px; border-radius: 0; background: none; }
+.brand-mark img { display: block; width: auto; max-width: 100%; height: 28px; object-fit: contain; }
+
+.nav-label {
+  margin: 0;
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.nav-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 26px;
+  padding: 0 4px 0 10px;
+}
+
+/* Moduler */
+.nav-modules {
+  flex: none;
+  display: grid;
+  gap: 1px;
+  padding: 4px 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 6px;
+  color: var(--nav-label);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
+}
+.nav-item svg { flex: none; width: 16px; height: 16px; stroke-width: 1.75; color: var(--muted); transition: color 0.15s; }
+.nav-item[aria-current="page"] { background: var(--active); color: #ffffff; }
+.nav-item[aria-current="page"] svg { color: var(--text); }
+.nav-item[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  left: -10px;
+  top: 9px;
+  bottom: 9px;
+  width: 2px;
+  border-radius: 0 2px 2px 0;
+  background: var(--nav-accent);
+}
+
+/* Artefakter og samtaler deler den del af højden, der er tilbage. */
+.nav-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px 10px 10px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.1) transparent;
+}
+.nav-scroll:hover { scrollbar-color: rgba(255, 255, 255, 0.2) transparent; }
+.app:not([data-module="chat"]) .artifact-list { display: none; }
+.artifact-list { margin-bottom: 16px; }
+.artifact-list .nav-label { padding: 0 10px 6px; }
+.artifact-list ul { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; }
+.artifact-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--nav-label);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.artifact-item .artifact-icon { width: 24px; height: 24px; padding: 5px; border-radius: 6px; background: var(--accent-soft); color: var(--muted); }
+.artifact-item.active { background: var(--active); color: #ffffff; }
+.artifact-item-text { display: grid; min-width: 0; line-height: 1.3; }
+.artifact-item-text strong { overflow: hidden; font-size: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.artifact-item-text small { color: var(--faint); font-size: 11.5px; }
+
+/* Søgning */
+.search { position: relative; display: flex; align-items: center; margin: 6px 0 8px; }
+.search-icon { position: absolute; left: 9px; width: 14px; height: 14px; color: var(--faint); pointer-events: none; }
+.search input {
+  width: 100%;
+  height: 30px;
+  padding: 0 28px 0 29px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.search input::placeholder { color: var(--faint); }
+.search input:focus { outline: none; border-color: rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.07); }
+.search input::-webkit-search-cancel-button { display: none; }
+.search-clear { position: absolute; right: 2px; width: 26px; height: 26px; }
+.search-clear svg { width: 13px; height: 13px; }
+
+/* Samtaler: én linje pr. samtale; datoen står i tooltip, i søgeresultater under titlen. */
+.conversation-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; margin: 0; padding: 0; list-style: none; }
+.conversation-item { position: relative; }
+.conversation-open {
+  display: block;
+  width: 100%;
+  padding: 6px 32px 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.conversation-open strong {
+  display: block;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.conversation-open small { display: none; }
+.search-results .conversation-open { padding-right: 10px; }
+.search-results .conversation-open small { display: block; color: var(--faint); font-size: 11.5px; }
+.conversation-open .snippet {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 2px 0;
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 1.4;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.conversation-open mark { border-radius: 3px; background: rgba(255, 255, 255, 0.12); color: #ffffff; font-weight: 500; }
+.conversation-item.active .conversation-open { background: var(--hover); color: var(--text); }
+.conversation-delete {
+  position: absolute;
+  top: 50%;
+  right: 3px;
+  width: 26px;
+  height: 26px;
+  transform: translateY(-50%);
+  color: var(--faint);
+}
+.conversation-delete svg { width: 14px; height: 14px; }
+.list-empty { margin: 6px 10px; color: var(--faint); font-size: 12.5px; }
+
+/* Forbindelser: kompakt linje med de forbundne systemer; klik åbner den fulde liste over sidebaren. */
+.connections { position: relative; flex: none; border-top: 1px solid var(--border); }
+.connections > summary {
+  display: grid;
+  gap: 6px;
+  margin: 6px;
+  padding: 8px 0;
+  border-radius: 6px;
+  cursor: pointer;
+  list-style: none;
+}
+.connections > summary::-webkit-details-marker { display: none; }
+.connections .chevron { width: 14px; height: 14px; color: var(--faint); transition: transform 0.15s; }
+.connections > summary .nav-section-head { padding: 0 8px 0 14px; }
+.connections[open] .chevron { transform: rotate(180deg); }
+.connection-summary { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 0 14px; }
+.connection-chip { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.connection-none { color: var(--faint); font-size: 12px; }
+.connections-menu {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: calc(100% + 4px);
+  z-index: 30;
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: var(--menu-shadow);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.1) transparent;
+}
+.connection { display: flex; align-items: center; gap: 10px; padding: 7px 8px; font-size: 13px; }
+.connection > span:not(.connection-dot):not(.connector-logo) { flex: 1; min-width: 0; }
+.connection strong { display: block; font-weight: 500; }
+.connection small { display: block; overflow: hidden; color: var(--muted); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+.connection-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: #ef4444; }
+.connection-dot.on { background: #4ade80; }
+/* Knapper på mørk baggrund: lyse og neutrale. */
+.connect-link {
+  flex: none;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #111111;
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: opacity 0.15s;
+}
+button.connect-link { border: 0; font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
+.connect-more {
+  display: block;
+  margin-top: 4px;
+  padding: 8px 8px 4px;
+  border-top: 1px solid var(--border);
+  color: var(--nav-label);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+/* Bruger nederst: navn + indstillinger; menuen åbner opad. */
+.nav-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 10px;
+  padding-bottom: calc(8px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+}
+.nav-foot .user-menu { flex: 1; min-width: 0; }
+.nav-foot .user-menu-button {
+  width: 100%;
+  max-width: none;
+  height: 38px;
+  padding: 0 8px 0 4px;
+  border-radius: 6px;
+  color: var(--nav-label);
+  font-size: 13px;
+  font-weight: 500;
+}
+.nav-foot .user-menu-button > span:not(.avatar) { opacity: 1; }
+.nav-foot .avatar { width: 26px; height: 26px; background: rgba(255, 255, 255, 0.12); color: #ffffff; font-size: 11px; font-weight: 600; }
+.nav-foot .user-menu-list { top: auto; right: auto; bottom: calc(100% + 6px); left: 0; min-width: 210px; border-radius: 10px; }
+.user-menu-list svg { width: 16px; height: 16px; color: var(--muted); stroke-width: 1.75; }
+.user-menu-list a { font-size: 13px; }
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: var(--overlay);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+}
+
+/* ---------- Kollapset: smal ikon-skinne (desktop) ---------- */
+@media (min-width: 768px) {
+  /* Over arbejdsfladen, så brugermenuen kan folde ud forbi den smalle skinne. */
+  .nav { position: relative; z-index: 45; }
+  .app.collapsed .nav { overflow: visible; }
+  .app.collapsed .nav { width: var(--nav-rail-w); }
+  .app.collapsed .nav-head { flex-direction: column; justify-content: center; gap: 6px; height: auto; padding: 14px 0 10px; }
+  .app.collapsed .brand { flex: none; }
+  .app.collapsed .brand-mark.has-logo { max-width: 36px; }
+  .app.collapsed #brand-name,
+  .app.collapsed .nav-item span,
+  .app.collapsed .nav-scroll,
+  .app.collapsed .connections,
+  .app.collapsed .user-menu-label,
+  .app.collapsed .settings-link { display: none; }
+  .app.collapsed .nav-modules { padding: 4px 10px 14px; }
+  .app.collapsed .nav-item { justify-content: center; padding: 0; }
+  .app.collapsed .nav-foot { margin-top: auto; justify-content: center; padding-left: 0; padding-right: 0; }
+  .app.collapsed .nav-foot .user-menu { flex: none; }
+  .app.collapsed .nav-foot .user-menu-button { width: auto; padding: 0 6px; }
+  .app.collapsed .collapse-button svg { transform: scaleX(-1); }
+}
+
+/* ---------- Modul-topbar ---------- */
+.menu-button { display: none; }
+.module:not(.module-chat) { flex-direction: column; }
+.module-title { margin: 0; padding: 0 8px; color: var(--header-text); font-size: 14px; font-weight: 600; }
+/* Scrollende indhold i moduler, der bygger deres egen side (Rapporter, Handlinger). */
+.module-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+.topbar .menu-button svg { width: 20px; height: 20px; }
+
+@media (hover: hover) {
+  .nav-icon-button:hover { background: var(--hover); color: var(--text); }
+  .nav-item:not([aria-current="page"]):hover { background: var(--hover); color: var(--text); }
+  .nav-item:not([aria-current="page"]):hover svg { color: var(--nav-label); }
+  .artifact-item:not(.active):hover { background: var(--hover); color: var(--text); }
+  .conversation-open:hover { color: var(--nav-label); }
+  .conversation-delete { opacity: 0; }
+  .conversation-item:hover .conversation-delete, .conversation-delete:focus-visible { opacity: 1; }
+  .conversation-delete:hover { background: transparent; color: var(--danger-text); }
+  .connections > summary:hover { background: var(--hover); }
+  .connect-link:hover { opacity: 0.85; }
+  .connect-more:hover { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+  .nav-foot .user-menu-button:hover { background: var(--hover); color: var(--text); }
+}
+
+/* ---------- Mobil: sidebaren er en skuffe bag en hamburger-menu ---------- */
+@media (max-width: 767px) {
+  .nav {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 50;
+    width: min(280px, 85vw);
+    transform: translateX(-100%);
+  }
+  .app.open .nav { transform: translateX(0); box-shadow: var(--menu-shadow); }
+  .app.open .backdrop { opacity: 1; pointer-events: auto; }
+  .menu-button { display: inline-grid; }
+  .collapse-button { display: none; }
+  .nav-icon-button { width: 40px; height: 40px; }
+  .nav-icon-button.small { width: 36px; height: 36px; }
+  .nav-item { height: 42px; }
+  .conversation-open { padding-top: 10px; padding-bottom: 10px; }
+  .conversation-delete { width: 36px; height: 36px; }
+  .search input { height: 38px; font-size: 16px; }
+  /* common.css skjuler navnet i headerens brugermenu på mobil; i skuffen er der plads til det. */
+  .nav-foot .user-menu-button { height: 44px; }
+  .nav-foot .user-menu-button > span:not(.avatar) { display: inline; }
+}

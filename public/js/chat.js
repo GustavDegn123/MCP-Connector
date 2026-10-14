@@ -1498,6 +1498,8 @@ function renderConversationList() {
       strong.textContent = c.title;
       const small = document.createElement("small");
       small.textContent = relativeDate(c.updatedAt);
+      // Sidebaren viser kun titlen; datoen står i tooltippet.
+      open.title = `${c.title} · ${small.textContent}`;
       open.append(strong, small);
       open.addEventListener("click", () => openConversation(c.id));
 
@@ -1531,13 +1533,14 @@ function setTitle(title) {
   const el = $("title");
   el.textContent = title || "Ny samtale";
   el.classList.toggle("editable", Boolean(currentId));
-  document.title = `${currentId ? title : "Chat"} · ${brandTitle}`;
+  if (platformNav.current() === "chat") document.title = `${currentId ? title : "Chat"} · ${brandTitle}`;
 }
 
+// Hashen (#chat, #reports, …) er det aktive modul og bevares.
 function setUrl() {
   const url = new URL(window.location.href);
   url.search = currentId ? `?c=${currentId}` : "";
-  history.replaceState(null, "", url.pathname + url.search);
+  history.replaceState(null, "", url.pathname + url.search + url.hash);
 }
 
 // Serveren har gemt samtalen: nyt id ved første svar, ny titel og placering øverst i listen.
@@ -1574,6 +1577,7 @@ function resetChat() {
 
 function newConversation() {
   if (blockedWhileBusy()) return;
+  platformNav.go("chat");
   currentId = null;
   resetChat();
   setTitle("Ny samtale");
@@ -1583,8 +1587,11 @@ function newConversation() {
   input.focus();
 }
 
-async function openConversation(id) {
+// navigate: false ved sideindlæsning, så et andet modul i URL'en (fx #reports) bliver stående.
+async function openConversation(id, { navigate = true } = {}) {
   if (blockedWhileBusy()) return;
+  // Samtalerne ligger i den fælles sidebar, så et klik fra et andet modul går til chatten.
+  if (navigate) platformNav.go("chat");
   if (id === currentId && messagesEl.children.length) {
     closeSidebarOnMobile();
     return;
@@ -1613,6 +1620,29 @@ async function openConversation(id) {
   renderConversationList();
   closeSidebarOnMobile();
   requestAnimationFrame(() => scrollToBottom(false));
+}
+
+// Andre moduler (fx Dokumenter) stiller et spørgsmål i en ny samtale; newConversation skifter til chatten.
+function askInChat(text) {
+  if (blockedWhileBusy()) return;
+  newConversation();
+  send(text);
+}
+
+// Præsentationer-modulet åbner et artefakt i split-view: i dets samtale, så man kan bede om ændringer, ellers i en ny.
+// Et artefakt med content (eksempler uden for databasen) vises direkte; ellers hentes det. draft forudfylder beskedfeltet.
+async function openArtifactInChat(artifact, { draft } = {}) {
+  if (blockedWhileBusy()) return;
+  if (artifact.conversationId) await openConversation(artifact.conversationId);
+  else newConversation();
+  if (artifact.content) artifacts.add(artifact);
+  else artifacts.open(artifact.id);
+  if (draft) {
+    input.value = draft;
+    autoresize();
+    input.focus();
+    input.setSelectionRange(draft.length, draft.length);
+  }
 }
 
 async function removeConversation(c) {
@@ -1676,35 +1706,10 @@ $("title").addEventListener("click", () => {
   field.addEventListener("blur", () => finish(true));
 });
 
-// ---------- Sidepanel ----------
-
-function setSidebarOpen(open) {
-  if (mobileQuery.matches) {
-    app.classList.toggle("open", open);
-    $("menu").setAttribute("aria-expanded", String(open));
-    $("close-sidebar").hidden = !open;
-  } else {
-    app.classList.toggle("collapsed", !open);
-    $("menu").setAttribute("aria-expanded", String(open));
-    try { localStorage.setItem("sidebar", open ? "open" : "collapsed"); } catch {}
-  }
-}
-function closeSidebarOnMobile() {
-  if (mobileQuery.matches) setSidebarOpen(false);
-}
-$("menu").addEventListener("click", () => setSidebarOpen(mobileQuery.matches ? !app.classList.contains("open") : app.classList.contains("collapsed")));
-$("collapse").addEventListener("click", () => setSidebarOpen(false));
-$("close-sidebar").addEventListener("click", () => setSidebarOpen(false));
-$("backdrop").addEventListener("click", () => setSidebarOpen(false));
-// Et artefakt åbnet fra sidebaren dækker skærmen på mobil, så sidebaren lukkes.
-document.addEventListener("artifactopen", closeSidebarOnMobile);
-mobileQuery.addEventListener("change", () => {
-  app.classList.remove("open");
-  $("close-sidebar").hidden = true;
+// Sidebaren (åbn/luk, moduler) styres af navigation.js. Tilbage i chatten får fanen samtalens titel igen.
+document.addEventListener("modulechange", (event) => {
+  if (event.detail.module === "chat") document.title = `${currentId ? $("title").textContent : "Chat"} · ${brandTitle}`;
 });
-try {
-  if (localStorage.getItem("sidebar") === "collapsed" && !mobileQuery.matches) app.classList.add("collapsed");
-} catch {}
 
 // ---------- Tema ----------
 
@@ -1723,8 +1728,36 @@ renderThemeToggle();
 
 // ---------- Forbindelser ----------
 
+const CONNECTION_KEYS = ["outlook", "slack", "google", "github", "economic", "resights", "dinero", "sql"];
+
+// Den kompakte linje i sidebaren: de forbundne systemer med en prik foran (Websider er altid med og udelades).
+function renderConnectionSummary(failed = false) {
+  const connected = CONNECTION_KEYS.filter((key) => $(`${key}-dot`).classList.contains("on"));
+  const items = connected.map((key) => {
+    const item = document.createElement("span");
+    item.className = "connection-chip";
+    const dot = document.createElement("span");
+    dot.className = "connection-dot on";
+    dot.setAttribute("aria-hidden", "true");
+    item.append(dot, $(`${key}-dot`).closest(".connection").querySelector("strong").textContent);
+    return item;
+  });
+  if (!items.length) {
+    const none = document.createElement("span");
+    none.className = "connection-none";
+    none.textContent = failed ? "Kunne ikke hente status" : "Ingen systemer forbundet";
+    items.push(none);
+  }
+  $("connection-summary").replaceChildren(...items);
+}
+
 // connectors er null, hvis status ikke kunne hentes. enabled = personlige connectors orgen tillader.
 function renderConnectors(connectors, enabled = []) {
+  renderConnectorRows(connectors, enabled);
+  renderConnectionSummary(!connectors);
+}
+
+function renderConnectorRows(connectors, enabled) {
   const set = (key, connected, text, canConnect) => {
     $(`${key}-dot`).classList.toggle("on", connected);
     $(`${key}-status`).textContent = text;
@@ -1732,7 +1765,7 @@ function renderConnectors(connectors, enabled = []) {
     if (link) link.hidden = !canConnect;
   };
   if (!connectors) {
-    for (const key of ["outlook", "slack", "google", "github", "economic", "resights", "dinero", "sql"]) set(key, false, "Kunne ikke hente status", false);
+    for (const key of CONNECTION_KEYS) set(key, false, "Kunne ikke hente status", false);
     return;
   }
   const DISABLED = "Ikke aktiveret af din organisation";
@@ -1790,25 +1823,26 @@ function firstName(data) {
 }
 
 function applyTheme(theme = {}) {
-  if (theme.primaryColor) document.documentElement.style.setProperty("--primary", theme.primaryColor);
-  if (theme.accentColor) document.documentElement.style.setProperty("--accent", theme.accentColor);
-  // Kun lyst tema bruger orgens header-farver; mørkt tema har sine egne.
-  if (theme.headerBg) document.documentElement.style.setProperty("--org-header-bg", theme.headerBg);
-  if (theme.headerText) document.documentElement.style.setProperty("--org-header-text", theme.headerText);
+  // Platformens farver er neutrale (layout.css); orgen styrer kun primærfarven (accent-bjælke og send-knap).
+  if (theme.primaryColor) {
+    document.documentElement.style.setProperty("--primary", theme.primaryColor);
+    document.documentElement.style.setProperty("--org-primary", theme.primaryColor);
+  }
 
   brandTitle = theme.companyName?.trim() || "G&A Consulting";
   $("brand-name").textContent = brandTitle;
-  document.title = `${currentId ? $("title").textContent : "Chat"} · ${brandTitle}`;
+  // De andre moduler sætter selv fanetitlen.
+  if (platformNav.current() === "chat") document.title = `${currentId ? $("title").textContent : "Chat"} · ${brandTitle}`;
 
-  const link = $("brand-link");
-  link.querySelector("img")?.remove();
+  // Lille mærke i sidebaren: logoet, ellers forbogstavet i navnet.
+  const mark = $("brand-mark");
   const logoUrl = theme.logoUrl?.trim();
   if (logoUrl) {
-    const img = document.createElement("img");
-    img.src = logoUrl;
-    img.alt = "";
-    link.prepend(img);
+    if (mark.querySelector("img")?.getAttribute("src") !== logoUrl) mark.replaceChildren(Object.assign(document.createElement("img"), { src: logoUrl, alt: "" }));
+  } else {
+    mark.textContent = brandTitle.charAt(0).toUpperCase();
   }
+  mark.classList.toggle("has-logo", Boolean(logoUrl));
   applyOrgFavicon(theme);
   // Orgens logo er det første man ser i en ny samtale: stort og centreret over velkomsten.
   const welcomeLogo = $("welcome-logo");
@@ -2041,7 +2075,7 @@ updateWelcome();
 loadSuggestions();
 loadConversations();
 const startId = params.get("c");
-if (startId && /^[0-9a-f-]{36}$/i.test(startId)) openConversation(startId);
+if (startId && /^[0-9a-f-]{36}$/i.test(startId)) openConversation(startId, { navigate: false });
 else setUrl();
 // Et forslag valgt i velkomstguiden (/chat?q=…) stilles med det samme i en ny samtale.
 const startQuestion = params.get("q")?.trim().slice(0, 500);
