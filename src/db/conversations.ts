@@ -11,6 +11,15 @@ export interface StoredMessage {
   content: string;
   sources?: string[];
   actions?: QuickAction[];
+  artifacts?: StoredArtifactRef[];
+}
+
+// Henvisning til et artefakt fra et svar; selve indholdet ligger i artifacts-tabellen.
+export interface StoredArtifactRef {
+  id: string;
+  title: string;
+  type: string;
+  version: number;
 }
 
 export interface ConversationSummary {

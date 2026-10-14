@@ -1,5 +1,6 @@
 import { isPersonalConnector, PERSONAL_CONNECTORS, type PersonalConnector } from "./organizations.js";
 import { supabase } from "./supabase.js";
+import { deleteUserArtifacts } from "./artifacts.js";
 
 export type Role = "platform_admin" | "org_admin" | "user";
 
@@ -162,6 +163,8 @@ export async function updateDisplayName(userId: string, displayName: string | nu
 // Sletter brugeren, så den mister adgang. Invitationer fra brugeren beholdes uden afsender.
 // Fejler (foreign key), hvis brugeren har oprettet en organisation; så må den deaktiveres i stedet.
 export async function deleteUser(userId: string): Promise<boolean> {
+  // Artefakter peger på brugeren uden ON DELETE CASCADE.
+  await deleteUserArtifacts(userId);
   const unlink = await supabase().from("users").update({ invited_by: null }).eq("invited_by", userId);
   if (unlink.error) throw new Error(`Kunne ikke fjerne invitationer: ${unlink.error.message}`);
   const { data, error } = await supabase().from("users").delete().eq("id", userId).select("id");

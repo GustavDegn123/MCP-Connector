@@ -6,6 +6,7 @@ import cookieParser from "cookie-parser";
 import { createMcpExpressApp, mcpAuthMetadataRouter } from "@modelcontextprotocol/express";
 import { accountRouter } from "./api/account.js";
 import { adminRouter } from "./api/admin.js";
+import { artifactsRouter } from "./api/artifacts.js";
 import { chatRouter } from "./api/chat.js";
 import { connectionsRouter } from "./api/connections.js";
 import { MCP_URL, mcpRouter } from "./api/mcp.js";
@@ -52,6 +53,7 @@ app.use(adminRouter);
 app.use(orgRouter);
 app.use(accountRouter);
 app.use(presentationsRouter);
+app.use(artifactsRouter);
 app.use(connectionsRouter);
 app.use(mcpRouter);
 

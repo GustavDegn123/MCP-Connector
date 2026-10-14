@@ -37,6 +37,11 @@
         </button>
       </div>
 
+      <section class="artifact-list" id="artifact-list" aria-labelledby="artifact-list-title" hidden>
+        <h2 id="artifact-list-title">Artefakter i samtalen</h2>
+        <ul id="artifact-items"></ul>
+      </section>
+
       <nav class="conversations" aria-labelledby="history-title">
         <h2 id="history-title">Samtaler</h2>
         <ul class="conversation-list" id="conversation-list"></ul>
@@ -183,6 +188,41 @@
         <p class="composer-hint">Enter sender · Shift + Enter giver ny linje</p>
       </form>
     </section>
+
+    <div class="artifact-resizer" id="artifact-resizer" role="separator" aria-orientation="vertical" aria-label="Justér bredden på artefakt-panelet" tabindex="0"></div>
+
+    <aside class="artifact-panel" id="artifact-panel" aria-label="Artefakt" aria-hidden="true">
+      <div class="artifact-inner">
+        <header class="artifact-head">
+          <button type="button" class="artifact-back" id="artifact-back">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+            Tilbage til chat
+          </button>
+          <span class="artifact-type" id="artifact-type" aria-hidden="true"></span>
+          <div class="artifact-heading">
+            <h2 id="artifact-title">Artefakt</h2>
+            <span id="artifact-subtitle"></span>
+          </div>
+          <label class="artifact-version" id="artifact-version-wrap" hidden>
+            <span class="visually-hidden">Version</span>
+            <select id="artifact-version"></select>
+          </label>
+          <div class="artifact-actions">
+            <a class="artifact-button" id="artifact-download" href="#" download hidden title="Download PowerPoint">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+              <span>Download</span>
+            </a>
+            <button type="button" class="artifact-button icon-only" id="artifact-fullscreen" aria-label="Fuld skærm" title="Fuld skærm">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+            </button>
+            <button type="button" class="artifact-button icon-only" id="artifact-close" aria-label="Luk artefakt" title="Luk">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            </button>
+          </div>
+        </header>
+        <div class="artifact-body" id="artifact-body"></div>
+      </div>
+    </aside>
   </div>
 
   <dialog class="modal" id="economic-dialog" aria-labelledby="economic-dialog-title">
@@ -208,6 +248,7 @@
 
   <script src="/js/common.js"></script>
   <script src="/js/connectors.js"></script>
+  <script src="/js/artifacts.js"></script>
   <script src="/js/chat.js"></script>
 </body>
 </html>

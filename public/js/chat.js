@@ -668,14 +668,20 @@ messagesEl.addEventListener("click", (event) => {
 
 // index: brugerbeskedens plads i conversation (bruges til regenerér/redigér).
 // Kilde-badges og hurtighandlinger under et assistent-svar.
-function addMeta(el, { sources = [], actions = [] }) {
+function addMeta(el, { sources = [], actions = [], artifacts: refs = [] }) {
   el.querySelector(":scope > .message-meta")?.remove();
   const badges = sources.filter((s) => CONNECTOR_META[s]);
   const buttons = actions.filter((a) => a.type === "tool_call" || (a.type === "external_link" && safeActionUrl(a.payload?.url)));
-  if (!badges.length && !buttons.length) return;
+  if (!badges.length && !buttons.length && !refs.length) return;
 
   const meta = document.createElement("div");
   meta.className = "message-meta";
+  if (refs.length) {
+    const cards = document.createElement("div");
+    cards.className = "artifact-cards";
+    for (const ref of refs) cards.append(artifacts.card(ref));
+    meta.append(cards);
+  }
   if (badges.length) {
     const row = document.createElement("div");
     row.className = "sources";
@@ -1011,6 +1017,11 @@ async function streamInto(turn, url, body) {
           if (turn.activeTools === 0) turn.setStatus("");
           break;
         // Efter en bekræftelse starter serveren forfra; det, turen allerede har, beholdes.
+        case "artifact":
+          // Panelet åbner med det samme; kortet i svaret tilføjes, når svaret er færdigt.
+          artifacts.add(event.artifact);
+          turn.artifacts = [...(turn.artifacts || []), { id: event.artifact.id, title: event.artifact.title, type: event.artifact.type, version: event.artifact.version }];
+          break;
         case "sources":
           turn.sources = [...new Set([...(turn.sources || []), ...event.sources])];
           break;
@@ -1553,6 +1564,7 @@ function blockedWhileBusy() {
 }
 
 function resetChat() {
+  artifacts.reset();
   messagesEl.replaceChildren();
   conversation = [];
   clearAttachment();
@@ -1590,6 +1602,7 @@ async function openConversation(id) {
   }
   currentId = data.id;
   resetChat();
+  artifacts.load(data.id);
   conversation = data.messages;
   data.messages.forEach((m, i) => {
     const el = addMessage(m.role, m.content, m.role === "user" ? i : undefined);
@@ -1683,6 +1696,8 @@ $("menu").addEventListener("click", () => setSidebarOpen(mobileQuery.matches ? !
 $("collapse").addEventListener("click", () => setSidebarOpen(false));
 $("close-sidebar").addEventListener("click", () => setSidebarOpen(false));
 $("backdrop").addEventListener("click", () => setSidebarOpen(false));
+// Et artefakt åbnet fra sidebaren dækker skærmen på mobil, så sidebaren lukkes.
+document.addEventListener("artifactopen", closeSidebarOnMobile);
 mobileQuery.addEventListener("change", () => {
   app.classList.remove("open");
   $("close-sidebar").hidden = true;
