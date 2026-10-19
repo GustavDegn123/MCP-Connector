@@ -31,16 +31,17 @@ function suggestedActions(data) {
   const asOf = new Date(`${data.as_of}T00:00:00Z`);
   const actions = [];
 
-  // Demo-scenarie: Q4-lejen fra Fjord Rådgivning (1,4 mio. kr. årligt i seed-data) er ikke betalt.
+  // Demo-scenarie: faktura #2 i Kartagos Dinero (bogført, ikke forfalden endnu). Påmindelsen sendes som mail
+  // via Outlook/Gmail; send_payment_reminder kræver e-conomic, så prompten peger på Dinero.
   actions.push({
-    id: "reminder",
-    title: "Rykker for forfalden faktura",
-    description: "Fjord Rådgivning A/S (Østerbrogade 62) har ikke betalt lejen for Q4 2026: 350.000 kr., forfalden 1. oktober.",
-    icon: "zap",
+    id: "payment-reminder",
+    title: "Send betalingspåmindelse",
+    description: "Faktura #2 til Fjord Rådgivning A/S på 47.500 DKK forfalder d. 27. oktober. Send en venlig påmindelse.",
+    icon: "bell",
     category: "Auto-handling",
-    source: "economic",
-    button: "Send rykker",
-    prompt: "Send rykker for forfalden faktura til Fjord Rådgivning A/S",
+    source: "dinero",
+    button: "Send påmindelse",
+    prompt: "Send en venlig betalingspåmindelse til Fjord Rådgivning A/S vedrørende faktura #2 i Dinero på 47.500 DKK med forfald d. 27. oktober 2026",
   });
 
   const expiring = props
