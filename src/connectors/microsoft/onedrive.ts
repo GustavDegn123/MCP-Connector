@@ -107,15 +107,46 @@ export async function readDriveFile(accessToken: string, drive: string, path: st
   return `${JSON.stringify(meta, null, 2)}\n\n--- Indhold ---\n${content}`;
 }
 
-export async function searchFiles(accessToken: string, { query, top }: z.output<typeof searchFilesSchema>): Promise<string> {
-  const q = encodeURIComponent(query.replace(/'/g, "''"));
-  const res = await createGraphClient(accessToken)
-    .api(`/me/drive/root/search(q='${q}')`)
-    .top(top)
-    .select("name,size,lastModifiedDateTime,webUrl,parentReference,folder")
-    .get();
+const SEARCH_SELECT = "id,name,size,lastModifiedDateTime,webUrl,parentReference,folder";
+// Filnavne-søgningen kigger i roden og i så mange af de senest ændrede mapper i roden.
+const NAME_SEARCH_FOLDERS = 10;
+const NAME_SEARCH_PAGE = 200;
 
-  return JSON.stringify((res.value ?? []).map((f: any) => ({ ...toFileSummary(f), folder: parentFolder(f) })), null, 2);
+const normalizeName = (value: string) => value.toLocaleLowerCase("da-DK").normalize("NFC");
+
+// Graphs søgning kræver, at OneDrive har indekseret filen (kan tage timer for nye filer), og matcher kun hele ord
+// og ordbegyndelser, så "rapport" ikke finder "Vurderingsrapport". Derfor også et direkte filnavne-opslag:
+// alle søgeordene skal indgå et sted i navnet.
+async function searchFileNames(client: ReturnType<typeof createGraphClient>, query: string): Promise<any[]> {
+  const words = normalizeName(query).split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const matches = (f: any) => !f.folder && words.every((w) => normalizeName(f.name ?? "").includes(w));
+  const children = async (url: string) => ((await client.api(url).top(NAME_SEARCH_PAGE).select(SEARCH_SELECT).get()).value ?? []) as any[];
+
+  const root = await children("/me/drive/root/children");
+  const folders = root
+    .filter((f) => f.folder)
+    .sort((a, b) => String(b.lastModifiedDateTime).localeCompare(String(a.lastModifiedDateTime)))
+    .slice(0, NAME_SEARCH_FOLDERS);
+  const nested = await Promise.allSettled(folders.map((f) => children(`/me/drive/items/${encodeURIComponent(f.id)}/children`)));
+  return [...root, ...nested.flatMap((r) => (r.status === "fulfilled" ? r.value : []))]
+    .filter(matches)
+    .sort((a, b) => String(b.lastModifiedDateTime).localeCompare(String(a.lastModifiedDateTime)));
+}
+
+export async function searchFiles(accessToken: string, { query, top }: z.output<typeof searchFilesSchema>): Promise<string> {
+  const client = createGraphClient(accessToken);
+  const q = encodeURIComponent(query.replace(/'/g, "''"));
+  const [indexed, byName] = await Promise.all([
+    client.api(`/me/drive/root/search(q='${q}')`).top(top).select(SEARCH_SELECT).get().then((res: any) => (res.value ?? []) as any[]),
+    // Filnavne-opslaget er et supplement; fejler det, bruges Graphs resultater alene.
+    searchFileNames(client, query).catch(() => [] as any[]),
+  ]);
+
+  // Navnetræffene først (de matcher søgeordet direkte i filnavnet), derefter Graphs øvrige fund.
+  const seen = new Set<string>();
+  const merged = [...byName, ...indexed].filter((f) => !seen.has(f.id) && seen.add(f.id)).slice(0, top);
+  return JSON.stringify(merged.map((f: any) => ({ ...toFileSummary(f), folder: parentFolder(f) })), null, 2);
 }
 
 export async function uploadFile(accessToken: string, { path, content }: z.output<typeof uploadFileSchema>): Promise<string> {
