@@ -62,7 +62,8 @@ import type { ToolContext } from "../tools/types.js";
 import { enabledPersonalConnectors, personalConnectorBlocked } from "../db/users.js";
 
 const MODEL = "claude-haiku-4-5-20251001";
-const MAX_TOKENS = 4096;
+// Højt nok til en hel præsentation i ét generate_presentation-kald (inputtet tæller som output-tokens).
+const MAX_TOKENS = 8192;
 const MAX_ITERATIONS = 5;
 
 // Token til opslag, der gør bekræftelsesboksen læsbar (navne i stedet for id'er); undefined hvis Outlook ikke kan bruges.
@@ -313,6 +314,10 @@ function systemPrompt(portfolio: boolean): string {
     "besvare spørgsmål om dataen, og opsummere den. " +
     MAIL_AND_EVENT_FORMAT +
     "Når brugeren beder om en præsentation, forbered først data ved at søge i relevante systemer (fx search_everywhere eller customer_summary), og brug derefter generate_presentation. " +
+    (portfolio
+      ? "Handler præsentationen om porteføljen, ejendommene eller selskabets nøgletal, SKAL du først kalde get_portfolio_overview og list_properties (og get_property_details for enkelte ejendomme), " +
+        "og alle tal i slides og grafer skal komme fra de svar. Tilføj aldrig tal, sammenligningsår, budgetter, mål eller prognoser, som ikke står i tool-svarene. "
+      : "") +
     "Strukturér slides logisk: titelslide, overblik, detaljer per emne, opsummering/næste skridt. Hold slides korte med max 4-5 bullets per slide. Brug tabeller til taldata. " +
     "Præsentationen vises automatisk i artefakt-panelet ved siden af chatten, hvor brugeren kan bladre i den og downloade den; skriv ikke linket, men opsummér kort, hvad den indeholder. " +
     "Beder brugeren om ændringer i en præsentation, så kald generate_presentation igen med hele den opdaterede præsentation og samme titel; så bliver den en ny version. " +
@@ -544,6 +549,16 @@ async function streamConversation(
       if (!response.content.some((b) => b.type === "text" && b.text.trim())) {
         send({ type: "text_delta", text: "Jeg kan desværre ikke hjælpe med den forespørgsel." });
       }
+      send({ type: "done" });
+      return;
+    }
+
+    // Ramte svaret max_tokens, er et eventuelt tool-kald afkortet og køres ikke; brugeren får besked i stedet for et tomt svar.
+    if (response.stop_reason === "max_tokens") {
+      send({
+        type: "text_delta",
+        text: "\n\nSvaret blev for langt og blev afbrudt. Prøv at bede om færre slides eller at dele opgaven op i flere trin.",
+      });
       send({ type: "done" });
       return;
     }

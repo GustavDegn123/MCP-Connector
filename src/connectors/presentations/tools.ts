@@ -418,6 +418,7 @@ export const presentationTools: ConnectorTool[] = [
     auditAction: "presentation.create",
     description:
       "Genererer en PowerPoint-præsentation (.pptx) baseret på data fra samtalen. Kan bruges efter en søgning, kundeopsummering eller anden dataindsamling. Returnerer et download-link til filen, som kan åbnes i PowerPoint, Keynote eller Google Slides. " +
+      "Alle tal skal komme fra tool-svar i samtalen; opfind aldrig tal. Til en ejendomsportefølje: hent først get_portfolio_overview og list_properties, hvis de er tilgængelige. " +
       "Du kan inkludere grafer: giv et slide feltet chart med type (bar, line, pie eller doughnut), labels og datasets med data-arrays af rene tal (og evt. unit). Farverne følger organisationens tema automatisk. " +
       "Bar til sammenligning, line til udvikling over tid, pie/doughnut til fordeling af en helhed (én serie). Flere datasets i bar eller line giver en sammenligning. " +
       "Et slide med chart og bullets viser grafen til venstre og punkterne til højre; et slide kan ikke have både chart og table.",
