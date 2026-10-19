@@ -39,7 +39,7 @@ async function previousVersion(sink: ArtifactSink, title: string): Promise<Artif
 export async function savePresentationArtifact(sink: ArtifactSink, input: unknown, output: string): Promise<Artifact | null> {
   const parsed = generatePresentationSchema.safeParse(input);
   if (!parsed.success) return null;
-  let result: { url?: string; slideCount?: number } = {};
+  let result: { url?: string; slideCount?: number; companyName?: string } = {};
   try {
     result = JSON.parse(output);
   } catch {
@@ -48,7 +48,8 @@ export async function savePresentationArtifact(sink: ArtifactSink, input: unknow
   const { title, slides, theme, companyName } = parsed.data;
   const content: PresentationContent = {
     title,
-    companyName: companyName ?? null,
+    // Navnet, PowerPoint-filen fik (modellens eller orgens), så webvisningen matcher filen.
+    companyName: result.companyName ?? companyName ?? null,
     theme,
     slides,
     slideCount: result.slideCount ?? slides.length + 1,

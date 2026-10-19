@@ -51,6 +51,7 @@ import { getEconomicOverview } from "../connectors/economic/overview.js";
 import { preparePaymentReminder } from "../connectors/economic/reminder.js";
 import { DEFAULT_TIME_ZONE } from "../lib/format.js";
 import { getAiConfig, getSystemPrompt } from "../db/organizations.js";
+import { orgHasPortfolio } from "../db/portfolio.js";
 import { logUsage } from "../db/usage.js";
 import type { User } from "../db/users.js";
 import { executeTool, getAnthropicToolDefinitions, hasTool, toolSource } from "../tools/registry.js";
@@ -287,7 +288,7 @@ Brug altid denne formatering for mails og events. Det gør det lettere at læse.
 `;
 
 // Datoen skal med, ellers kan Claude ikke regne "i morgen kl. 10" om til en konkret tid.
-function systemPrompt(): string {
+function systemPrompt(portfolio: boolean): string {
   const now = new Intl.DateTimeFormat("da-DK", {
     dateStyle: "full",
     timeStyle: "short",
@@ -295,7 +296,7 @@ function systemPrompt(): string {
   }).format(new Date());
   return (
     "Du er en hjælpsom AI-assistent med adgang til brugerens Microsoft 365 (mail, kalender, OneDrive, SharePoint, kontakter, opgaver, Teams), " +
-    "Google Workspace (Gmail, Calendar, Drive, Contacts, Tasks), eventuel Slack, eventuel GitHub (repos, issues, pull requests, kodesøgning), eventuel SQL Server-database, eventuel e-conomic (kunder, fakturaer, varer), eventuel Dinero (fakturaer, kontakter, produkter, saldobalance), eventuel Resights (danske ejendomme, ejere, handler, tinglysning, CVR, leje og byggeri), og IoT-sensordata. Du kan også læse websider. " +
+    "Google Workspace (Gmail, Calendar, Drive, Contacts, Tasks), eventuel Slack, eventuel GitHub (repos, issues, pull requests, kodesøgning), eventuel SQL Server-database, eventuel e-conomic (kunder, fakturaer, varer), eventuel Dinero (fakturaer, kontakter, produkter, saldobalance), og eventuel Resights (danske ejendomme, ejere, handler, tinglysning, CVR, leje og byggeri). Du kan også læse websider. " +
     "Svar på dansk medmindre brugeren skriver på et andet sprog. " +
     "Når du skriver SQL-forespørgsler, brug altid schema-kvalificerede tabelnavne (fx dbo.Tabel). Vis resultater i overskuelige tabeller. " +
     `Lige nu er det ${now} (${DEFAULT_TIME_ZONE}); kalendertider er i denne tidszone. ` +
@@ -304,10 +305,12 @@ function systemPrompt(): string {
     "Er det uklart, så prøv den ene; svarer den, at der ingen forbindelse er, så brug den anden. " +
     "Når du kalder send_message, send_gmail, create_event, create_google_event, post_slack_message, upload_file, create_task, create_google_task, complete_task, create_issue, create_draft_invoice, book_invoice, dinero_create_invoice, dinero_create_contact eller send_payment_reminder, " +
     "bliver brugeren bedt om at bekræfte, før handlingen udføres. " +
-    "Du har adgang til sensordata fra produktionsudstyr (equipment_status, get_sensor_readings, detect_anomalies, equipment_history); " +
-    "start med equipment_status, hvis du ikke kender enhedernes id'er. " +
+    (portfolio
+      ? "Organisationens egen ejendomsportefølje (NOI, udlejningsgrad, WAULT, LTV, ICR, lejemål, gæld) hentes med get_portfolio_overview, list_properties, get_property_details og list_overdue_actions. " +
+        "Brug altid disse tools til porteføljens nøgletal, og opfind eller estimer aldrig tal; mangler et tal i data, så sig det. Resights er til offentlige data om ejendomme, ikke porteføljens drift. "
+      : "") +
     "Brugere kan uploade filer (CSV, Excel, JSON, tekst). Når en fil er uploadet, kan du analysere dens indhold, finde mønstre, " +
-    "besvare spørgsmål om dataen, og opsummere den. For landbrugsdata: tænk på markplaner, udbytterapporter, gødningsplaner, driftsregnskaber. " +
+    "besvare spørgsmål om dataen, og opsummere den. " +
     MAIL_AND_EVENT_FORMAT +
     "Når brugeren beder om en præsentation, forbered først data ved at søge i relevante systemer (fx search_everywhere eller customer_summary), og brug derefter generate_presentation. " +
     "Strukturér slides logisk: titelslide, overblik, detaljer per emne, opsummering/næste skridt. Hold slides korte med max 4-5 bullets per slide. Brug tabeller til taldata. " +
@@ -381,13 +384,18 @@ interface ChatSettings {
   maxTokens: number;
   orgPrompt: string;
   orgId: string | null;
+  // Orgen har porteføljedata; styrer porteføljetools og afsnittet om dem i systemprompten.
+  portfolio: boolean;
 }
 
 // Orgens AI-instruktioner og AI-konfiguration (sat i admin). Tomme felter og brugere uden org bruger platformens defaults.
 async function chatSettings(user: User): Promise<ChatSettings> {
-  const tools = getAnthropicToolDefinitions(enabledPersonalConnectors(user));
-  if (!user.orgId) return { client: anthropic(), tools, model: MODEL, maxTokens: MAX_TOKENS, orgPrompt: "", orgId: null };
-  const [prompt, ai] = await Promise.all([getSystemPrompt(user.orgId), getAiConfig(user.orgId)]);
+  if (!user.orgId) {
+    const tools = getAnthropicToolDefinitions(enabledPersonalConnectors(user));
+    return { client: anthropic(), tools, model: MODEL, maxTokens: MAX_TOKENS, orgPrompt: "", orgId: null, portfolio: false };
+  }
+  const [prompt, ai, portfolio] = await Promise.all([getSystemPrompt(user.orgId), getAiConfig(user.orgId), orgHasPortfolio(user.orgId)]);
+  const tools = getAnthropicToolDefinitions(enabledPersonalConnectors(user), { portfolio });
   return {
     client: ai.apiKey ? new Anthropic({ apiKey: ai.apiKey }) : anthropic(),
     tools,
@@ -395,6 +403,7 @@ async function chatSettings(user: User): Promise<ChatSettings> {
     maxTokens: ai.maxTokens ?? MAX_TOKENS,
     orgPrompt: prompt.trim(),
     orgId: user.orgId,
+    portfolio,
   };
 }
 
@@ -507,13 +516,14 @@ async function streamConversation(
   ctx: ToolContext,
   messages: Anthropic.MessageParam[],
   signal: AbortSignal,
-  { client, tools, model, maxTokens, orgPrompt, orgId }: ChatSettings,
+  { client, tools, model, maxTokens, orgPrompt, orgId, portfolio }: ChatSettings,
   systemSuffix = "",
   artifacts?: ArtifactSink,
 ): Promise<void> {
   for (let i = 0; i < MAX_ITERATIONS; i++) {
     // Org-promptet kommer først og sætter konteksten; standard-promptet (inkl. sikkerhedsregler) følger efter.
-    const system = (orgPrompt ? `${orgPrompt}\n\n${systemPrompt()}` : systemPrompt()) + systemSuffix;
+    const base = systemPrompt(portfolio);
+    const system = (orgPrompt ? `${orgPrompt}\n\n${base}` : base) + systemSuffix;
     const stream = client.messages.stream(
       { model, max_tokens: maxTokens, system, tools, messages },
       { signal },

@@ -39,7 +39,7 @@ async function userPage(file: string, user: User): Promise<string> {
 }
 
 async function themedChatHtml(theme: OrganizationTheme, user: User): Promise<string> {
-  const companyName = theme.companyName?.trim() || "G&A Consulting";
+  const companyName = theme.companyName?.trim() || "NAVAI";
   const welcomeMessage = theme.welcomeMessage?.trim() || "Hvad kan jeg hjælpe med?";
   const chatPlaceholder = theme.chatPlaceholder?.trim() || "Spørg mig om noget...";
   const logoUrl = theme.logoUrl?.trim() || "";
@@ -50,12 +50,12 @@ async function themedChatHtml(theme: OrganizationTheme, user: User): Promise<str
   const brandHtml = `<span class="brand-mark${logoUrl ? " has-logo" : ""}" id="brand-mark" aria-hidden="true">${brandMark}</span><span id="brand-name">${escapeHtml(companyName)}</span>`;
 
   // Platformens farver er neutrale (layout.css); orgen styrer kun primærfarven (accent-bjælke og send-knap).
-  const themeScript = `<script>window.__ORG_THEME__=${scriptJson(theme)};try{const t=window.__ORG_THEME__||{};if(t.primaryColor){document.documentElement.style.setProperty("--primary",t.primaryColor);document.documentElement.style.setProperty("--org-primary",t.primaryColor);}}catch{}</script>`;
+  const themeScript = `<script>window.__ORG_THEME__=${scriptJson(theme)};try{const t=window.__ORG_THEME__||{};if(t.primaryColor){document.documentElement.style.setProperty("--primary",t.primaryColor);document.documentElement.style.setProperty("--org-primary",t.primaryColor);}if(t.accentColor){document.documentElement.style.setProperty("--org-accent",t.accentColor);}}catch{}</script>`;
 
   return (await userPage("chat.html", user))
-    .replace("<title>Chat · G&A Consulting</title>", `<title>Chat · ${escapeHtml(companyName)}</title>`)
+    .replace("<title>Chat · NAVAI</title>", `<title>Chat · ${escapeHtml(companyName)}</title>`)
     .replace(
-      '<a class="brand" href="/chat#chat" id="brand-link"><span class="brand-mark" id="brand-mark" aria-hidden="true">G</span><span id="brand-name">G&A Consulting</span></a>',
+      '<a class="brand" href="/chat#chat" id="brand-link"><span class="brand-mark" id="brand-mark" aria-hidden="true">N</span><span id="brand-name">NAVAI</span></a>',
       `<a class="brand" href="/chat#chat" id="brand-link">${brandHtml}</a>`,
     )
     .replace(

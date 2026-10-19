@@ -3,7 +3,7 @@ const ROLE_NAMES = { platform_admin: "Platform admin", org_admin: "Org admin", u
 const PLAN_NAMES = { trial: "Trial", starter: "Starter", professional: "Professional", enterprise: "Enterprise" };
 const CONNECTOR_NAMES = { sql_server: "SQL Server", outlook_shared: "Delt Outlook", slack_shared: "Delt Slack", custom_api: "Custom API" };
 const DEFAULT_THEME = {
-  companyName: "G&A Consulting",
+  companyName: "NAVAI",
   logoUrl: "",
   primaryColor: "#6b9e8a",
   accentColor: "#6b9e8a",

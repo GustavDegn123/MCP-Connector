@@ -1,128 +1,207 @@
 // Rapporter-modulet: liste over auto-genererede rapporter og en rapportvisning.
-// Indtil videre mock-data til demoen (ingen backend). navigation.js kalder initReports(section) første gang
+// Rapporterne bygges af orgens porteføljedata (/api/reports/portfolio). navigation.js kalder initReports(section) første gang
 // modulet vises; en åben rapport ligger i hashen (#reports/<id>), så browserens tilbage-knap virker.
 
 const REPORT_TYPES = { portfolio: "Portefølje", investor: "Investor", esg: "ESG", quarter: "Kvartal" };
 const REPORT_ICONS = { portfolio: "bar-chart-3", investor: "trending-up", esg: "leaf", quarter: "calendar-range" };
 
-// Fælles nøgletal og ejendomme for porteføljen; de enkelte rapporter vinkler dem forskelligt.
-const PORTFOLIO_KPIS = [
-  { label: "NOI", value: "42,3", unit: "mio. DKK", note: "Løbende 12 mdr." },
-  { label: "Udlejningsgrad", value: "94,2", unit: "%", note: "+1,1 pp. år/år" },
-  { label: "WAULT", value: "4,7", unit: "år", note: "Vægtet efter leje" },
-  { label: "LTV", value: "62,1", unit: "%", note: "Mål: under 65 %" },
-  { label: "ICR", value: "2,8", unit: "x", note: "Covenant: 1,8x" },
-];
-const TOP_PROPERTIES = {
-  title: "Top 5 ejendomme efter NOI",
-  columns: ["Ejendom", "Type", "Areal", "NOI", "Udlejning"],
-  numeric: [false, false, true, true, true],
-  rows: [
-    ["Nørrebrogade 42, København N", "Bolig", "8.420 m²", "6,8 mio.", "97,1 %"],
-    ["Strandvejen 118, Hellerup", "Kontor", "6.150 m²", "5,9 mio.", "92,4 %"],
-    ["Åboulevarden 23, Aarhus C", "Kombineret", "7.300 m²", "5,1 mio.", "95,8 %"],
-    ["Vesterbrogade 76, København V", "Bolig", "5.640 m²", "4,6 mio.", "98,3 %"],
-    ["Havnegade 9, Odense C", "Kontor", "4.980 m²", "3,7 mio.", "89,6 %"],
-  ],
-};
-const QUARTERLY_NOI = {
-  title: "NOI pr. kvartal",
-  unit: "mio. DKK",
-  points: [["Q4 2025", 10.2], ["Q1 2026", 10.4], ["Q2 2026", 10.7], ["Q3 2026", 11.0]],
-};
+// ---------- Rapporter bygget af porteføljedata (/api/reports/portfolio; alle beløb i DKK) ----------
+// Samme tal som porteføljetools i chatten. Teksterne i executive summary skrives ud fra tallene, så de altid passer.
 
-const REPORTS = [
-  {
-    id: "portefoljeoversigt-q3-2026",
-    title: "Porteføljeoversigt Q3 2026",
+const COUNTRY_NAMES = { DK: "Danmark", SE: "Sverige", DE: "Tyskland" };
+const TYPE_NAMES = { kontor: "Kontor", bolig: "Bolig", retail: "Retail", logistik: "Logistik" };
+// Udlejningsgrad under denne nævnes som tomgang i teksten.
+const LOW_OCCUPANCY = 0.9;
+const QUARTER_PERIODS = { Q1: ["1. januar", "31. marts"], Q2: ["1. april", "30. juni"], Q3: ["1. juli", "30. september"], Q4: ["1. oktober", "31. december"] };
+
+const oneDecimal = new Intl.NumberFormat("da-DK", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const wholeNumber = new Intl.NumberFormat("da-DK", { maximumFractionDigits: 0 });
+const mio = (amount) => oneDecimal.format(amount / 1e6);
+const pct = (ratio) => (ratio == null ? "–" : oneDecimal.format(ratio * 100));
+const dec = (value) => (value == null ? "–" : oneDecimal.format(value));
+const sqm = (value) => `${wholeNumber.format(value)} m²`;
+const signedPct = (ratio) => `${ratio >= 0 ? "+" : "−"}${oneDecimal.format(Math.abs(ratio) * 100)} %`;
+// "2026-Q3" → "Q3 2026"
+const quarterLabel = (quarter) => quarter.replace(/^(\d{4})-(Q\d)$/, "$2 $1");
+const monthYear = (iso) => new Intl.DateTimeFormat("da-DK", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
+// "Danmark, Sverige og Tyskland"
+const listText = (items) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} og ${items.at(-1)}`);
+
+function quarterPeriod(quarter) {
+  const [, year, q] = quarter.match(/^(\d{4})-(Q\d)$/) || [];
+  const range = QUARTER_PERIODS[q];
+  return range ? `${range[0]} – ${range[1]} ${year}` : quarterLabel(quarter);
+}
+
+function quarterRange(quarters) {
+  if (!quarters.length) return "";
+  if (quarters.length === 1) return quarterLabel(quarters[0]);
+  const first = quarterLabel(quarters[0]);
+  const last = quarterLabel(quarters.at(-1));
+  // "Q1–Q3 2026" inden for samme år, ellers "Q4 2025 – Q3 2026"
+  return first.slice(3) === last.slice(3) ? `${first.slice(0, 2)}–${last}` : `${first} – ${last}`;
+}
+
+const noiChart = (title, quarterly) => ({ title, unit: "mio. DKK", points: quarterly.map((q) => [quarterLabel(q.quarter), q.noi / 1e6]) });
+
+function portfolioKpiCards(k) {
+  const vacant = k.area_sqm - k.leased_sqm;
+  return [
+    { label: "NOI", value: mio(k.noi), unit: "mio. DKK", note: `Annualiseret, ${quarterRange(k.noi_quarters)}` },
+    { label: "Udlejningsgrad", value: pct(k.occupancy), unit: "%", note: vacant > 0 ? `${sqm(vacant)} ledigt` : "Fuldt udlejet" },
+    { label: "WAULT", value: dec(k.wault), unit: "år", note: "Vægtet efter leje" },
+    { label: "LTV", value: pct(k.ltv), unit: "%", note: `Gæld ${mio(k.debt)} mio. DKK` },
+    { label: "ICR", value: dec(k.icr), unit: "x", note: `Renter ${mio(k.annual_interest)} mio. DKK/år` },
+  ];
+}
+
+// Første tidsbegrænsede lejemål, der udløber efter opgørelsesdatoen.
+function nextExpiry(properties, asOf) {
+  return properties
+    .flatMap((p) => p.leases.filter((l) => l.lease_end && l.lease_end >= asOf).map((l) => ({ ...l, property: p })))
+    .sort((a, b) => a.lease_end.localeCompare(b.lease_end))[0];
+}
+
+function buildReports(data, company) {
+  const k = data.kpis;
+  const props = [...data.properties].sort((a, b) => b.noi - a.noi);
+  const quarters = data.quarterly_noi;
+  const last = quarters.at(-1);
+  const prev = quarters.at(-2);
+  const lastQuarter = last?.quarter ?? "";
+  const lastLabel = quarterLabel(lastQuarter);
+  const n = k.property_count;
+  const countries = listText([...new Set(props.map((p) => p.country))].map((c) => COUNTRY_NAMES[c] ?? c));
+  const low = props.filter((p) => p.occupancy < LOW_OCCUPANCY).sort((a, b) => a.occupancy - b.occupancy);
+  const expiry = nextExpiry(props, data.as_of);
+  const reports = [];
+
+  // Porteføljeoversigt
+  reports.push({
+    id: `portefoljeoversigt-${lastQuarter.toLowerCase()}`,
+    title: `Porteføljeoversigt ${lastLabel}`,
     type: "portfolio",
-    status: "ready",
-    date: "2026-10-14",
-    period: "1. juli – 30. september 2026",
+    date: data.as_of,
+    period: quarterPeriod(lastQuarter),
     summary: [
-      "Porteføljen leverede et NOI på 42,3 mio. DKK over de seneste 12 måneder, en stigning på 6,8 % år/år, drevet af genudlejning til højere lejeniveauer i København og færre tomgangsmåneder.",
-      "Udlejningsgraden steg til 94,2 %. Tomgangen er koncentreret i to kontorejendomme i Odense og Hellerup, hvor der er indgået to nye lejeaftaler med indflytning i Q1 2027.",
-      "Belåningsgraden (LTV) er 62,1 % og ligger inden for målet på under 65 %. Rentedækningen (ICR) på 2,8x giver god afstand til bankernes covenant på 1,8x.",
+      `Porteføljen består af ${n} ejendomme i ${countries} med en samlet markedsværdi på ${mio(k.market_value)} mio. DKK. ` +
+        `Det annualiserede NOI er ${mio(k.noi)} mio. DKK baseret på ${quarterRange(k.noi_quarters)}` +
+        (prev ? `, og NOI i ${lastLabel} var ${mio(last.noi)} mio. DKK (${signedPct(last.noi / prev.noi - 1)} mod ${quarterLabel(prev.quarter)}).` : "."),
+      `Udlejningsgraden er ${pct(k.occupancy)} % (${sqm(k.leased_sqm)} af ${sqm(k.area_sqm)}). ` +
+        (low.length
+          ? `Tomgangen er koncentreret i ${listText(low.map((p) => `${p.name} (${pct(p.occupancy)} %)`))} med i alt ${sqm(k.area_sqm - k.leased_sqm)} ledigt.`
+          : `Alle ejendomme har en udlejningsgrad på mindst ${pct(LOW_OCCUPANCY)} %.`),
+      `Belåningsgraden (LTV) er ${pct(k.ltv)} %, og rentedækningen (ICR) er ${dec(k.icr)}x. WAULT er ${dec(k.wault)} år` +
+        (expiry ? `; næste lejeudløb er ${expiry.tenant_name} i ${expiry.property.name} i ${monthYear(expiry.lease_end)}.` : "."),
     ],
-    kpis: PORTFOLIO_KPIS,
-    table: TOP_PROPERTIES,
-    chart: QUARTERLY_NOI,
-  },
-  {
-    id: "investorrapport-kartago-fund-i",
-    title: "Investorrapport — Kartago Fund I",
+    kpis: portfolioKpiCards(k),
+    chart: noiChart("NOI pr. kvartal", quarters),
+    table: {
+      title: "Ejendomme efter NOI",
+      columns: ["Ejendom", "Type", "Areal", "NOI", "Udlejning"],
+      numeric: [false, false, true, true, true],
+      rows: props.map((p) => [`${p.name}, ${p.city}`, TYPE_NAMES[p.property_type] ?? p.property_type, sqm(p.area_sqm), `${mio(p.noi)} mio.`, `${pct(p.occupancy)} %`]),
+    },
+  });
+
+  // Investorrapport
+  const byValue = [...props].sort((a, b) => b.market_value - a.market_value);
+  const rate = k.debt > 0 ? k.annual_interest / k.debt : null;
+  reports.push({
+    id: `investorrapport-${lastQuarter.toLowerCase()}`,
+    title: `Investorrapport — ${company}`,
     type: "investor",
-    status: "ready",
-    date: "2026-10-10",
-    period: "Q3 2026",
+    date: data.as_of,
+    period: lastLabel,
     summary: [
-      "Kartago Fund I har 18 ejendomme under forvaltning med en samlet markedsværdi på 1,24 mia. DKK. Fonden leverede et NOI på 42,3 mio. DKK over de seneste 12 måneder.",
-      "Kvartalets afkast til investorerne var 2,1 % (8,6 % annualiseret), over budgettet på 7,5 %. Udlodningen for Q3 er fastsat til 1,4 mio. DKK.",
-      "Der er ingen covenant-brud. Refinansieringen af Strandvejen 118 er afsluttet med fast rente frem til 2031.",
-    ],
-    kpis: PORTFOLIO_KPIS,
-    table: TOP_PROPERTIES,
-    chart: QUARTERLY_NOI,
-  },
-  {
-    id: "esg-rapport-2026",
-    title: "ESG Rapport 2026",
-    type: "esg",
-    status: "generating",
-    date: "2026-10-14",
-  },
-  {
-    id: "maanedlig-performance-september-2026",
-    title: "Månedlig Performance — September 2026",
-    type: "quarter",
-    status: "ready",
-    date: "2026-10-01",
-    period: "September 2026",
-    summary: [
-      "September lukkede med en lejeindtægt på 4,1 mio. DKK, 2,3 % over budget. Driftsomkostningerne lå på budget efter lavere energiudgifter i boligejendommene.",
-      "Der blev indgået tre nye lejeaftaler (1.240 m²) og opsagt én (310 m²), hvilket løfter udlejningsgraden med 0,4 pp. til 94,2 %.",
-      "Restancer over 30 dage udgør 0,8 % af den årlige leje. To lejere er i dialog om afdragsordninger.",
-    ],
-    kpis: PORTFOLIO_KPIS,
-    table: TOP_PROPERTIES,
-    chart: QUARTERLY_NOI,
-  },
-  {
-    id: "norrebrogade-42-asset-summary",
-    title: "Nørrebrogade 42 — Asset Summary",
-    type: "portfolio",
-    status: "ready",
-    date: "2026-10-12",
-    period: "Status pr. 30. september 2026",
-    summary: [
-      "Nørrebrogade 42 er porteføljens største ejendom målt på NOI: 64 boliglejemål og 3 erhvervslejemål i stueetagen på i alt 8.420 m².",
-      "NOI udgjorde 6,8 mio. DKK over de seneste 12 måneder. Udlejningsgraden er 97,1 % med to ledige boliger, som er genudlejet med indflytning 1. november.",
-      "Facaderenoveringen afsluttes i Q4 2026 inden for budgettet på 3,2 mio. DKK. Energimærket forventes forbedret fra D til C.",
+      `${company} har ${n} ejendomme under forvaltning med en samlet markedsværdi på ${mio(k.market_value)} mio. DKK og et annualiseret NOI på ${mio(k.noi)} mio. DKK, ` +
+        `svarende til et NOI-afkast på ${pct(k.noi / k.market_value)} % af markedsværdien.`,
+      `Den samlede gæld er ${mio(k.debt)} mio. DKK fordelt på ${k.loan_count} lån` + (rate !== null ? ` med en vægtet rente på ${dec(rate * 100)} %` : "") +
+        `. Det giver en LTV på ${pct(k.ltv)} % og en ICR på ${dec(k.icr)}x.`,
+      `Den årlige leje fra aktive lejemål er ${mio(k.annual_rent)} mio. DKK, udlejningsgraden er ${pct(k.occupancy)} %, og lejemålenes vægtede restløbetid (WAULT) er ${dec(k.wault)} år.`,
     ],
     kpis: [
-      { label: "NOI", value: "6,8", unit: "mio. DKK", note: "Løbende 12 mdr." },
-      { label: "Udlejningsgrad", value: "97,1", unit: "%", note: "2 ledige lejemål" },
-      { label: "WAULT", value: "3,9", unit: "år", note: "Erhvervslejemål" },
-      { label: "LTV", value: "58,4", unit: "%", note: "Realkredit, fast rente" },
-      { label: "ICR", value: "3,1", unit: "x", note: "Covenant: 1,8x" },
+      { label: "Markedsværdi", value: mio(k.market_value), unit: "mio. DKK", note: `${n} ejendomme` },
+      { label: "NOI", value: mio(k.noi), unit: "mio. DKK", note: `Annualiseret, ${quarterRange(k.noi_quarters)}` },
+      { label: "NOI-afkast", value: pct(k.noi / k.market_value), unit: "%", note: "NOI / markedsværdi" },
+      { label: "LTV", value: pct(k.ltv), unit: "%", note: `Gæld ${mio(k.debt)} mio. DKK` },
+      { label: "ICR", value: dec(k.icr), unit: "x", note: `Renter ${mio(k.annual_interest)} mio. DKK/år` },
     ],
+    chart: noiChart("NOI pr. kvartal", quarters),
     table: {
-      title: "Største lejemål efter årlig leje",
-      columns: ["Lejer", "Type", "Areal", "Årlig leje", "Udløb"],
+      title: "Ejendomme efter markedsværdi",
+      columns: ["Ejendom", "Land", "Markedsværdi", "LTV", "ICR"],
       numeric: [false, false, true, true, true],
-      rows: [
-        ["Netto (Salling Group)", "Detail", "620 m²", "1,1 mio.", "2031"],
-        ["Apotek Nørrebro", "Detail", "180 m²", "0,4 mio.", "2029"],
-        ["Café Ravnsborg", "Restauration", "140 m²", "0,3 mio.", "2028"],
-        ["Bolig 4. th.", "Bolig", "112 m²", "0,2 mio.", "Løbende"],
-        ["Bolig 5. tv.", "Bolig", "108 m²", "0,2 mio.", "Løbende"],
-      ],
+      rows: byValue.map((p) => [`${p.name}, ${p.city}`, COUNTRY_NAMES[p.country] ?? p.country, `${mio(p.market_value)} mio.`, `${pct(p.ltv)} %`, `${dec(p.icr)}x`]),
     },
-    chart: { title: "NOI pr. kvartal", unit: "mio. DKK", points: [["Q4 2025", 1.6], ["Q1 2026", 1.7], ["Q2 2026", 1.7], ["Q3 2026", 1.8]] },
-  },
-];
+  });
 
-const FILTERS = [["all", "Alle"], ...Object.entries(REPORT_TYPES)];
+  // Kvartalsrapport: NOI-udviklingen pr. ejendom
+  if (quarters.length > 1) {
+    const first = quarters[0];
+    const lastNoi = (p) => p.quarterly_noi.at(-1)?.noi ?? 0;
+    const contributors = [...props].sort((a, b) => lastNoi(b) - lastNoi(a));
+    reports.push({
+      id: `kvartalsrapport-${lastQuarter.toLowerCase()}`,
+      title: `Kvartalsrapport ${lastLabel}`,
+      type: "quarter",
+      date: data.as_of,
+      period: quarterRange(quarters.map((q) => q.quarter)),
+      summary: [
+        `NOI gik fra ${mio(first.noi)} mio. DKK i ${quarterLabel(first.quarter)} til ${mio(last.noi)} mio. DKK i ${lastLabel} (${signedPct(last.noi / first.noi - 1)}).`,
+        `${contributors[0].name} bidrog mest i ${lastLabel} med ${mio(lastNoi(contributors[0]))} mio. DKK` +
+          (contributors[1] ? `, efterfulgt af ${contributors[1].name} med ${mio(lastNoi(contributors[1]))} mio. DKK.` : "."),
+        `Tallene dækker alle ${n} ejendomme. Svenske og tyske beløb er omregnet til DKK.`,
+      ],
+      kpis: portfolioKpiCards(k),
+      chart: noiChart("NOI pr. kvartal", quarters),
+      table: {
+        title: "NOI pr. ejendom og kvartal (mio. DKK)",
+        columns: ["Ejendom", ...quarters.map((q) => quarterLabel(q.quarter))],
+        numeric: [false, ...quarters.map(() => true)],
+        rows: props.map((p) => [p.name, ...quarters.map((q) => mio(p.quarterly_noi.find((x) => x.quarter === q.quarter)?.noi ?? 0))]),
+      },
+    });
+  }
+
+  // Asset summary for ejendommen med størst NOI
+  const top = props[0];
+  if (top) {
+    const vacant = top.area_sqm - top.leased_sqm;
+    const type = (TYPE_NAMES[top.property_type] ?? top.property_type).toLowerCase();
+    reports.push({
+      id: `asset-summary-${top.id}`,
+      title: `${top.name} — Asset Summary`,
+      type: "portfolio",
+      date: data.as_of,
+      period: `Status pr. ${formatReportDate(data.as_of)}`,
+      summary: [
+        `${top.name} er porteføljens største ejendom målt på NOI: en ${type}ejendom i ${top.city} på ${sqm(top.area_sqm)} med ${top.leases.length} lejemål.`,
+        `NOI udgør ${mio(top.noi)} mio. DKK annualiseret. Udlejningsgraden er ${pct(top.occupancy)} %` +
+          (vacant > 0 ? `, og ${sqm(vacant)} er ledigt.` : ", og ejendommen er fuldt udlejet."),
+        `LTV er ${pct(top.ltv)} % og ICR ${dec(top.icr)}x.` + (top.wault != null ? ` WAULT er ${dec(top.wault)} år.` : ""),
+      ],
+      kpis: [
+        { label: "NOI", value: mio(top.noi), unit: "mio. DKK", note: "Annualiseret" },
+        { label: "Udlejningsgrad", value: pct(top.occupancy), unit: "%", note: vacant > 0 ? `${sqm(vacant)} ledigt` : "Fuldt udlejet" },
+        { label: "WAULT", value: dec(top.wault), unit: "år", note: "Vægtet efter leje" },
+        { label: "LTV", value: pct(top.ltv), unit: "%", note: `Gæld ${mio(top.debt)} mio. DKK` },
+        { label: "ICR", value: dec(top.icr), unit: "x", note: "NOI / renter" },
+      ],
+      chart: noiChart("NOI pr. kvartal", top.quarterly_noi),
+      table: {
+        title: "Lejemål efter årlig leje",
+        columns: ["Lejer", "Areal", "Årlig leje", "Udløb"],
+        numeric: [false, true, true, true],
+        rows: [...top.leases].sort((a, b) => b.annual_rent - a.annual_rent)
+          .map((l) => [l.tenant_name, sqm(l.leased_sqm), `${mio(l.annual_rent)} mio.`, l.lease_end ? l.lease_end.slice(0, 4) : "Løbende"]),
+      },
+    });
+  }
+
+  return reports.map((r) => ({ status: "ready", ...r }));
+}
+
 
 function formatReportDate(iso) {
   return new Intl.DateTimeFormat("da-DK", { day: "numeric", month: "short", year: "numeric" }).format(new Date(`${iso}T12:00:00`)).replace(/([a-zæøå])\./, "$1");
@@ -141,8 +220,8 @@ function initReports(section) {
     i.setAttribute("aria-hidden", "true");
     return i;
   };
-  const companyName = () => window.__ORG_THEME__?.companyName?.trim() || "Kartago Capital";
   const brandName = () => document.getElementById("brand-name").textContent;
+  const companyName = () => window.__ORG_THEME__?.companyName?.trim() || brandName();
 
   section.innerHTML = `
     <header class="topbar module-topbar">
@@ -154,6 +233,9 @@ function initReports(section) {
     <div class="module-scroll reports" id="reports-scroll"></div>`;
   const scroll = section.querySelector("#reports-scroll");
   let filter = "all";
+  // null = henter endnu; [] = ingen porteføljedata (eller fejl, se loadError).
+  let reports = null;
+  let loadError = false;
 
   // ---------- Liste ----------
 
@@ -164,7 +246,9 @@ function initReports(section) {
     const chips = el("div", "report-filters");
     chips.setAttribute("role", "group");
     chips.setAttribute("aria-label", "Filtrér rapporter");
-    for (const [key, label] of FILTERS) {
+    // Kun filtre for de typer, der findes rapporter af.
+    const types = Object.entries(REPORT_TYPES).filter(([key]) => reports.some((r) => r.type === key));
+    for (const [key, label] of [["all", "Alle"], ...types]) {
       const chip = el("button", "report-filter", label);
       chip.type = "button";
       chip.setAttribute("aria-pressed", String(key === filter));
@@ -176,11 +260,12 @@ function initReports(section) {
     }
 
     const grid = el("ul", "report-grid");
-    const visible = REPORTS.filter((r) => filter === "all" || r.type === filter);
+    const visible = reports.filter((r) => filter === "all" || r.type === filter);
     for (const report of visible) grid.append(card(report));
 
-    const empty = el("p", "reports-empty", "Ingen rapporter af denne type endnu.");
+    const empty = el("p", "reports-empty", reports.length ? "Ingen rapporter af denne type endnu." : "Der er ingen porteføljedata for din organisation endnu.");
     empty.hidden = visible.length > 0;
+    if (!reports.length) chips.hidden = true;
     scroll.replaceChildren(head, chips, grid, empty);
     renderIcons();
   }
@@ -318,7 +403,7 @@ function initReports(section) {
     kpis.append(kpiGrid);
 
     const footer = el("footer", "report-footer");
-    footer.append(el("span", "", "Genereret automatisk af G&A Consulting platformen"), el("span", "", formatReportDate(report.date)));
+    footer.append(el("span", "", "Genereret automatisk af NAVAI"), el("span", "", formatReportDate(report.date)));
 
     const body = el("div", "report-body");
     body.append(summary, kpis, chart(report.chart), table(report.table));
@@ -329,10 +414,21 @@ function initReports(section) {
 
   // ---------- Routing inden for modulet ----------
 
+  function renderStatus(text) {
+    const head = el("div", "reports-head");
+    head.append(el("h2", "reports-title", "Rapporter"), el("p", "reports-subtitle", "Automatisk genererede rapporter på tværs af din portefølje"));
+    scroll.replaceChildren(head, el("p", "reports-empty", text));
+  }
+
   function route() {
     const [module, id] = window.location.hash.replace(/^#/, "").split("/");
     if (module !== "reports") return;
-    const report = id && REPORTS.find((r) => r.id === decodeURIComponent(id) && r.status === "ready");
+    if (reports === null) {
+      renderStatus(loadError ? "Rapporterne kunne ikke hentes. Prøv igen om lidt." : "Henter rapporter…");
+      document.title = `Rapporter · ${brandName()}`;
+      return;
+    }
+    const report = id && reports.find((r) => r.id === decodeURIComponent(id) && r.status === "ready");
     if (report) {
       renderReport(report);
       document.title = `${report.title} · ${brandName()}`;
@@ -343,6 +439,21 @@ function initReports(section) {
     scroll.scrollTop = 0;
   }
 
+  async function load() {
+    try {
+      const res = await fetch("/api/reports/portfolio");
+      if (res.status === 401) return void (window.location.href = "/login");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      reports = data.kpis ? buildReports(data, companyName()) : [];
+    } catch (err) {
+      console.error("Kunne ikke hente porteføljedata til rapporter:", err);
+      loadError = true;
+    }
+    route();
+  }
+
   window.addEventListener("hashchange", route);
   route();
+  load();
 }

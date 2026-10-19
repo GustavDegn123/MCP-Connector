@@ -28,6 +28,7 @@ import { crossSystemTools } from "../connectors/cross-system/tools.js";
 import { presentationTools } from "../connectors/presentations/tools.js";
 import { connectionTools } from "../connectors/connections/tools.js";
 import { auditTools } from "../connectors/audit/tools.js";
+import { portfolioTools } from "../connectors/portfolio/tools.js";
 import { auditToolCall, isAudited } from "./audit.js";
 import { sourceLabel } from "./sources.js";
 import type { ConnectorTool, ToolContext } from "./types.js";
@@ -45,6 +46,7 @@ const toolGroups: [connector: string, tools: ConnectorTool[]][] = [
   ["economic", economicTools],
   ["dinero", dineroTools],
   ["resights", resightsTools],
+  ["portfolio", portfolioTools],
   ["web", webTools],
   ["iot", iotTools],
   ["files", fileTools],
@@ -58,10 +60,19 @@ export const allTools: ConnectorTool[] = toolGroups.flatMap(([connector, tools])
 
 const toolsByName = new Map(allTools.map((tool) => [tool.name, tool]));
 
-// Tools brugeren må se: personlige connectors som organisationen har slået fra, vises slet ikke for Claude.
-// (Kørslen tjekker det også, så et kald til et skjult tool stadig afvises.)
-export function toolsFor(enabled: readonly PersonalConnector[]): ConnectorTool[] {
-  return allTools.filter((tool) => !isPersonalConnector(tool.connector) || enabled.includes(tool.connector));
+// Hvad brugerens org har adgang til ud over de personlige connectors.
+export interface ToolAccess {
+  // Orgen har porteføljedata (db/portfolio.ts: orgHasPortfolio).
+  portfolio?: boolean;
+}
+
+// Tools brugeren må se: personlige connectors som organisationen har slået fra, vises slet ikke for Claude,
+// og porteføljetools kun for orgs med porteføljedata. (Kørslen tjekker det også, så et kald til et skjult tool stadig afvises.)
+export function toolsFor(enabled: readonly PersonalConnector[], access: ToolAccess = {}): ConnectorTool[] {
+  return allTools.filter((tool) => {
+    if (tool.connector === "portfolio") return access.portfolio === true;
+    return !isPersonalConnector(tool.connector) || enabled.includes(tool.connector);
+  });
 }
 
 export function hasTool(name: string): boolean {
@@ -99,8 +110,8 @@ const anthropicDefinitions = new Map(
   }),
 );
 
-export function getAnthropicToolDefinitions(enabled: readonly PersonalConnector[]): Anthropic.Tool[] {
-  return toolsFor(enabled).map((tool) => anthropicDefinitions.get(tool.name)!);
+export function getAnthropicToolDefinitions(enabled: readonly PersonalConnector[], access: ToolAccess = {}): Anthropic.Tool[] {
+  return toolsFor(enabled, access).map((tool) => anthropicDefinitions.get(tool.name)!);
 }
 
 // --- MCP-registrering ---
@@ -116,8 +127,8 @@ function userIdFrom(ctx: { http?: { authInfo?: AuthInfo } }): string {
   return userId;
 }
 
-export function registerMcpTools(server: McpServer, enabled: readonly PersonalConnector[]): void {
-  for (const tool of toolsFor(enabled)) {
+export function registerMcpTools(server: McpServer, enabled: readonly PersonalConnector[], access: ToolAccess = {}): void {
+  for (const tool of toolsFor(enabled, access)) {
     if (tool.chatOnly) continue;
     server.registerTool(
       tool.name,

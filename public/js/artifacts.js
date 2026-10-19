@@ -166,7 +166,8 @@ const artifacts = (() => {
   // --- Grafer (Chart.js, indlæses først når en graf vises) ---
 
   const CHART_JS_URL = "https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js";
-  // Samme palette og regel som PowerPoint-filen (presentations/tools.ts): orgens primærfarve forrest.
+  // Samme farveregel som PowerPoint-filen (chartPalette i presentations/tools.ts): orgens primær- og accentfarve,
+  // ellers platformens standard. Modellens farvevalg (dataset.color i ældre præsentationer) ignoreres.
   const CHART_PALETTE = ["#6b9e8a", "#1e3a2f", "#e8dcc8", "#4a7a68", "#2d5a47", "#c4b5a0"];
   // Mørke slides: samme farver, men de lyse først; de mørkeste grønne forsvinder ellers mod baggrunden.
   const CHART_PALETTE_DARK = ["#6b9e8a", "#e8dcc8", "#4a7a68", "#c4b5a0", "#2d5a47", "#1e3a2f"];
@@ -202,16 +203,32 @@ const artifacts = (() => {
     return datasets.length ? { ...chart, datasets } : null;
   }
 
+  const orgColor = (name) => {
+    const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return HEX.test(value) ? `#${value.replace(/^#/, "").toLowerCase()}` : null;
+  };
+
+  // Blander to hex-farver; t = 0 giver a, t = 1 giver b.
+  function mix(a, b, t) {
+    const channel = (c, i) => parseInt(c.slice(1 + i, 3 + i), 16);
+    return `#${[0, 2, 4].map((i) => Math.round(channel(a, i) + (channel(b, i) - channel(a, i)) * t).toString(16).padStart(2, "0")).join("")}`;
+  }
+
   function chartPalette(theme) {
     const base = theme === "dark" ? CHART_PALETTE_DARK : CHART_PALETTE;
-    const primary = getComputedStyle(document.documentElement).getPropertyValue("--org-primary").trim();
-    if (!HEX.test(primary)) return base;
-    const first = `#${primary.replace(/^#/, "").toLowerCase()}`;
-    return [first, ...base.filter((c) => c !== first)].slice(0, base.length);
+    const primary = orgColor("--org-primary");
+    const accent = orgColor("--org-accent");
+    if (!primary || !accent) {
+      const first = theme === "dark" ? accent ?? primary : primary ?? accent;
+      return first ? [first, ...base.filter((c) => c !== first)].slice(0, base.length) : base;
+    }
+    return theme === "dark"
+      ? [accent, mix(accent, primary, 0.45), mix(primary, "#ffffff", 0.45), mix(accent, "#000000", 0.3), mix(accent, primary, 0.7), mix(primary, "#ffffff", 0.2)]
+      : [primary, mix(primary, accent, 0.5), mix(accent, "#000000", 0.35), mix(primary, "#ffffff", 0.4), accent, mix(primary, accent, 0.25)];
   }
 
   const isRound = (chart) => chart.type === "pie" || chart.type === "doughnut";
-  const seriesColor = (dataset, i, palette) => (HEX.test(dataset.color || "") ? `#${dataset.color.replace(/^#/, "")}` : palette[i % palette.length]);
+  const seriesColor = (_dataset, i, palette) => palette[i % palette.length];
   const withUnit = (value, unit) => `${numberFormat.format(value)}${unit ? (unit === "%" ? " %" : ` ${unit}`) : ""}`;
 
   function chartSummary(chart) {
@@ -355,7 +372,7 @@ const artifacts = (() => {
 
   // Samme opdeling som PowerPoint-filen: titelslide, og lange tabeller fortsætter på flere slides.
   function expandSlides(content, createdAt) {
-    const company = content.companyName || "G&A Consulting";
+    const company = content.companyName || "NAVAI";
     const date = new Intl.DateTimeFormat("da-DK", { dateStyle: "long" }).format(createdAt ? new Date(createdAt) : new Date());
     const pages = [{ kind: "title", title: content.title, byline: `${company} · ${date}` }];
     for (const slide of content.slides || []) {

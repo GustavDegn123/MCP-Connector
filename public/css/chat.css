@@ -890,9 +890,15 @@ textarea::placeholder { color: var(--faint); }
 .slide-notes strong { color: var(--muted); font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; }
 .slide-notes p { margin: 4px 0 0; color: var(--text); white-space: pre-wrap; }
 
-/* Slides tegnes som PowerPoint-filen (16:9, accent #6B9E8A); størrelser i cqw, så de skalerer med bredden. */
+/* Slides tegnes som PowerPoint-filen (16:9); størrelser i cqw, så de skalerer med bredden.
+   Farverne følger orgens tema (--org-primary/--org-accent) som brandFor i presentations/tools.ts:
+   titelslide i primærfarven med accentfarven på linje og byline, tabeloverskrifter i primærfarven,
+   accentlinjer i primærfarven på lyse slides og accentfarven på mørke. Uden tema platformens standard. */
 .slide {
-  --s-accent: #6b9e8a;
+  --s-accent: var(--org-primary, #6b9e8a);
+  --s-table-head: var(--org-primary, #6b9e8a);
+  --s-title-bg: var(--org-primary, #1a1a2e);
+  --s-title-accent: var(--org-accent, #6b9e8a);
   position: relative;
   container-type: inline-size;
   aspect-ratio: 16 / 9;
@@ -901,11 +907,11 @@ textarea::placeholder { color: var(--faint); }
   text-align: left;
 }
 .slide-theme-light { --s-bg: #ffffff; --s-heading: #1a1a2e; --s-text: #4a5568; --s-muted: #a0aec0; --s-border: #e2e8f0; --s-stripe: #f5f7f8; }
-.slide-theme-dark { --s-bg: #111317; --s-heading: #f3f4f6; --s-text: #cbd5e1; --s-muted: #7c8796; --s-border: #2b313a; --s-stripe: #1a1f26; }
+.slide-theme-dark { --s-accent: var(--org-accent, var(--org-primary, #6b9e8a)); --s-bg: #111317; --s-heading: #f3f4f6; --s-text: #cbd5e1; --s-muted: #7c8796; --s-border: #2b313a; --s-stripe: #1a1f26; }
 .slide-content, .slide-foot { color: var(--s-text); }
 .slide-kind-content { background: var(--s-bg); }
-.slide-kind-title { background: #1a1a2e; }
-.slide-kind-title .slide-accent { position: absolute; left: 7.5%; top: 31.3%; width: 6.75%; height: 1.07%; background: var(--s-accent); }
+.slide-kind-title { background: var(--s-title-bg); }
+.slide-kind-title .slide-accent { position: absolute; left: 7.5%; top: 31.3%; width: 6.75%; height: 1.07%; background: var(--s-title-accent); }
 .slide-kind-title .slide-title {
   position: absolute;
   left: 7.5%;
@@ -918,7 +924,7 @@ textarea::placeholder { color: var(--faint); }
   line-height: 1.15;
   background: none;
 }
-.slide-byline { position: absolute; left: 7.5%; top: 56%; margin: 0; color: var(--s-accent); font-size: 1.65cqw; }
+.slide-byline { position: absolute; left: 7.5%; top: 56%; margin: 0; color: var(--s-title-accent); font-size: 1.65cqw; }
 .slide-topline { position: absolute; inset: 0 0 auto; height: 0.8%; background: var(--s-accent); }
 .slide-content { position: absolute; inset: 5.3% 4.5% 9% 4.5%; display: flex; flex-direction: column; }
 .slide-heading { margin: 0; color: var(--s-heading); font-size: 2.75cqw; font-weight: 700; line-height: 1.15; }
@@ -928,7 +934,7 @@ textarea::placeholder { color: var(--faint); }
 .slide-bullets li::marker { color: var(--s-accent); }
 .slide-table { width: 100%; border-collapse: collapse; font-size: 1.32cqw; }
 .slide-table.dense { font-size: 1.12cqw; }
-.slide-table th { padding: 0.55cqw 0.9cqw; background: var(--s-accent); color: #fff; font-weight: 700; text-align: left; }
+.slide-table th { padding: 0.55cqw 0.9cqw; background: var(--s-table-head); color: #fff; font-weight: 700; text-align: left; }
 .slide-table td { padding: 0.55cqw 0.9cqw; border: 1px solid var(--s-border); color: var(--s-text); }
 .slide-table tbody tr:nth-child(even) td { background: var(--s-stripe); }
 .slide-table .num { text-align: right; font-variant-numeric: tabular-nums; }

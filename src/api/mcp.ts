@@ -4,23 +4,25 @@ import { getOAuthProtectedResourceMetadataUrl, requireBearerAuth } from "@modelc
 import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 import { verifier } from "../auth/verify.js";
 import { SERVER_URL } from "../lib/env.js";
-import { registerMcpTools } from "../tools/registry.js";
+import { registerMcpTools, type ToolAccess } from "../tools/registry.js";
 import { enabledPersonalConnectors, getUserByEmail, hasAccess } from "../db/users.js";
 import type { PersonalConnector } from "../db/organizations.js";
+import { orgHasPortfolio } from "../db/portfolio.js";
 
 export const MCP_URL = new URL(`${SERVER_URL}/mcp`);
 
-function createServer(enabled: readonly PersonalConnector[]): McpServer {
+function createServer(enabled: readonly PersonalConnector[], access: ToolAccess): McpServer {
   const server = new McpServer({ name: "ga-consulting-mcp", version: "0.2.0" });
-  registerMcpTools(server, enabled);
+  registerMcpTools(server, enabled, access);
   return server;
 }
 
-// Connectors som brugerens organisation har slået til; ukendt eller deaktiveret bruger får ingen personlige connectors.
-async function enabledForToken(userId: unknown): Promise<readonly PersonalConnector[]> {
-  if (typeof userId !== "string") return [];
+// Connectors som brugerens organisation har slået til; ukendt eller deaktiveret bruger får ingen personlige connectors og ingen porteføljetools.
+async function enabledForToken(userId: unknown): Promise<{ enabled: readonly PersonalConnector[]; access: ToolAccess }> {
+  if (typeof userId !== "string") return { enabled: [], access: {} };
   const user = await getUserByEmail(userId);
-  return hasAccess(user) ? enabledPersonalConnectors(user) : [];
+  if (!hasAccess(user)) return { enabled: [], access: {} };
+  return { enabled: enabledPersonalConnectors(user), access: { portfolio: await orgHasPortfolio(user.orgId) } };
 }
 
 const requireMcpToken = requireBearerAuth({
@@ -32,14 +34,14 @@ export const mcpRouter = Router();
 
 // Stateless: ny server + transport pr. request, ingen sessions.
 mcpRouter.post("/mcp", requireMcpToken, async (req, res) => {
-  let enabled: readonly PersonalConnector[];
+  let enabled: readonly PersonalConnector[] = [];
+  let access: ToolAccess = {};
   try {
-    enabled = await enabledForToken(req.auth?.extra?.userId);
+    ({ enabled, access } = await enabledForToken(req.auth?.extra?.userId));
   } catch (err) {
     console.error("Kunne ikke hente brugerens connectors til MCP:", err);
-    enabled = [];
   }
-  const server = createServer(enabled);
+  const server = createServer(enabled, access);
   const transport = new NodeStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
 
   res.on("close", () => {

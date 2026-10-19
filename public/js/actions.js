@@ -1,58 +1,96 @@
 // Handlinger-modulet: en kø med foreslåede, igangværende og afsluttede handlinger.
-// Foreslåede og igangværende er mock-data til demoen; afsluttede hentes fra audit-loggen (/api/audit).
-// En foreslået handling, der køres, gennemløber "Igangværende" og ender i "Afsluttede" (kun i browseren).
-// navigation.js kalder initActions(section) første gang modulet vises.
+// Foreslåede bygges af orgens porteføljedata (/api/reports/portfolio, samme tal som rapporterne og chatten); "Kør" åbner chatten
+// med en forudfyldt besked, så det rigtige tool kører med bekræftelse og audit-log. Igangværende er mock-data til demoen;
+// afsluttede hentes fra audit-loggen (/api/audit). navigation.js kalder initActions(section) første gang modulet vises.
 
-const SUGGESTED_ACTIONS = [
-  {
-    id: "reminders",
-    tool: "send_payment_reminder",
-    title: "Send rykkere for 3 forfaldne fakturaer",
-    description: "3 fakturaer på i alt 184.250 kr. er over forfald. Send en venlig påmindelse til hver kunde.",
+// Lejemål, der udløber inden for så mange måneder, foreslås som handling.
+const LEASE_HORIZON_MONTHS = 6;
+const MS_PER_MONTH = 30.44 * 24 * 60 * 60 * 1000;
+
+const actionDecimal = new Intl.NumberFormat("da-DK", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const actionWhole = new Intl.NumberFormat("da-DK", { maximumFractionDigits: 0 });
+const actionLongDate = new Intl.DateTimeFormat("da-DK", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+const actionDate = (iso) => actionLongDate.format(new Date(`${iso}T00:00:00Z`));
+const actionQuarter = (quarter) => quarter.replace(/^(\d{4})-(Q\d)$/, "$2 $1");
+
+// Uden porteføljedata: kun den generelle rykker-handling (e-conomic).
+const GENERIC_REMINDER = {
+  id: "reminders",
+  title: "Tjek forfaldne fakturaer",
+  description: "Find fakturaer, der er over forfald, og send en venlig påmindelse til kunderne.",
+  icon: "zap",
+  category: "Auto-handling",
+  source: "economic",
+  button: "Kør",
+  prompt: "Find forfaldne fakturaer og send rykkere til kunderne",
+};
+
+function suggestedActions(data) {
+  if (!data?.kpis) return [GENERIC_REMINDER];
+  const props = data.properties;
+  const asOf = new Date(`${data.as_of}T00:00:00Z`);
+  const actions = [];
+
+  // Demo-scenarie: Q4-lejen fra Fjord Rådgivning (1,4 mio. kr. årligt i seed-data) er ikke betalt.
+  actions.push({
+    id: "reminder",
+    title: "Rykker for forfalden faktura",
+    description: "Fjord Rådgivning A/S (Østerbrogade 62) har ikke betalt lejen for Q4 2026: 350.000 kr., forfalden 1. oktober.",
     icon: "zap",
     category: "Auto-handling",
     source: "economic",
-    button: "Kør",
-    running: "Sender rykkere",
-    done: "Sendt rykkere for 3 forfaldne fakturaer",
-  },
-  {
-    id: "investor-meeting",
-    tool: "create_event",
-    title: "Book kvartalsmøde med investorer",
-    description: "Find et tidspunkt i uge 44, hvor partnerne er ledige, og send invitation til investorkredsen.",
-    icon: "calendar",
-    category: "Kalender",
-    source: "outlook",
-    button: "Planlæg",
-    running: "Finder ledige tidspunkter",
-    done: "Booket kvartalsmøde med investorer",
-  },
-  {
-    id: "valuations",
-    tool: "get_property",
-    title: "Opdater ejendomsvurderinger fra Resights",
-    description: "Hent de nyeste offentlige vurderinger for 34 ejendomme og opdater porteføljedata.",
-    icon: "building-2",
-    category: "Data",
-    source: "resights",
-    button: "Synkronisér",
-    running: "Henter vurderinger",
-    done: "Opdateret ejendomsvurderinger for 34 ejendomme",
-  },
-  {
-    id: "q3-report",
-    tool: "generate_presentation",
-    title: "Generer Q3 investorrapport",
-    description: "Saml NOI, udlejning og nøgletal for Kartago Fund I i en rapport klar til udsendelse.",
-    icon: "bar-chart-3",
-    category: "Rapport",
-    source: null,
-    button: "Generer",
-    running: "Genererer rapport",
-    done: "Genereret Q3 investorrapport",
-  },
-];
+    button: "Send rykker",
+    prompt: "Send rykker for forfalden faktura til Fjord Rådgivning A/S",
+  });
+
+  const expiring = props
+    .flatMap((p) => p.leases.filter((l) => l.lease_end).map((l) => ({ ...l, property: p, months: (new Date(`${l.lease_end}T00:00:00Z`) - asOf) / MS_PER_MONTH })))
+    .filter((l) => l.months >= 0 && l.months <= LEASE_HORIZON_MONTHS)
+    .sort((a, b) => a.months - b.months)[0];
+  if (expiring) {
+    const months = Math.max(1, Math.round(expiring.months));
+    actions.push({
+      id: "lease-expiry",
+      title: `Lejemål udløber om ${months} ${months === 1 ? "måned" : "måneder"}`,
+      description: `${expiring.tenant_name} i ${expiring.property.name}: ${actionWhole.format(expiring.leased_sqm)} m² og ${actionDecimal.format(expiring.annual_rent / 1e6)} mio. kr. i årlig leje. Udløber ${actionDate(expiring.lease_end)}.`,
+      icon: "calendar-clock",
+      category: "Udlejning",
+      source: "portfolio",
+      button: "Se lejemål",
+      prompt: `Lejemålet med ${expiring.tenant_name} i ${expiring.property.name} udløber ${actionDate(expiring.lease_end)}. Vis lejemålets detaljer og hvad udløbet betyder for udlejningsgrad og WAULT, og skriv et udkast til en mail til lejeren om forlængelse.`,
+    });
+  }
+
+  const last = data.quarterly_noi.at(-1);
+  if (last) {
+    const quarter = actionQuarter(last.quarter);
+    actions.push({
+      id: "quarter-report",
+      title: `Kvartalsrapport ${quarter} klar til review`,
+      description: `NOI på ${actionDecimal.format(last.noi / 1e6)} mio. kr. i ${quarter} og en udlejningsgrad på ${actionDecimal.format(data.kpis.occupancy * 100)} %. Gennemgå tallene, før rapporten sendes til investorerne.`,
+      icon: "bar-chart-3",
+      category: "Rapport",
+      source: "portfolio",
+      button: "Gennemgå",
+      prompt: `Gennemgå kvartalsrapporten for ${quarter}: opsummér NOI-udviklingen, udlejningsgraden og de vigtigste risici, og lav en kort præsentation til investorerne.`,
+    });
+  }
+
+  const danish = props.filter((p) => p.country === "DK");
+  if (danish.length) {
+    actions.push({
+      id: "valuations",
+      title: "Tjek offentlige vurderinger fra Resights",
+      description: `Hent de seneste offentlige ejendomsvurderinger for porteføljens ${danish.length} danske ejendomme og sammenlign dem med markedsværdien.`,
+      icon: "building-2",
+      category: "Data",
+      source: "resights",
+      button: "Hent vurderinger",
+      prompt: `Hent de offentlige ejendomsvurderinger fra Resights for vores ${danish.length} danske ejendomme (${danish.map((p) => p.address).join("; ")}) og sammenlign dem med markedsværdien i porteføljen.`,
+    });
+  }
+  return actions;
+}
 
 // Starttidspunkter regnes fra sideindlæsningen, så "startet for 2 min siden" passer under demoen.
 const RUNNING_ACTIONS = [
@@ -69,9 +107,6 @@ const EXAMPLE_COMPLETED = [
   { description: "Sendt lejeopkrævning til Holm & Co", toolName: "send_message", connector: "outlook", createdAt: "2026-10-11T09:14:00+02:00", confirmed: true },
   { description: "Oprettet kontakt: Vesterbro Ejendomme ApS", toolName: "dinero_create_contact", connector: "dinero", createdAt: "2026-10-10T15:02:00+02:00", confirmed: true },
 ];
-
-// Hvor længe en startet demo-handling kører, før den står som udført.
-const DEMO_RUN_MS = 7000;
 
 function initActions(section) {
   const el = (tag, className, text) => {
@@ -101,7 +136,6 @@ function initActions(section) {
       </button>
       <h1 class="module-title">Handlinger</h1>
     </header>
-    <div class="toast" role="status" hidden></div>
     <div class="module-scroll actions-page">
       <div class="actions-head">
         <h2 class="actions-title">Handlinger</h2>
@@ -112,34 +146,13 @@ function initActions(section) {
         <section class="action-col" aria-labelledby="col-running"><header><h3 id="col-running">Igangværende</h3><span class="action-count"></span></header><ul class="action-list" data-list="running"></ul></section>
         <section class="action-col" aria-labelledby="col-done"><header><h3 id="col-done">Afsluttede</h3><span class="action-count"></span></header><ul class="action-list" data-list="done"></ul><p class="action-note" hidden></p></section>
       </div>
-    </div>
-    <dialog class="modal action-dialog" aria-labelledby="action-dialog-title">
-      <form method="dialog">
-        <h2 id="action-dialog-title">Er du sikker?</h2>
-        <p class="action-dialog-text"></p>
-        <div class="actions">
-          <button type="submit" class="button secondary" value="cancel">Annullér</button>
-          <button type="submit" class="button" value="run">Ja, kør</button>
-        </div>
-      </form>
-    </dialog>`;
+    </div>`;
 
   const list = (name) => section.querySelector(`[data-list="${name}"]`);
-  const toastEl = section.querySelector(".toast");
-  const dialog = section.querySelector(".action-dialog");
-  let suggested = [...SUGGESTED_ACTIONS];
+  // null = henter endnu
+  let suggested = null;
   const running = RUNNING_ACTIONS.map((a) => ({ ...a }));
   let completed = [];
-  let demoCompleted = []; // kørt i denne session, vises øverst i Afsluttede
-
-  let toastTimer;
-  function toast(text) {
-    toastEl.className = "toast success";
-    toastEl.textContent = text;
-    toastEl.hidden = false;
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => (toastEl.hidden = true), 4000);
-  }
 
   function setCount(name, count) {
     list(name).closest(".action-col").querySelector(".action-count").textContent = String(count);
@@ -163,6 +176,11 @@ function initActions(section) {
   // ---------- Foreslåede ----------
 
   function renderSuggested() {
+    if (suggested === null) {
+      list("suggested").replaceChildren(el("li", "action-empty", "Henter forslag…"));
+      setCount("suggested", 0);
+      return;
+    }
     list("suggested").replaceChildren(
       ...suggested.map((action) => {
         const li = el("li", "action-card");
@@ -174,7 +192,8 @@ function initActions(section) {
         body.append(el("h4", "action-title", action.title), el("p", "action-desc", action.description), meta);
         const button = el("button", "button action-run", action.button);
         button.type = "button";
-        button.addEventListener("click", () => confirmRun(action));
+        button.title = "Åbner chatten med beskeden klar til at sende";
+        button.addEventListener("click", () => run(action));
         const foot = el("div", "action-foot");
         foot.append(button);
         li.append(tile, body, foot);
@@ -186,41 +205,10 @@ function initActions(section) {
     renderIcons();
   }
 
-  // Bekræftelsen: formularen (method="dialog") lukker selv dialogen; submitter fortæller hvilken knap.
-  let pending = null;
-  function confirmRun(action) {
-    pending = action;
-    dialog.querySelector(".action-dialog-text").textContent = `${action.title}. ${action.description}`;
-    dialog.showModal();
-  }
-  dialog.querySelector("form").addEventListener("submit", (event) => {
-    const action = pending;
-    pending = null;
-    if (action && event.submitter?.value === "run") start(action);
-  });
-  dialog.addEventListener("cancel", () => (pending = null));
-
-  // Demo: handlingen flyttes til Igangværende, fylder progress-baren og ender i Afsluttede.
-  function start(action) {
-    suggested = suggested.filter((a) => a.id !== action.id);
-    const job = { id: action.id, title: action.running, icon: action.icon, progress: 0, startedAt: Date.now(), action };
-    running.unshift(job);
-    renderSuggested();
-    renderRunning();
-    toast("✅ Handling startet");
-    const startedAt = Date.now();
-    const tick = setInterval(() => {
-      job.progress = Math.min(100, Math.round(((Date.now() - startedAt) / DEMO_RUN_MS) * 100));
-      const bar = list("running").querySelector(`[data-job="${job.id}"] .action-progress-fill`);
-      if (bar) bar.style.width = `${job.progress}%`;
-      if (job.progress < 100) return;
-      clearInterval(tick);
-      running.splice(running.indexOf(job), 1);
-      demoCompleted.unshift({ description: action.done, toolName: action.tool, connector: action.source, createdAt: new Date().toISOString(), confirmed: true });
-      renderRunning();
-      renderCompleted();
-      toast(`✅ ${action.done}`);
-    }, 200);
+  // "Kør" åbner en ny samtale med beskeden klar i feltet; chatten kører de rigtige tools, beder om bekræftelse
+  // før skrivende handlinger (fx rykkere) og logger dem i audit-loggen, så de dukker op under Afsluttede.
+  function run(action) {
+    draftInChat(action.prompt);
   }
 
   // ---------- Igangværende ----------
@@ -271,7 +259,7 @@ function initActions(section) {
   // ---------- Afsluttede ----------
 
   function renderCompleted() {
-    const items = [...demoCompleted, ...completed];
+    const items = completed;
     list("done").replaceChildren(
       ...items.map((entry) => {
         const li = el("li", "action-row");
@@ -316,8 +304,21 @@ function initActions(section) {
   });
   document.title = `Handlinger · ${document.getElementById("brand-name").textContent}`;
 
+  async function loadSuggested() {
+    let data = null;
+    try {
+      const res = await fetch("/api/reports/portfolio");
+      if (res.ok) data = await res.json();
+    } catch (err) {
+      console.error("Kunne ikke hente porteføljedata til forslag:", err);
+    }
+    suggested = suggestedActions(data);
+    renderSuggested();
+  }
+
   renderSuggested();
   renderRunning();
   renderCompleted();
+  loadSuggested();
   loadCompleted();
 }

@@ -9,6 +9,7 @@ export const SOURCE_LABELS: Record<string, string> = {
   economic: "e-conomic",
   dinero: "Dinero",
   resights: "Resights",
+  portfolio: "Porteføljedata",
   web: "Web",
   iot: "Sensordata",
   files: "Uploadet fil",

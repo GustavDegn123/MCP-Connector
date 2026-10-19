@@ -2,13 +2,17 @@
    Bygger på platformens tokens fra common.css og layout.css, så lyst og mørkt tema virker uden ekstra regler. */
 
 :root[data-theme="light"] {
-  --chart-bar: #2f2f2f;
+  /* Orgens farver (--primary/--accent, sat af common.js): seneste søjle i primærfarven, de foregående blandet med accentfarven. */
+  --chart-bar: var(--primary);
+  --chart-bar-muted: color-mix(in srgb, var(--primary) 55%, var(--accent));
   --chart-grid: #e5e5e3;
   --status-ready: #16a34a;
   --status-generating: #b45309;
 }
 :root[data-theme="dark"] {
-  --chart-bar: #d4d4d8;
+  /* Mørk flade: accentfarven er den lyse af de to, så den bærer søjlerne. */
+  --chart-bar: var(--accent);
+  --chart-bar-muted: color-mix(in srgb, var(--accent) 60%, var(--primary));
   --chart-grid: rgba(255, 255, 255, 0.1);
   --status-ready: #4ade80;
   --status-generating: #fbbf24;
@@ -125,8 +129,8 @@
   background: var(--card);
   box-shadow: var(--card-shadow);
 }
-/* Mørk header som sidebaren, så orgens (lyse) logo står på den baggrund, det er lavet til. */
-.report-header { padding: 28px 36px 30px; background: var(--nav-bg); color: #ffffff; }
+/* Header i orgens primærfarve (mørk for de fleste brands), så orgens lyse logo står på en mørk bund. */
+.report-header { padding: 28px 36px 30px; background: var(--primary); color: #ffffff; }
 .report-header-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 36px; }
 .report-brand { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 14px; font-weight: 600; }
 .report-brand img { height: 28px; width: auto; max-width: 120px; object-fit: contain; }
@@ -169,6 +173,7 @@
 .chart-tick { position: absolute; right: calc(100% + 10px); top: -8px; color: var(--muted); font-size: 12px; line-height: 16px; }
 .chart-col { position: relative; z-index: 1; flex: 1; display: flex; justify-content: center; align-items: flex-end; height: 100%; outline: none; }
 .chart-bar { position: relative; width: min(56px, 60%); border-radius: 4px 4px 0 0; background: var(--chart-bar); transition: opacity 0.15s; }
+.chart-col:not(.is-latest) .chart-bar { background: var(--chart-bar-muted); }
 .chart-value { position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); color: var(--text); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .chart-plot:has(.chart-col:hover) .chart-bar,
 .chart-plot:has(.chart-col:focus-visible) .chart-bar { opacity: 0.35; }

@@ -141,9 +141,6 @@
 }
 .action-badge.confirmed { color: var(--text); }
 
-.action-dialog h2 { font-size: 16px; }
-.action-dialog .button { min-height: 36px; font-size: 13.5px; }
-
 @media (max-width: 767px) {
   .actions-page { padding: 20px 16px 40px; }
   .action-run { min-height: 40px; }

@@ -24,6 +24,7 @@ const CHART_TYPES = ["bar", "line", "pie", "doughnut"] as const;
 const HEX_COLOR = /^#?[0-9a-f]{6}$/i;
 
 // Graf i Chart.js-lignende format. Webvisningen (artifacts.js) bruger Chart.js, PowerPoint-filen native grafer.
+// Farverne kommer altid fra orgens tema (brandFor); modellen kan ikke vælge dem (et "color"-felt fjernes af schemaet).
 const chartSchema = z
   .object({
     type: z.enum(CHART_TYPES).describe("bar (søjler, sammenligning), line (udvikling over tid), pie/doughnut (fordeling af en helhed)"),
@@ -33,7 +34,6 @@ const chartSchema = z
         z.object({
           label: text(100).describe("Seriens navn, fx 'NOI (mio. DKK)'"),
           data: z.array(z.number().finite()).min(1).max(24).describe("Én værdi pr. label, som rene tal (42.3, ikke '42,3 mio.')"),
-          color: z.string().trim().regex(HEX_COLOR).optional().describe("Hex-farve, fx '#6b9e8a'; udelad for platformens palette"),
         }),
       )
       .min(1)
@@ -104,8 +104,8 @@ const BODY_TOP = 1.55;
 const BODY_BOTTOM = 6.75;
 // Højst så mange tabelrækker pr. slide; resten fortsætter på et nyt slide med samme header.
 const ROWS_PER_SLIDE = 12;
-const DEFAULT_COMPANY = "G&A Consulting";
-// Grafernes standardpalette; orgens primærfarve sættes forrest (samme regel som artifacts.js i webvisningen).
+const DEFAULT_COMPANY = "NAVAI";
+// Platformens standardfarver, når orgen ikke har et tema (samme regler som artifacts.js og chat.css i webvisningen).
 export const CHART_PALETTE = ["6B9E8A", "1E3A2F", "E8DCC8", "4A7A68", "2D5A47", "C4B5A0"];
 // Mørke slides: samme farver, men de lyse først; de mørkeste grønne forsvinder ellers mod baggrunden.
 const CHART_PALETTE_DARK = ["6B9E8A", "E8DCC8", "4A7A68", "C4B5A0", "2D5A47", "1E3A2F"];
@@ -143,14 +143,14 @@ function columnWidths(table: Table): number[] {
   return weights.map((w) => (w / total) * CONTENT_W);
 }
 
-function defineMasters(pptx: Pptx, companyName: string): void {
+function defineMasters(pptx: Pptx, companyName: string, brand: Brand): void {
   for (const theme of Object.values(THEMES)) {
     pptx.defineSlideMaster({
       title: theme.master,
       background: { color: theme.background },
       objects: [
         // Tynd accentlinje i toppen
-        { rect: { x: 0, y: 0, w: "100%", h: 0.06, fill: { color: ACCENT } } },
+        { rect: { x: 0, y: 0, w: "100%", h: 0.06, fill: { color: brand.line } } },
         { text: { text: companyName, options: { x: MARGIN_X, y: 7.0, w: 6, h: 0.3, fontSize: 9, fontFace: FONT, color: theme.muted } } },
       ],
       slideNumber: { x: SLIDE_W - MARGIN_X - 1, y: 7.0, w: 1, h: 0.3, fontSize: 9, fontFace: FONT, color: theme.muted, align: "right" },
@@ -158,18 +158,18 @@ function defineMasters(pptx: Pptx, companyName: string): void {
   }
 }
 
-function addTitleSlide(pptx: Pptx, title: string, byline: string): void {
+function addTitleSlide(pptx: Pptx, title: string, byline: string, brand: Brand): void {
   const slide = pptx.addSlide();
-  slide.background = { color: TITLE_BACKGROUND };
-  slide.addShape(pptx.ShapeType.rect, { x: 1, y: 2.35, w: 0.9, h: 0.08, fill: { color: ACCENT }, line: { color: ACCENT } });
+  slide.background = { color: brand.titleBackground };
+  slide.addShape(pptx.ShapeType.rect, { x: 1, y: 2.35, w: 0.9, h: 0.08, fill: { color: brand.titleAccent }, line: { color: brand.titleAccent } });
   // margin 0, så teksten flugter med accentlinjen.
   slide.addText(title, { x: 1, y: 2.6, w: 11.3, h: 1.5, margin: 0, fontSize: 40, bold: true, color: "FFFFFF", fontFace: FONT, valign: "top", fit: "shrink" });
-  slide.addText(byline, { x: 1, y: 4.2, w: 11.3, h: 0.5, margin: 0, fontSize: 16, color: ACCENT, fontFace: FONT });
+  slide.addText(byline, { x: 1, y: 4.2, w: 11.3, h: 0.5, margin: 0, fontSize: 16, color: brand.titleAccent, fontFace: FONT });
 }
 
-function addHeading(pptx: Pptx, slide: PptxSlide, title: string, theme: Theme): void {
+function addHeading(pptx: Pptx, slide: PptxSlide, title: string, theme: Theme, brand: Brand): void {
   slide.addText(title, { x: MARGIN_X, y: 0.4, w: CONTENT_W, h: 0.75, margin: 0, fontSize: 26, bold: true, color: theme.heading, fontFace: FONT, valign: "bottom", fit: "shrink" });
-  slide.addShape(pptx.ShapeType.rect, { x: MARGIN_X, y: 1.22, w: 0.9, h: 0.05, fill: { color: ACCENT }, line: { color: ACCENT } });
+  slide.addShape(pptx.ShapeType.rect, { x: MARGIN_X, y: 1.22, w: 0.9, h: 0.05, fill: { color: brand.line }, line: { color: brand.line } });
 }
 
 function addBullets(slide: PptxSlide, bullets: string[], theme: Theme, y: number, h: number, x = MARGIN_X, w = CONTENT_W): void {
@@ -183,12 +183,12 @@ function addBullets(slide: PptxSlide, bullets: string[], theme: Theme, y: number
   );
 }
 
-function addTable(slide: PptxSlide, table: Table, rows: string[][], theme: Theme, y: number): void {
+function addTable(slide: PptxSlide, table: Table, rows: string[][], theme: Theme, brand: Brand, y: number): void {
   const columns = table.headers.length;
   const fontSize = rows.length > 8 ? 11 : 13;
   const header = table.headers.map((h) => ({
     text: h,
-    options: { bold: true, color: "FFFFFF", fill: { color: ACCENT }, fontSize, fontFace: FONT },
+    options: { bold: true, color: "FFFFFF", fill: { color: brand.tableHeader }, fontSize, fontFace: FONT },
   }));
   const body = rows.map((row, i) =>
     Array.from({ length: columns }, (_, col) => {
@@ -212,18 +212,64 @@ function addTable(slide: PptxSlide, table: Table, rows: string[][], theme: Theme
 }
 
 const hex = (color: string) => color.replace(/^#/, "").toUpperCase();
+const validHex = (color: string | undefined) => (color && HEX_COLOR.test(color.trim()) ? hex(color.trim()) : null);
 
-// Palette med orgens primærfarve forrest (hvis den er en gyldig hex-farve).
-export function chartPalette(primaryColor?: string, theme: "light" | "dark" = "light"): string[] {
+// Blander to hex-farver; t = 0 giver a, t = 1 giver b.
+function mix(a: string, b: string, t: number): string {
+  const channel = (c: string, i: number) => parseInt(c.slice(i, i + 2), 16);
+  return [0, 2, 4]
+    .map((i) => Math.round(channel(a, i) + (channel(b, i) - channel(a, i)) * t).toString(16).padStart(2, "0"))
+    .join("")
+    .toUpperCase();
+}
+
+export interface OrgStyle {
+  primaryColor?: string;
+  accentColor?: string;
+  companyName?: string;
+}
+
+// Farverne i en præsentation. Uden tema bruges platformens standard; med tema orgens primær- og accentfarve:
+// titelslide i primærfarven med accentfarven på linje og byline, tabeloverskrifter i primærfarven, og
+// accentlinjer og punkttegn i den farve, der står tydeligst på indholdsslidene (primær på lyse, accent på mørke).
+interface Brand {
+  titleBackground: string;
+  titleAccent: string;
+  line: string;
+  tableHeader: string;
+  palette: string[];
+}
+
+export function brandFor(org: OrgStyle, theme: "light" | "dark" = "light"): Brand {
+  const primary = validHex(org.primaryColor);
+  const accent = validHex(org.accentColor);
+  return {
+    titleBackground: primary ?? TITLE_BACKGROUND,
+    titleAccent: accent ?? ACCENT,
+    line: (theme === "dark" ? accent ?? primary : primary) ?? ACCENT,
+    tableHeader: primary ?? ACCENT,
+    palette: chartPalette(primary, accent, theme),
+  };
+}
+
+// Grafernes farver ud fra orgens primær- og accentfarve (samme regel som artifacts.js). Første farve bruges til en
+// enkelt serie: primærfarven på lyse slides, accentfarven på mørke. De øvrige er blandinger, så flere serier og
+// cirkeldiagrammer kan skelnes. Med kun én af farverne står den forrest i standardpaletten.
+export function chartPalette(primary: string | null, accent: string | null, theme: "light" | "dark" = "light"): string[] {
   const base = theme === "dark" ? CHART_PALETTE_DARK : CHART_PALETTE;
-  const primary = primaryColor && HEX_COLOR.test(primaryColor.trim()) ? hex(primaryColor.trim()) : null;
-  return primary ? [primary, ...base.filter((c) => c !== primary)].slice(0, base.length) : base;
+  if (!primary || !accent) {
+    const first = theme === "dark" ? accent ?? primary : primary ?? accent;
+    return first ? [first, ...base.filter((c) => c !== first)].slice(0, base.length) : base;
+  }
+  return theme === "dark"
+    ? [accent, mix(accent, primary, 0.45), mix(primary, "FFFFFF", 0.45), mix(accent, "000000", 0.3), mix(accent, primary, 0.7), mix(primary, "FFFFFF", 0.2)]
+    : [primary, mix(primary, accent, 0.5), mix(accent, "000000", 0.35), mix(primary, "FFFFFF", 0.4), accent, mix(primary, accent, 0.25)];
 }
 
 // Native PowerPoint-graf (kan redigeres i PowerPoint); farver og typografi som resten af slidet.
 function addChart(slide: PptxSlide, chart: Chart, theme: Theme, palette: string[], box: { x: number; y: number; w: number; h: number }): void {
   const round = chart.type === "pie" || chart.type === "doughnut";
-  const colors = round ? palette : chart.datasets.map((d, i) => (d.color ? hex(d.color) : palette[i % palette.length]!));
+  const colors = round ? palette : chart.datasets.map((_, i) => palette[i % palette.length]!);
   const data = chart.datasets.map((d) => ({ name: d.label, labels: chart.labels, values: d.data }));
   // Graftypernes navne er de samme i pptxgenjs.
   slide.addChart(chart.type, data, {
@@ -264,24 +310,24 @@ function addChart(slide: PptxSlide, chart: Chart, theme: Theme, palette: string[
 }
 
 // Ét indholdsslide; en lang tabel deles over flere slides med "(fortsat)" i titlen.
-function addContentSlides(pptx: Pptx, data: Slide, theme: Theme, palette: string[]): number {
+function addContentSlides(pptx: Pptx, data: Slide, theme: Theme, brand: Brand): number {
   const chunks: string[][][] = [];
   if (data.table) for (let i = 0; i < Math.max(1, data.table.rows.length); i += ROWS_PER_SLIDE) chunks.push(data.table.rows.slice(i, i + ROWS_PER_SLIDE));
   const pages = Math.max(1, chunks.length);
 
   for (let page = 0; page < pages; page++) {
     const slide = pptx.addSlide({ masterName: theme.master });
-    addHeading(pptx, slide, page === 0 ? data.title : `${data.title} (fortsat)`, theme);
+    addHeading(pptx, slide, page === 0 ? data.title : `${data.title} (fortsat)`, theme, brand);
     let y = BODY_TOP;
     // Graf: alene fylder den slidet; med punkter står grafen til venstre (60 %) og punkterne til højre.
     if (data.chart) {
       const h = BODY_BOTTOM - BODY_TOP;
       if (data.bullets?.length) {
         const chartW = CONTENT_W * CHART_SHARE - COLUMN_GAP / 2;
-        addChart(slide, data.chart, theme, palette, { x: MARGIN_X, y, w: chartW, h });
+        addChart(slide, data.chart, theme, brand.palette, { x: MARGIN_X, y, w: chartW, h });
         addBullets(slide, data.bullets, theme, y + 0.2, h - 0.2, MARGIN_X + chartW + COLUMN_GAP, CONTENT_W - chartW - COLUMN_GAP);
       } else {
-        addChart(slide, data.chart, theme, palette, { x: MARGIN_X, y, w: CONTENT_W, h });
+        addChart(slide, data.chart, theme, brand.palette, { x: MARGIN_X, y, w: CONTENT_W, h });
       }
       if (data.note) slide.addNotes(data.note);
       continue;
@@ -292,47 +338,48 @@ function addContentSlides(pptx: Pptx, data: Slide, theme: Theme, palette: string
       addBullets(slide, data.bullets, theme, y, h);
       y += h + 0.15;
     }
-    if (data.table) addTable(slide, data.table, chunks[page] ?? [], theme, y);
+    if (data.table) addTable(slide, data.table, chunks[page] ?? [], theme, brand, y);
     if (data.note) slide.addNotes(data.note);
   }
   return pages;
 }
 
 // pptxgenjs kan ikke farve punkttegn. Uden farve arver de tekstfarven i PowerPoint, men andre programmer
-// (Keynote, Quick Look) tegner dem sorte, så de forsvinder i mørkt tema. De får derfor accentfarven her.
-async function colorBullets(buffer: Buffer): Promise<Buffer> {
+// (Keynote, Quick Look) tegner dem sorte, så de forsvinder i mørkt tema. De får derfor accentlinjernes farve her.
+async function colorBullets(buffer: Buffer, color: string): Promise<Buffer> {
   const zip = await JSZip.loadAsync(buffer);
   const slides = Object.keys(zip.files).filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name));
   for (const name of slides) {
     const xml = await zip.file(name)!.async("string");
-    zip.file(name, xml.replaceAll("<a:buSzPct val=\"100000\"/><a:buChar", `<a:buClr><a:srgbClr val="${ACCENT}"/></a:buClr><a:buSzPct val="100000"/><a:buChar`));
+    zip.file(name, xml.replaceAll("<a:buSzPct val=\"100000\"/><a:buChar", `<a:buClr><a:srgbClr val="${color}"/></a:buClr><a:buSzPct val="100000"/><a:buChar`));
   }
   return zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
 }
 
+// Firmanavnet: modellens, ellers orgens fra temaet, ellers platformens.
 export async function buildPresentation(
   { title, slides, theme, companyName }: PresentationInput,
   date = new Date(),
-  primaryColor?: string,
-): Promise<{ buffer: Buffer; slideCount: number }> {
-  const company = companyName || DEFAULT_COMPANY;
+  org: OrgStyle = {},
+): Promise<{ buffer: Buffer; slideCount: number; company: string }> {
+  const company = companyName || org.companyName?.trim() || DEFAULT_COMPANY;
+  const brand = brandFor(org, theme);
   const pptx = new PptxGenJS();
   pptx.layout = "LAYOUT_WIDE";
   pptx.author = company;
   // pptxgenjs indsætter company uescapet i docProps/app.xml ("G&A" ville gøre filen ugyldig); title og author escapes selv.
   pptx.company = company.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   pptx.title = title;
-  defineMasters(pptx, company);
+  defineMasters(pptx, company, brand);
 
   const dateText = new Intl.DateTimeFormat("da-DK", { dateStyle: "long", timeZone: DEFAULT_TIME_ZONE }).format(date);
-  addTitleSlide(pptx, title, `${company} · ${dateText}`);
+  addTitleSlide(pptx, title, `${company} · ${dateText}`, brand);
   let slideCount = 1;
-  const palette = chartPalette(primaryColor, theme);
-  for (const slide of slides) slideCount += addContentSlides(pptx, slide, THEMES[theme], palette);
+  for (const slide of slides) slideCount += addContentSlides(pptx, slide, THEMES[theme], brand);
 
   // stream() giver en Node-buffer; write({ outputType }) ignorerer compression i pptxgenjs 4.0.1.
   const output = (await pptx.stream({ compression: true })) as Buffer;
-  return { buffer: await colorBullets(output), slideCount };
+  return { buffer: await colorBullets(output, brand.line), slideCount, company };
 }
 
 // --- Gem og returnér ---
@@ -345,9 +392,9 @@ export async function generatePresentation(userId: string, input: PresentationIn
   const now = new Date();
   const day = new Intl.DateTimeFormat("sv-SE", { timeZone: DEFAULT_TIME_ZONE }).format(now);
   const fileName = `${day}-${slugify(input.title)}-${randomBytes(4).toString("hex")}.pptx`;
-  // Orgens primærfarve forrest i graferne; uden tema bruges standardpaletten.
-  const primaryColor = user.orgId ? (await getTheme(user.orgId).catch(() => ({}) as { primaryColor?: string })).primaryColor : undefined;
-  const { buffer, slideCount } = await buildPresentation(input, now, primaryColor);
+  // Orgens farver og navn fra temaet; uden tema bruges platformens standard.
+  const org: OrgStyle = user.orgId ? await getTheme(user.orgId).catch(() => ({})) : {};
+  const { buffer, slideCount, company } = await buildPresentation(input, now, org);
   await savePresentation({ id: user.id, email: user.email, orgId: user.orgId }, { fileName, title: input.title, slideCount, buffer });
   // Oprydning må ikke få værktøjet til at fejle.
   deletePresentationsBefore(user.id, new Date(now.getTime() - MAX_AGE_MS)).catch((err) => console.error("Kunne ikke rydde gamle præsentationer op:", err));
@@ -356,6 +403,7 @@ export async function generatePresentation(userId: string, input: PresentationIn
     {
       url: `${SERVER_URL}/presentations/${fileName}`,
       title: input.title,
+      companyName: company,
       slideCount,
       message: `Præsentationen er klar med ${slideCount} slides (inkl. titelslide). Klik for at downloade PowerPoint-filen. Linket kræver, at man er logget ind som dig, og filen gemmes i 30 dage.`,
     },
@@ -370,7 +418,7 @@ export const presentationTools: ConnectorTool[] = [
     auditAction: "presentation.create",
     description:
       "Genererer en PowerPoint-præsentation (.pptx) baseret på data fra samtalen. Kan bruges efter en søgning, kundeopsummering eller anden dataindsamling. Returnerer et download-link til filen, som kan åbnes i PowerPoint, Keynote eller Google Slides. " +
-      "Du kan inkludere grafer: giv et slide feltet chart med type (bar, line, pie eller doughnut), labels og datasets med data-arrays af rene tal (og evt. farver og unit). " +
+      "Du kan inkludere grafer: giv et slide feltet chart med type (bar, line, pie eller doughnut), labels og datasets med data-arrays af rene tal (og evt. unit). Farverne følger organisationens tema automatisk. " +
       "Bar til sammenligning, line til udvikling over tid, pie/doughnut til fordeling af en helhed (én serie). Flere datasets i bar eller line giver en sammenligning. " +
       "Et slide med chart og bullets viser grafen til venstre og punkterne til højre; et slide kan ikke have både chart og table.",
     schema: generatePresentationSchema,

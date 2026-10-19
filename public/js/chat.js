@@ -4,7 +4,7 @@ let currentId = null;
 let conversations = [];
 let me = null;
 let busy = false;
-let brandTitle = window.__ORG_THEME__?.companyName?.trim() || "G&A Consulting";
+let brandTitle = window.__ORG_THEME__?.companyName?.trim() || "NAVAI";
 // Vedhæftet fil til næste besked: { status: "uploading" | "ready" | "error", name, info, error, controller }
 let attachment = null;
 
@@ -1629,6 +1629,20 @@ function askInChat(text) {
   send(text);
 }
 
+// Som askInChat, men beskeden står klar i feltet, så brugeren kan rette den og selv sende (fx fra Handlinger).
+function draftInChat(text) {
+  if (blockedWhileBusy()) return;
+  newConversation();
+  setDraft(text);
+}
+
+function setDraft(text) {
+  input.value = text;
+  autoresize();
+  input.focus();
+  input.setSelectionRange(text.length, text.length);
+}
+
 // Præsentationer-modulet åbner et artefakt i split-view: i dets samtale, så man kan bede om ændringer, ellers i en ny.
 // Et artefakt med content (eksempler uden for databasen) vises direkte; ellers hentes det. draft forudfylder beskedfeltet.
 async function openArtifactInChat(artifact, { draft } = {}) {
@@ -1637,12 +1651,7 @@ async function openArtifactInChat(artifact, { draft } = {}) {
   else newConversation();
   if (artifact.content) artifacts.add(artifact);
   else artifacts.open(artifact.id);
-  if (draft) {
-    input.value = draft;
-    autoresize();
-    input.focus();
-    input.setSelectionRange(draft.length, draft.length);
-  }
+  if (draft) setDraft(draft);
 }
 
 async function removeConversation(c) {
@@ -1828,8 +1837,10 @@ function applyTheme(theme = {}) {
     document.documentElement.style.setProperty("--primary", theme.primaryColor);
     document.documentElement.style.setProperty("--org-primary", theme.primaryColor);
   }
+  // Præsentationernes accentfarve (titelslide og grafer, se chat.css og artifacts.js).
+  if (theme.accentColor) document.documentElement.style.setProperty("--org-accent", theme.accentColor);
 
-  brandTitle = theme.companyName?.trim() || "G&A Consulting";
+  brandTitle = theme.companyName?.trim() || "NAVAI";
   $("brand-name").textContent = brandTitle;
   // De andre moduler sætter selv fanetitlen.
   if (platformNav.current() === "chat") document.title = `${currentId ? $("title").textContent : "Chat"} · ${brandTitle}`;
