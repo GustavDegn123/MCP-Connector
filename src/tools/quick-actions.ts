@@ -14,7 +14,6 @@ const MAX_ACTIONS = 4;
 const ECONOMIC_URL = "https://secure.e-conomic.com/";
 const DINERO_URL = "https://app.dinero.dk/";
 const OUTLOOK_PEOPLE_URL = "https://outlook.office.com/people/";
-const RESIGHTS_URL = "https://app.resights.dk/";
 
 function parse(output: string): Record<string, any> | null {
   try {
@@ -40,15 +39,6 @@ function mailAction(email: string | undefined, name: unknown): QuickAction[] {
   if (!email) return [];
   const who = typeof name === "string" && name.trim() ? name.trim() : email;
   return [{ label: `Send email til ${who}`, type: "external_link", payload: { url: `mailto:${email}` } }];
-}
-
-// Resights har ikke dokumenteret et link til en bestemt ejendom; sæt RESIGHTS_PROPERTY_URL (fx ".../{bfe}") når formatet kendes.
-function resightsPropertyAction(bfe: unknown): QuickAction[] {
-  const template = process.env.RESIGHTS_PROPERTY_URL;
-  if (template && (typeof bfe === "number" || typeof bfe === "string")) {
-    return [{ label: "Se detaljer i Resights", type: "external_link", payload: { url: template.replace("{bfe}", encodeURIComponent(String(bfe))) } }];
-  }
-  return [{ label: "Åbn Resights", type: "external_link", payload: { url: RESIGHTS_URL } }];
 }
 
 function actionsForTool(tool: string, input: Record<string, any>, data: Record<string, any> | null): QuickAction[] {
@@ -82,10 +72,6 @@ function actionsForTool(tool: string, input: Record<string, any>, data: Record<s
         ...mailAction(emailAddress(data.emails?.[0]), data.name),
         { label: "Åbn i Outlook", type: "external_link", payload: { url: OUTLOOK_PEOPLE_URL } },
       ];
-    case "get_property":
-    case "get_property_transactions":
-    case "get_property_owners":
-      return resightsPropertyAction(data?.bfeNumber ?? input.bfeNumber);
     default:
       return [];
   }

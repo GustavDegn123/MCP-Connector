@@ -7,19 +7,16 @@ const CONNECTOR_META = {
   github: { name: "GitHub", services: "Repositories, issues, pull requests og kodesøgning", connectUrl: "/auth/github/login" },
   economic: { name: "e-conomic", services: "Kunder, fakturaer og varer", connectUrl: "/auth/economic/login" },
   dinero: { name: "Dinero", services: "Fakturaer, kontakter, produkter og saldobalance", connectUrl: "/auth/dinero/login" },
-  resights: { name: "Resights", services: "Ejendomme, ejere, handler, tinglysning og CVR", connectUrl: "/auth/resights/login" },
   sql: { name: "SQL Server" },
-  portfolio: { name: "Porteføljedata" },
   web: { name: "Web" },
-  iot: { name: "Sensordata" },
   files: { name: "Uploadet fil" },
   "cross-system": { name: "Søgning på tværs" },
 };
 
 // Logoer som inline SVG (konstanter i denne fil, aldrig brugerdata). Samme logo for samme connector overalt.
 // Microsoft, Google, Slack, GitHub: officielle mærker (Slack/GitHub-stier fra simple-icons, CC0; Google i sine fire farver).
-// e-conomic, Dinero, Resights: mærket fra deres egne officielle logo-filer
-// (e-conomic.dk/themes/custom/economic/logo-20240202.svg, developer.dinero.dk/static/favicon.svg, resights.dk/wp-content/uploads/2022/06/Vector.svg).
+// e-conomic, Dinero: mærket fra deres egne officielle logo-filer
+// (e-conomic.dk/themes/custom/economic/logo-20240202.svg, developer.dinero.dk/static/favicon.svg).
 // GitHub og de generiske ikoner bruger currentColor, så de kan ses i både lyst og mørkt tema.
 const CONNECTOR_ICONS = {
   outlook:
@@ -34,14 +31,10 @@ const CONNECTOR_ICONS = {
     '<svg viewBox="-1 -1 83 83"><path fill="#E89C2E" d="m9.29 46.58c-4.21-.84-8.3 1.9-9.14 6.1-.84 4.21 1.9 8.3 6.1 9.14 4.21.84 8.3-1.9 9.14-6.1.84-4.21-1.9-8.3-6.1-9.14Z"/><path fill="#E89C2E" d="m55.01 55.68c-7.01-1.4-13.83 3.16-15.23 10.17-1.39 7.01 3.16 13.83 10.17 15.23 7.01 1.39 13.83-3.16 15.23-10.17 1.4-7.01-3.16-13.83-10.17-15.23Z"/><path fill="#E89C2E" d="m68.67.3c-8.42-1.68-16.6 3.78-18.29 12.2l-1.5 7.62c-1.11 5.62-6.58 9.27-12.2 8.16l-5.08-1.04c-5.59-1.11-9.25-6.55-8.13-12.17l.26-1.27c.96-4.9-2.23-9.69-7.12-10.65-4.92-.98-9.69 2.2-10.67 7.12-.98 4.9 2.23 9.66 7.12 10.65l1.27.26c5.62 1.11 9.27 6.58 8.13 12.17l-.49 2.54c-1.11 5.62 2.54 11.09 8.13 12.2 5.62 1.11 11.09-2.54 12.2-8.16l.49-2.54c1.11-5.6 6.58-9.25 12.17-8.13l7.64 1.53c8.42 1.66 16.6-3.81 18.26-12.23 1.68-8.42-3.78-16.6-12.2-18.26Z"/></svg>',
   dinero:
     '<svg viewBox="0 0 566.9 566.9"><path fill="#035EFC" d="M200.3,304.1l83-143.4,36.8,21.2-82.8,143.1c-6.2,10.8-3.6,22.3,7.8,28.9,11.3,6.5,22.7,3.1,29.2-8.2l71.1-122.9c17.8-30.7,10.1-69.4-22.7-88.3-34.7-20-71.3-3.6-86.3,22.4l-70.7,122.2c-35.3,61-7.2,123,36.8,148.3,37.2,21.5,110.7,20.7,146.5-41.2,0,0,80.3-138.7,81.5-140.8l36.8,21.2-83.2,143.8c-47,81.2-139.2,90.4-202.8,53.7-65-37.5-101.2-121.8-54.3-202.9l72.7-125.6c31.4-54.3,99.4-64.1,144.5-38.1,45.1,26,70.8,89.8,39.1,144.7l-72.7,125.6c-16.5,28.4-55.4,40.8-86.7,22.7-30.9-17.8-42.4-53.9-23.5-86.6h0Z"/></svg>',
-  resights:
-    '<svg viewBox="-2.5 2 30.6 31.2"><path fill="#1A56FF" d="M0 13.6747L6.36037 17.33V25.3719L12.7938 21.6434V13.6747L6.36037 9.94616L0 13.6747Z"/><path fill="#1A56FF" d="M12.7939 6.21782L19.1543 2.48933L25.5146 6.21782L25.5877 28.8812L19.1543 32.6097V9.87321L12.7939 6.21782Z"/></svg>',
   // SQL Server har intet enkelt officielt mærke, der fungerer i lille størrelse; et neutralt database-ikon bruges.
   sql: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/></svg>',
   // Platformens egne kilder (ikke eksterne systemer): neutrale ikoner.
-  portfolio: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v16M14 9h5a1 1 0 0 1 1 1v11M3 21h18M8 8h2M8 12h2M8 16h2"/></svg>',
   web: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
-  iot: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>',
   files: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/></svg>',
   "cross-system": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
 };

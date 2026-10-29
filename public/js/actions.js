@@ -1,112 +1,65 @@
 // Handlinger-modulet: en kø med foreslåede, igangværende og afsluttede handlinger.
-// Foreslåede bygges af orgens porteføljedata (/api/reports/portfolio, samme tal som rapporterne og chatten); "Kør" åbner chatten
-// med en forudfyldt besked, så det rigtige tool kører med bekræftelse og audit-log. Igangværende er mock-data til demoen;
+// Foreslåede er faste forslag (SUGGESTED_ACTIONS); "Kør" åbner chatten med en forudfyldt besked, så det rigtige tool kører
+// med bekræftelse og audit-log. Igangværende er mock-data til demoen;
 // afsluttede hentes fra audit-loggen (/api/audit). navigation.js kalder initActions(section) første gang modulet vises.
 
-// Lejemål, der udløber inden for så mange måneder, foreslås som handling.
-const LEASE_HORIZON_MONTHS = 6;
-const MS_PER_MONTH = 30.44 * 24 * 60 * 60 * 1000;
-
-const actionDecimal = new Intl.NumberFormat("da-DK", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const actionWhole = new Intl.NumberFormat("da-DK", { maximumFractionDigits: 0 });
-const actionLongDate = new Intl.DateTimeFormat("da-DK", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-const actionDate = (iso) => actionLongDate.format(new Date(`${iso}T00:00:00Z`));
-const actionQuarter = (quarter) => quarter.replace(/^(\d{4})-(Q\d)$/, "$2 $1");
-
-// Uden porteføljedata: kun den generelle rykker-handling (e-conomic).
-const GENERIC_REMINDER = {
-  id: "reminders",
-  title: "Tjek forfaldne fakturaer",
-  description: "Find fakturaer, der er over forfald, og send en venlig påmindelse til kunderne.",
-  icon: "zap",
-  category: "Auto-handling",
-  source: "economic",
-  button: "Kør",
-  prompt: "Find forfaldne fakturaer og send rykkere til kunderne",
-};
-
-function suggestedActions(data) {
-  if (!data?.kpis) return [GENERIC_REMINDER];
-  const props = data.properties;
-  const asOf = new Date(`${data.as_of}T00:00:00Z`);
-  const actions = [];
-
-  // Demo-scenarie: faktura #2 i Kartagos Dinero (bogført, ikke forfalden endnu). Påmindelsen sendes som mail
-  // via Outlook/Gmail; send_payment_reminder kræver e-conomic, så prompten peger på Dinero.
-  actions.push({
-    id: "payment-reminder",
-    title: "Send betalingspåmindelse",
-    description: "Faktura #2 til Fjord Rådgivning A/S på 47.500 DKK forfalder d. 27. oktober. Send en venlig påmindelse.",
+// Foreslåede handlinger til en håndværkervirksomhed. Hver prompt kører i chatten med de systemer, brugeren har forbundet.
+const SUGGESTED_ACTIONS = [
+  {
+    id: "reminders",
+    title: "Tjek forfaldne fakturaer",
+    description: "Find fakturaer, der er over forfald, og send en venlig påmindelse til kunderne.",
     icon: "bell",
-    category: "Auto-handling",
-    source: "dinero",
-    button: "Send påmindelse",
-    prompt: "Send en venlig betalingspåmindelse til Fjord Rådgivning A/S vedrørende faktura #2 i Dinero på 47.500 DKK med forfald d. 27. oktober 2026",
-  });
-
-  const expiring = props
-    .flatMap((p) => p.leases.filter((l) => l.lease_end).map((l) => ({ ...l, property: p, months: (new Date(`${l.lease_end}T00:00:00Z`) - asOf) / MS_PER_MONTH })))
-    .filter((l) => l.months >= 0 && l.months <= LEASE_HORIZON_MONTHS)
-    .sort((a, b) => a.months - b.months)[0];
-  if (expiring) {
-    const months = Math.max(1, Math.round(expiring.months));
-    actions.push({
-      id: "lease-expiry",
-      title: `Lejemål udløber om ${months} ${months === 1 ? "måned" : "måneder"}`,
-      description: `${expiring.tenant_name} i ${expiring.property.name}: ${actionWhole.format(expiring.leased_sqm)} m² og ${actionDecimal.format(expiring.annual_rent / 1e6)} mio. kr. i årlig leje. Udløber ${actionDate(expiring.lease_end)}.`,
-      icon: "calendar-clock",
-      category: "Udlejning",
-      source: "portfolio",
-      button: "Se lejemål",
-      prompt: `Lejemålet med ${expiring.tenant_name} i ${expiring.property.name} udløber ${actionDate(expiring.lease_end)}. Vis lejemålets detaljer og hvad udløbet betyder for udlejningsgrad og WAULT, og skriv et udkast til en mail til lejeren om forlængelse.`,
-    });
-  }
-
-  const last = data.quarterly_noi.at(-1);
-  if (last) {
-    const quarter = actionQuarter(last.quarter);
-    actions.push({
-      id: "quarter-report",
-      title: `Kvartalsrapport ${quarter} klar til review`,
-      description: `NOI på ${actionDecimal.format(last.noi / 1e6)} mio. kr. i ${quarter} og en udlejningsgrad på ${actionDecimal.format(data.kpis.occupancy * 100)} %. Gennemgå tallene, før rapporten sendes til investorerne.`,
-      icon: "bar-chart-3",
-      category: "Rapport",
-      source: "portfolio",
-      button: "Gennemgå",
-      prompt: `Gennemgå kvartalsrapporten for ${quarter}: opsummér NOI-udviklingen, udlejningsgraden og de vigtigste risici, og lav en kort præsentation til investorerne.`,
-    });
-  }
-
-  const danish = props.filter((p) => p.country === "DK");
-  if (danish.length) {
-    actions.push({
-      id: "valuations",
-      title: "Tjek offentlige vurderinger fra Resights",
-      description: `Hent de seneste offentlige ejendomsvurderinger for porteføljens ${danish.length} danske ejendomme og sammenlign dem med markedsværdien.`,
-      icon: "building-2",
-      category: "Data",
-      source: "resights",
-      button: "Hent vurderinger",
-      prompt: `Hent de offentlige ejendomsvurderinger fra Resights for vores ${danish.length} danske ejendomme (${danish.map((p) => p.address).join("; ")}) og sammenlign dem med markedsværdien i porteføljen.`,
-    });
-  }
-  return actions;
-}
+    category: "Fakturering",
+    source: "economic",
+    button: "Kør",
+    prompt: "Find forfaldne fakturaer og send rykkere til kunderne",
+  },
+  {
+    id: "quote-follow-up",
+    title: "Følg op på tilbud uden svar",
+    description: "Find tilbud sendt til kunder de seneste 14 dage, som ikke er besvaret, og skriv et udkast til en opfølgning.",
+    icon: "file-text",
+    category: "Tilbud",
+    source: "outlook",
+    button: "Find tilbud",
+    prompt: "Find tilbud, jeg har sendt til kunder i mailen de seneste 14 dage, som ikke er besvaret. Lav en oversigt og skriv et kort udkast til en opfølgningsmail til hver kunde.",
+  },
+  {
+    id: "material-orders",
+    title: "Overblik over materialeleveringer",
+    description: "Saml ordrebekræftelser og leveringsmails fra leverandører, så du kan se, hvad der kommer hvornår.",
+    icon: "truck",
+    category: "Materialer",
+    source: "outlook",
+    button: "Lav overblik",
+    prompt: "Find ordrebekræftelser og leveringsmails fra leverandører de seneste 14 dage og lav en tabel med leverandør, materialer, sag og leveringsdato.",
+  },
+  {
+    id: "week-plan",
+    title: "Planlæg ugens sager",
+    description: "Gennemgå kalender og mails for ugen, og få en oversigt over aftaler med kunder og underentreprenører.",
+    icon: "calendar-clock",
+    category: "Sagsstyring",
+    source: "outlook",
+    button: "Planlæg",
+    prompt: "Gennemgå min kalender og mails for denne uge og lav en oversigt pr. sag: aftaler med kunder og underentreprenører, og hvad der mangler opfølgning.",
+  },
+];
 
 // Starttidspunkter regnes fra sideindlæsningen, så "startet for 2 min siden" passer under demoen.
 const RUNNING_ACTIONS = [
   { id: "contact-sync", title: "Synkroniserer kontaktdata fra Outlook → e-conomic", icon: "refresh-cw", progress: 67, startedAt: Date.now() - 2 * 60_000 },
-  { id: "esg-report", title: "Genererer ESG-rapport 2026", icon: "leaf", progress: null, startedAt: Date.now() - 45_000 },
+  { id: "case-summary", title: "Samler timer og materialer til fakturakladde", icon: "clipboard-list", progress: null, startedAt: Date.now() - 45_000 },
 ];
 
 // Vises kun, hvis audit-loggen ikke kan hentes eller er tom.
 const EXAMPLE_COMPLETED = [
-  { description: "Sendt rykkermail til Ejendom Nord ApS", toolName: "send_payment_reminder", connector: "economic", createdAt: "2026-10-13T14:32:00+02:00", confirmed: true },
-  { description: "Oprettet udkast til faktura #1042", toolName: "create_draft_invoice", connector: "economic", createdAt: "2026-10-13T11:05:00+02:00", confirmed: true },
-  { description: "Søgt ejendomme i Aarhus over 20 mio.", toolName: "search_properties", connector: "resights", createdAt: "2026-10-12T16:48:00+02:00", confirmed: false },
-  { description: "Booket fremvisning på Åboulevarden 23", toolName: "create_event", connector: "outlook", createdAt: "2026-10-12T10:20:00+02:00", confirmed: true },
-  { description: "Sendt lejeopkrævning til Holm & Co", toolName: "send_message", connector: "outlook", createdAt: "2026-10-11T09:14:00+02:00", confirmed: true },
-  { description: "Oprettet kontakt: Vesterbro Ejendomme ApS", toolName: "dinero_create_contact", connector: "dinero", createdAt: "2026-10-10T15:02:00+02:00", confirmed: true },
+  { description: "Sendt rykkermail til Hansen Tømrer & Snedker ApS", toolName: "send_payment_reminder", connector: "economic", createdAt: "2026-10-13T14:32:00+02:00", confirmed: true },
+  { description: "Oprettet udkast til faktura #1042 (badeværelse, Vestergade)", toolName: "create_draft_invoice", connector: "economic", createdAt: "2026-10-13T11:05:00+02:00", confirmed: true },
+  { description: "Booket besigtigelse hos kunde i Viby J", toolName: "create_event", connector: "outlook", createdAt: "2026-10-12T10:20:00+02:00", confirmed: true },
+  { description: "Sendt tilbud på tagrenovering til familien Holm", toolName: "send_message", connector: "outlook", createdAt: "2026-10-11T09:14:00+02:00", confirmed: true },
+  { description: "Oprettet kontakt: Jensen VVS ApS", toolName: "dinero_create_contact", connector: "dinero", createdAt: "2026-10-10T15:02:00+02:00", confirmed: true },
 ];
 
 function initActions(section) {
@@ -151,7 +104,7 @@ function initActions(section) {
 
   const list = (name) => section.querySelector(`[data-list="${name}"]`);
   // null = henter endnu
-  let suggested = null;
+  const suggested = SUGGESTED_ACTIONS;
   const running = RUNNING_ACTIONS.map((a) => ({ ...a }));
   let completed = [];
 
@@ -177,11 +130,6 @@ function initActions(section) {
   // ---------- Foreslåede ----------
 
   function renderSuggested() {
-    if (suggested === null) {
-      list("suggested").replaceChildren(el("li", "action-empty", "Henter forslag…"));
-      setCount("suggested", 0);
-      return;
-    }
     list("suggested").replaceChildren(
       ...suggested.map((action) => {
         const li = el("li", "action-card");
@@ -305,21 +253,8 @@ function initActions(section) {
   });
   document.title = `Handlinger · ${document.getElementById("brand-name").textContent}`;
 
-  async function loadSuggested() {
-    let data = null;
-    try {
-      const res = await fetch("/api/reports/portfolio");
-      if (res.ok) data = await res.json();
-    } catch (err) {
-      console.error("Kunne ikke hente porteføljedata til forslag:", err);
-    }
-    suggested = suggestedActions(data);
-    renderSuggested();
-  }
-
   renderSuggested();
   renderRunning();
   renderCompleted();
-  loadSuggested();
   loadCompleted();
 }

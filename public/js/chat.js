@@ -4,7 +4,7 @@ let currentId = null;
 let conversations = [];
 let me = null;
 let busy = false;
-let brandTitle = window.__ORG_THEME__?.companyName?.trim() || "NAVAI";
+let brandTitle = window.__ORG_THEME__?.companyName?.trim() || "G&A";
 // Vedhæftet fil til næste besked: { status: "uploading" | "ready" | "error", name, info, error, controller }
 let attachment = null;
 
@@ -230,10 +230,6 @@ const TOOL_LABELS = {
   create_issue: "Opretter issue…",
   read_webpage: "Læser webside…",
   search_webpage_links: "Finder links…",
-  equipment_status: "Henter udstyrsstatus…",
-  get_sensor_readings: "Henter sensordata…",
-  detect_anomalies: "Analyserer anomalier…",
-  equipment_history: "Henter historik…",
   customer_summary: "Henter kundeprofil…",
   search_everywhere: "Søger på tværs af dine systemer…",
   generate_presentation: "Laver præsentation…",
@@ -1737,7 +1733,7 @@ renderThemeToggle();
 
 // ---------- Forbindelser ----------
 
-const CONNECTION_KEYS = ["outlook", "slack", "google", "github", "economic", "resights", "dinero", "sql"];
+const CONNECTION_KEYS = ["outlook", "slack", "google", "github", "economic", "dinero", "sql"];
 
 // Den kompakte linje i sidebaren: de forbundne systemer med en prik foran (Websider er altid med og udelades).
 function renderConnectionSummary(failed = false) {
@@ -1807,12 +1803,6 @@ function renderConnectorRows(connectors, enabled) {
   } else {
     set("economic", false, DISABLED, false);
   }
-  const resights = connectors.resights || {};
-  if (enabled.includes("resights")) {
-    set("resights", Boolean(resights.connected), resights.connected ? resights.email || "Forbundet" : "Ikke forbundet", !resights.connected);
-  } else {
-    set("resights", false, DISABLED, false);
-  }
   const dinero = connectors.dinero || {};
   if (enabled.includes("dinero")) {
     set("dinero", Boolean(dinero.connected), dinero.connected ? dinero.organizationName || "Forbundet" : "Ikke forbundet", !dinero.connected);
@@ -1840,7 +1830,7 @@ function applyTheme(theme = {}) {
   // Præsentationernes accentfarve (titelslide og grafer, se chat.css og artifacts.js).
   if (theme.accentColor) document.documentElement.style.setProperty("--org-accent", theme.accentColor);
 
-  brandTitle = theme.companyName?.trim() || "NAVAI";
+  brandTitle = theme.companyName?.trim() || "G&A";
   $("brand-name").textContent = brandTitle;
   // De andre moduler sætter selv fanetitlen.
   if (platformNav.current() === "chat") document.title = `${currentId ? $("title").textContent : "Chat"} · ${brandTitle}`;
@@ -1897,7 +1887,7 @@ fetch("/api/me")
     const c = data.connectors;
     // Kun når brugeren intet har forbundet, og organisationen heller intet har sat op. Har orgen systemer slået til,
     // viser startskærmen forslag til dem i stedet, og "+ Forbind flere systemer" ligger i Forbindelser.
-    const nothingConnected = c && !c.outlook && !c.slack?.connected && !c.google?.connected && !c.github?.connected && !c.economic?.connected && !c.resights?.connected && !c.dinero?.connected && !c.sql?.personal && !c.sql?.shared;
+    const nothingConnected = c && !c.outlook && !c.slack?.connected && !c.google?.connected && !c.github?.connected && !c.economic?.connected && !c.dinero?.connected && !c.sql?.personal && !c.sql?.shared;
     if (nothingConnected && enabled.length === 0) {
       $("welcome-hint").textContent = "Din organisation har endnu ikke slået nogen forbindelser til – men du kan altid bede mig læse en webside.";
       $("welcome-hint").hidden = false;
@@ -2067,9 +2057,6 @@ const RESULT_MESSAGES = {
     cancelled: ["error", "Forbindelsen til e-conomic blev annulleret."],
     expired: ["error", "e-conomic-forbindelsen skal startes fra Forbindelser. Prøv igen derfra."],
     error: ["error", "e-conomic-forbindelsen fejlede. Prøv igen via Forbindelser."],
-  },
-  resights: {
-    connected: ["success", "Resights er forbundet. Du kan nu spørge til ejendomme, ejere, handler og virksomheder."],
   },
   dinero: {
     connected: ["success", "Dinero er forbundet. Du kan nu spørge til fakturaer, kontakter, produkter og saldobalance."],

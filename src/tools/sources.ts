@@ -8,10 +8,7 @@ export const SOURCE_LABELS: Record<string, string> = {
   github: "GitHub",
   economic: "e-conomic",
   dinero: "Dinero",
-  resights: "Resights",
-  portfolio: "Porteføljedata",
   web: "Web",
-  iot: "Sensordata",
   files: "Uploadet fil",
   "cross-system": "Søgning på tværs",
 };

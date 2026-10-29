@@ -32,7 +32,7 @@ const chartSchema = z
     datasets: z
       .array(
         z.object({
-          label: text(100).describe("Seriens navn, fx 'NOI (mio. DKK)'"),
+          label: text(100).describe("Seriens navn, fx 'Omsætning (mio. DKK)'"),
           data: z.array(z.number().finite()).min(1).max(24).describe("Én værdi pr. label, som rene tal (42.3, ikke '42,3 mio.')"),
         }),
       )
@@ -104,7 +104,7 @@ const BODY_TOP = 1.55;
 const BODY_BOTTOM = 6.75;
 // Højst så mange tabelrækker pr. slide; resten fortsætter på et nyt slide med samme header.
 const ROWS_PER_SLIDE = 12;
-const DEFAULT_COMPANY = "NAVAI";
+const DEFAULT_COMPANY = "G&A";
 // Platformens standardfarver, når orgen ikke har et tema (samme regler som artifacts.js og chat.css i webvisningen).
 export const CHART_PALETTE = ["6B9E8A", "1E3A2F", "E8DCC8", "4A7A68", "2D5A47", "C4B5A0"];
 // Mørke slides: samme farver, men de lyse først; de mørkeste grønne forsvinder ellers mod baggrunden.
@@ -418,7 +418,7 @@ export const presentationTools: ConnectorTool[] = [
     auditAction: "presentation.create",
     description:
       "Genererer en PowerPoint-præsentation (.pptx) baseret på data fra samtalen. Kan bruges efter en søgning, kundeopsummering eller anden dataindsamling. Returnerer et download-link til filen, som kan åbnes i PowerPoint, Keynote eller Google Slides. " +
-      "Alle tal skal komme fra tool-svar i samtalen; opfind aldrig tal. Til en ejendomsportefølje: hent først get_portfolio_overview og list_properties, hvis de er tilgængelige. " +
+      "Alle tal skal komme fra tool-svar i samtalen; opfind aldrig tal. Til en sags- eller kundeoversigt: hent først data fra e-conomic eller Dinero (fx customer_summary). " +
       "Du kan inkludere grafer: giv et slide feltet chart med type (bar, line, pie eller doughnut), labels og datasets med data-arrays af rene tal (og evt. unit). Farverne følger organisationens tema automatisk. " +
       "Bar til sammenligning, line til udvikling over tid, pie/doughnut til fordeling af en helhed (én serie). Flere datasets i bar eller line giver en sammenligning. " +
       "Et slide med chart og bullets viser grafen til venstre og punkterne til højre; et slide kan ikke have både chart og table.",

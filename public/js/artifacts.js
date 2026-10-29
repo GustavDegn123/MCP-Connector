@@ -372,7 +372,7 @@ const artifacts = (() => {
 
   // Samme opdeling som PowerPoint-filen: titelslide, og lange tabeller fortsætter på flere slides.
   function expandSlides(content, createdAt) {
-    const company = content.companyName || "NAVAI";
+    const company = content.companyName || "G&A";
     const date = new Intl.DateTimeFormat("da-DK", { dateStyle: "long" }).format(createdAt ? new Date(createdAt) : new Date());
     const pages = [{ kind: "title", title: content.title, byline: `${company} · ${date}` }];
     for (const slide of content.slides || []) {

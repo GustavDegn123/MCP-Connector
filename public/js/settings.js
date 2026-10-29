@@ -3,7 +3,7 @@ const ROLE_NAMES = { platform_admin: "Platform admin", org_admin: "Org admin", u
 const PLAN_NAMES = { trial: "Trial", starter: "Starter", professional: "Professional", enterprise: "Enterprise" };
 const CONNECTOR_NAMES = { sql_server: "SQL Server", outlook_shared: "Delt Outlook", slack_shared: "Delt Slack", custom_api: "Custom API" };
 const DEFAULT_THEME = {
-  companyName: "NAVAI",
+  companyName: "G&A",
   logoUrl: "",
   primaryColor: "#6b9e8a",
   accentColor: "#6b9e8a",
@@ -136,7 +136,6 @@ function connectorChips(c, user, onChange) {
     chip("google", "Google", c?.google?.connected, c?.google?.connected ? "Forbundet" : "Ikke forbundet"),
     chip("github", "GitHub", c?.github?.connected, c?.github?.connected ? `Forbundet: ${c.github.username || "GitHub"}` : "Ikke forbundet"),
     chip("economic", "e-conomic", c?.economic?.connected, c?.economic?.connected ? `Forbundet: ${c.economic.companyName || "e-conomic"}` : "Ikke forbundet"),
-    chip("resights", "Resights", c?.resights?.connected, c?.resights?.connected ? `Forbundet: ${c.resights.email || "Resights"}` : "Ikke forbundet"),
     chip("dinero", "Dinero", c?.dinero?.connected, c?.dinero?.connected ? `Forbundet: ${c.dinero.organizationName || "Dinero"}` : "Ikke forbundet"),
     chip(null, sql.shared ? "SQL · delt" : "SQL", sql.shared || sql.personal, sql.shared ? `Delt: ${sql.sharedName || "SQL Server"}` : sql.personal ? "Personlig forbindelse" : "Ingen"),
   );
@@ -365,8 +364,6 @@ const CONNECTIONS = [
     connected: (c) => Boolean(c.github?.connected), detail: (c) => c.github.username || "GitHub" },
   { key: "economic", name: "e-conomic", services: "Kunder, fakturaer og varer", connectUrl: null,
     connected: (c) => Boolean(c.economic?.connected), detail: (c) => c.economic.companyName || "e-conomic" },
-  { key: "resights", name: "Resights", services: "Ejendomme, ejere, handler, tinglysning, CVR, leje og byggeri", connectUrl: "/auth/resights/login",
-    connected: (c) => Boolean(c.resights?.connected), detail: (c) => c.resights.email || "Resights" },
   { key: "dinero", name: "Dinero", services: "Fakturaer, kontakter, produkter og saldobalance", connectUrl: "/auth/dinero/login",
     connected: (c) => Boolean(c.dinero?.connected), detail: (c) => c.dinero.organizationName || "Dinero" },
 ];
@@ -607,7 +604,7 @@ $("org-settings").addEventListener("submit", (event) => {
   });
 });
 
-const PERSONAL_NAMES = { outlook: "Outlook", slack: "Slack", google: "Google Workspace", github: "GitHub", economic: "e-conomic", resights: "Resights", dinero: "Dinero" };
+const PERSONAL_NAMES = { outlook: "Outlook", slack: "Slack", google: "Google Workspace", github: "GitHub", economic: "e-conomic", dinero: "Dinero" };
 $("personal-connectors").addEventListener("change", (event) => {
   const boxes = [...$("personal-connectors").querySelectorAll("input")];
   const changed = event.target;

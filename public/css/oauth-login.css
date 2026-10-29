@@ -72,24 +72,8 @@ button.link:not(:disabled):active { background: none; }
 
 .notice { margin: 16px 0 0; }
 
-/* Resights: felt nr. 2 og alternativ login med refresh token */
+/* Felt nr. 2 i en formular */
 input + label { margin-top: 14px; }
-
-.alt-login {
-  margin-top: 20px;
-  font-size: 14px;
-}
-.alt-login summary {
-  color: var(--accent);
-  font-weight: 600;
-  cursor: pointer;
-}
-.alt-login .hint {
-  margin: 10px 0 12px;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.5;
-}
 
 .foot {
   margin: 20px 0 0;

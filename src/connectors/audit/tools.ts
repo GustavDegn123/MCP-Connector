@@ -7,7 +7,7 @@ import { DEFAULT_TIME_ZONE } from "../../lib/format.js";
 export const viewAuditLogSchema = z.object({
   days: z.number().int().min(1).max(365).default(1).describe("Antal dage tilbage: 1 = i dag, 7 = den seneste uge"),
   connector: z.string().trim().min(1).max(40).optional()
-    .describe("Begræns til én connector: outlook, google, slack, github, economic, dinero, resights, presentations"),
+    .describe("Begræns til én connector: outlook, google, slack, github, economic, dinero, presentations"),
 });
 
 const CONNECTOR_NAMES: Record<string, string> = {
@@ -17,7 +17,6 @@ const CONNECTOR_NAMES: Record<string, string> = {
   github: "GitHub",
   economic: "e-conomic",
   dinero: "Dinero",
-  resights: "Resights",
   presentations: "Præsentationer",
 };
 

@@ -4,15 +4,14 @@ import { enabledPersonalConnectors, getConnectorStatus, getUserByEmail, hasAcces
 // Foreslåede spørgsmål pr. connector. Tilføj en nøgle her, når en ny connector kommer til.
 // "cross" bruges, når der er mindst to systemer. Der er bevidst ingen generiske standardforslag.
 export const SUGGESTIONS: Record<PersonalConnector | "sql" | "cross", string[]> = {
-  outlook: ["Hvad har jeg i kalenderen i morgen?", "Opsummér mine ulæste mails fra i dag"],
+  outlook: ["Hvad har jeg i kalenderen i morgen?", "Opsummér mine ulæste mails fra kunder og underentreprenører"],
   google: ["Hvad har jeg i Google Kalender i morgen?", "Opsummér mine seneste mails i Gmail"],
   slack: ["Hvad er der sket i mine Slack-kanaler i dag?"],
   github: ["Hvilke pull requests venter på review?"],
   economic: ["Hvilke fakturaer er forfaldne?", "Hvem er vores største kunder i år?"],
   dinero: ["Vis saldobalancen for i år", "Hvilke fakturaer er forfaldne i Dinero?"],
-  resights: ["Vis alle handler i 2300 det seneste år", "Hvem ejer Vestergade 12, 8000 Aarhus C?"],
   sql: ["Hvilke tabeller er der i databasen?"],
-  cross: ["Find kontaktinfo på ejeren af Vestergade 12", "Find alt vi har om vores største kunde"],
+  cross: ["Find alt vi har om vores største kunde", "Hvilke kunder har forfaldne fakturaer, og hvad har vi skrevet med dem?"],
 };
 
 export interface SuggestedQuestion {
@@ -43,7 +42,6 @@ async function connectorState(userId: string): Promise<{ connected: SuggestionCo
     github: status.github.connected,
     economic: status.economic.connected,
     dinero: status.dinero.connected,
-    resights: status.resights.connected,
   };
   const active: SuggestionConnector[] = enabled.filter((c) => connected[c]);
   if (status.sql.personal || status.sql.shared) active.push("sql");
@@ -52,7 +50,7 @@ async function connectorState(userId: string): Promise<{ connected: SuggestionCo
 
 // Forretningssystemerne først, så forslagene matcher det, platformen typisk bruges til; Google efter Microsoft,
 // så to næsten ens kalenderforslag ikke fylder, når begge er slået til.
-const PRIORITY: string[] = ["resights", "economic", "dinero", "outlook", "sql", "slack", "github", "google"];
+const PRIORITY: string[] = ["economic", "dinero", "outlook", "sql", "slack", "github", "google"];
 
 // Ét forslag fra hver connector på skift (i prioriteret rækkefølge) og et spørgsmål på tværs ved flere systemer.
 export function pickSuggestions(connectors: string[]): SuggestedQuestion[] {

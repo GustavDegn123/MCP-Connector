@@ -369,7 +369,7 @@ async function setActive(id: string, active: boolean, res: Response): Promise<vo
 adminRouter.post("/api/admin/users/:id/deactivate", requirePlatformAdmin, async (req, res, next) => { try { await setActive(param(req.params.id), false, res); } catch (err) { next(err); } });
 adminRouter.post("/api/admin/users/:id/activate", requirePlatformAdmin, async (req, res, next) => { try { await setActive(param(req.params.id), true, res); } catch (err) { next(err); } });
 
-// Platform admin afbryder en brugers personlige forbindelse (også e-conomic, Resights og Dinero, som brugeren ikke selv kan afbryde).
+// Platform admin afbryder en brugers personlige forbindelse (også e-conomic og Dinero, som brugeren ikke selv kan afbryde).
 adminRouter.delete("/api/admin/users/:id/connections/:connector", requirePlatformAdmin, async (req, res, next) => {
   try {
     const connector = z.enum(PERSONAL_CONNECTORS).safeParse(req.params.connector);

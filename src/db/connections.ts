@@ -9,7 +9,6 @@ const TABLES: Record<PersonalConnector, { table: string; provider?: string }> = 
   google: { table: "google_tokens" },
   github: { table: "github_tokens" },
   economic: { table: "economic_connections" },
-  resights: { table: "resights_connections" },
   dinero: { table: "dinero_connections" },
 };
 

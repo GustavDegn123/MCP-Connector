@@ -1,48 +1,69 @@
-# outlook-mcp
+# G&A
 
-Minimal MCP-server der eksponerer én tool: `list_messages` mod din personlige Outlook mail via Microsoft Graph.
+AI-platform for håndværkere og byggefirmaer — fra tilbud til faktura.
 
-## 1. App registration i Entra ID
+G&A er en multi-tenant webplatform og MCP-server. Brugerne forbinder deres egne systemer (mail, kalender, filer, regnskab), og en AI-assistent hjælper med tilbudsgivning, sagsstyring, tidsregistrering, materialebestilling og fakturering. Den samme værktøjskatalog bruges både af den indbyggede chat og af MCP-klienter som Claude.ai og Claude Desktop.
 
-1. Gå til https://entra.microsoft.com → Applications → App registrations → New registration
-2. Navn: fx `outlook-mcp-local`
-3. Supported account types: **Personal Microsoft accounts only** hvis du bruger en @outlook.com/@hotmail konto, ellers **Accounts in this organizational directory only**
-4. Redirect URI: spring over (device code flow bruger den ikke)
-5. Efter oprettelse: kopier **Application (client) ID** og **Directory (tenant) ID**
-6. Under **Authentication** → aktivér **Allow public client flows** (Yes)
-7. Under **API permissions** → Add a permission → Microsoft Graph → **Delegated permissions** → tilføj `Mail.Read` og `offline_access` → Grant admin consent hvis det er en work-konto
+## Funktioner
 
-## 2. Installer og byg
+- **Chat** med streaming, tool use, samtalehistorik, bekræftelse af skrivende handlinger og artefakt-panel (præsentationer)
+- **MCP-server** på `/mcp` (stateless Streamable HTTP) med OAuth 2.1-login, så Claude.ai/Desktop kan bruge de samme tools
+- **Multi-tenant**: organisationer, roller (`platform_admin`, `org_admin`, `user`), org-specifik systemprompt, AI-konfiguration (model, max tokens, egen API-nøgle) og tema
+- **Moduler** i web-appen: Chat, Handlinger, Dokumenter (søgning på tværs), Præsentationer, Rapporter (tom indtil en datakilde for sager er på plads), Indstillinger/Admin
+- **Audit-log** over skrivende handlinger
+
+## Connectors
+
+| Connector | Indhold | Forbindelse |
+|---|---|---|
+| `microsoft/` | Outlook-mail, kalender, OneDrive, SharePoint, Teams, kontakter, To Do | OAuth (Entra ID) |
+| `google/` | Gmail, Calendar, Drive, Contacts, Tasks | OAuth |
+| `economic/` | Kunder, fakturaer, varer, rykkere, kundeprofil | OAuth (e-conomic app) |
+| `dinero/` | Fakturaer, kontakter, produkter, saldobalance | API-nøgle fra brugerens Dinero |
+| `slack/` | Kanaler, søgning, beskeder | OAuth |
+| `github/` | Repos, issues, pull requests, kodesøgning | OAuth |
+| `sql/` | Kundens egen SQL Server (personlig eller delt i org) | Krypteret forbindelsesstreng |
+| `web/` | Læs websider og links | – |
+| `files/` | Analyse af uploadede filer (CSV, Excel, JSON, tekst) | – |
+| `cross-system/` | `search_everywhere`, søgning på tværs af systemerne | – |
+| `presentations/` | Genererer .pptx (`generate_presentation`) | – |
+| `connections/` | Forbindelsesstatus og forbindelseslinks fra MCP | – |
+| `audit/` | Opslag i audit-loggen | – |
+
+Hver connector følger mønstret `auth.ts` (forbindelse/tokens) + `tools.ts` (tool-definitioner med zod-schema). Alle tools samles i [src/tools/registry.ts](src/tools/registry.ts), som filtrerer dem pr. organisation (`enabled_personal_connectors`).
+
+## Struktur
+
+```
+src/
+├── index.ts        Express-app: middleware, static, /health og routere
+├── api/            HTTP-routere (chat, mcp, settings, admin, org, account, artifacts, presentations, audit, search, connections, pages)
+├── auth/           OAuth-server til MCP, sessions, magic link, e-mail-OTP, forbindelseslinks
+├── tools/          Tool-registry, audit, artefakter, hurtighandlinger, forslag
+├── connectors/     Integrationer (se tabellen ovenfor)
+├── db/             Supabase-adgang pr. domæne
+└── lib/            env, kryptering, e-mail, formatering
+public/             Login, onboarding, chat og indstillinger (HTML + vanilla JS/CSS)
+supabase/           SQL-migrationer
+scripts/            Vedligeholdelsesscripts (fx re-encrypt-config.ts)
+```
+
+## Kom i gang lokalt
 
 ```bash
 npm install
-npm run build
+cp .env.example .env   # udfyld værdierne
+npm run dev            # tsx src/index.ts på http://localhost:3000
 ```
 
-## 3. Konfigurer Claude Desktop
+`npm run build` kompilerer til `dist/`, og `npm start` kører den kompilerede kode. `npx tsc --noEmit` typechecker.
 
-Rediger `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) eller `%APPDATA%\Claude\claude_desktop_config.json` (Windows):
+Miljøvariablerne er beskrevet i [.env.example](.env.example): Supabase, Anthropic, sessionshemmelighed, krypteringsnøgle og OAuth-klienter til Microsoft, Google, Slack, GitHub, e-conomic og Dinero samt Resend til e-mail.
 
-```json
-{
-  "mcpServers": {
-    "outlook": {
-      "command": "node",
-      "args": ["/absolut/sti/til/outlook-mcp/dist/index.js"],
-      "env": {
-        "OUTLOOK_MCP_CLIENT_ID": "din-client-id-her",
-        "OUTLOOK_MCP_TENANT_ID": "consumers"
-      }
-    }
-  }
-}
-```
+## Database
 
-`OUTLOOK_MCP_TENANT_ID`:
-- `consumers` for personlig @outlook.com/@hotmail
-- din tenant-id for work/school
-- `common` hvis begge dele skal virke
+Supabase (Postgres). Migrationerne i `supabase/` køres manuelt i Supabase SQL-editoren. Bemærk: migrationerne 001–010 er ikke længere i repoet, så en ny database kan ikke bygges alene herfra.
 
-## 4. Første kørsel
+## Deploy
 
-Genstart Claude Desktop. Første gang du kalder `list_messages` skriver serveren en device code besked til stderr — den vises i Claude Desktop's MCP log (`View → Developer → Open MCP Log`). Gå til https://microsoft.com/devicelogin, indtast koden, log ind. Token bliver cached lokalt og genbrugt derefter.
+Hvert push til `main` deployer til Fly.io (app `gustav-consulting-mcp`, region `ams`) via [.github/workflows/fly-deploy.yml](.github/workflows/fly-deploy.yml). Dockerfilen bygger TypeScript i et build-step og kører `node dist/index.js` på port 3000. Health check: `GET /health`.

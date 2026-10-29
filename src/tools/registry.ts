@@ -20,15 +20,12 @@ import { slackTools } from "../connectors/slack/tools.js";
 import { githubTools } from "../connectors/github/tools.js";
 import { economicTools } from "../connectors/economic/tools.js";
 import { dineroTools } from "../connectors/dinero/tools.js";
-import { resightsTools } from "../connectors/resights/tools.js";
 import { webTools } from "../connectors/web/tools.js";
-import { iotTools } from "../connectors/iot/tools.js";
 import { fileTools } from "../connectors/files/tools.js";
 import { crossSystemTools } from "../connectors/cross-system/tools.js";
 import { presentationTools } from "../connectors/presentations/tools.js";
 import { connectionTools } from "../connectors/connections/tools.js";
 import { auditTools } from "../connectors/audit/tools.js";
-import { portfolioTools } from "../connectors/portfolio/tools.js";
 import { auditToolCall, isAudited } from "./audit.js";
 import { sourceLabel } from "./sources.js";
 import type { ConnectorTool, ToolContext } from "./types.js";
@@ -45,10 +42,7 @@ const toolGroups: [connector: string, tools: ConnectorTool[]][] = [
   ["github", githubTools],
   ["economic", economicTools],
   ["dinero", dineroTools],
-  ["resights", resightsTools],
-  ["portfolio", portfolioTools],
   ["web", webTools],
-  ["iot", iotTools],
   ["files", fileTools],
   ["cross-system", crossSystemTools],
   ["presentations", presentationTools],
@@ -60,26 +54,17 @@ export const allTools: ConnectorTool[] = toolGroups.flatMap(([connector, tools])
 
 const toolsByName = new Map(allTools.map((tool) => [tool.name, tool]));
 
-// Hvad brugerens org har adgang til ud over de personlige connectors.
-export interface ToolAccess {
-  // Orgen har porteføljedata (db/portfolio.ts: orgHasPortfolio).
-  portfolio?: boolean;
-}
-
-// Tools brugeren må se: personlige connectors som organisationen har slået fra, vises slet ikke for Claude,
-// og porteføljetools kun for orgs med porteføljedata. (Kørslen tjekker det også, så et kald til et skjult tool stadig afvises.)
-export function toolsFor(enabled: readonly PersonalConnector[], access: ToolAccess = {}): ConnectorTool[] {
-  return allTools.filter((tool) => {
-    if (tool.connector === "portfolio") return access.portfolio === true;
-    return !isPersonalConnector(tool.connector) || enabled.includes(tool.connector);
-  });
+// Tools brugeren må se: personlige connectors som organisationen har slået fra, vises slet ikke for Claude.
+// (Kørslen tjekker det også, så et kald til et skjult tool stadig afvises.)
+export function toolsFor(enabled: readonly PersonalConnector[]): ConnectorTool[] {
+  return allTools.filter((tool) => !isPersonalConnector(tool.connector) || enabled.includes(tool.connector));
 }
 
 export function hasTool(name: string): boolean {
   return toolsByName.has(name);
 }
 
-// Tool-gruppens nøgle (fx "resights"), hvis toolet henter data fra et system der vises som kilde; ellers undefined.
+// Tool-gruppens nøgle (fx "economic"), hvis toolet henter data fra et system der vises som kilde; ellers undefined.
 export function toolSource(name: string): string | undefined {
   const connector = toolsByName.get(name)?.connector;
   return sourceLabel(connector) ? connector : undefined;
@@ -110,8 +95,8 @@ const anthropicDefinitions = new Map(
   }),
 );
 
-export function getAnthropicToolDefinitions(enabled: readonly PersonalConnector[], access: ToolAccess = {}): Anthropic.Tool[] {
-  return toolsFor(enabled, access).map((tool) => anthropicDefinitions.get(tool.name)!);
+export function getAnthropicToolDefinitions(enabled: readonly PersonalConnector[]): Anthropic.Tool[] {
+  return toolsFor(enabled).map((tool) => anthropicDefinitions.get(tool.name)!);
 }
 
 // --- MCP-registrering ---
@@ -127,8 +112,8 @@ function userIdFrom(ctx: { http?: { authInfo?: AuthInfo } }): string {
   return userId;
 }
 
-export function registerMcpTools(server: McpServer, enabled: readonly PersonalConnector[], access: ToolAccess = {}): void {
-  for (const tool of toolsFor(enabled, access)) {
+export function registerMcpTools(server: McpServer, enabled: readonly PersonalConnector[]): void {
+  for (const tool of toolsFor(enabled)) {
     if (tool.chatOnly) continue;
     server.registerTool(
       tool.name,

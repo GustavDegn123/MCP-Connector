@@ -51,7 +51,6 @@ import { getEconomicOverview } from "../connectors/economic/overview.js";
 import { preparePaymentReminder } from "../connectors/economic/reminder.js";
 import { DEFAULT_TIME_ZONE } from "../lib/format.js";
 import { getAiConfig, getSystemPrompt } from "../db/organizations.js";
-import { orgHasPortfolio } from "../db/portfolio.js";
 import { logUsage } from "../db/usage.js";
 import type { User } from "../db/users.js";
 import { executeTool, getAnthropicToolDefinitions, hasTool, toolSource } from "../tools/registry.js";
@@ -290,10 +289,12 @@ Brug altid denne formatering for mails og events. Det gør det lettere at læse.
 
 // Den faste del af systemprompten. Den caches sammen med tool-definitionerne (se streamConversation), så den må
 // ikke indeholde noget, der skifter fra kald til kald, som klokkeslæt; det står i currentTimeContext.
-function systemPrompt(portfolio: boolean): string {
+function systemPrompt(): string {
   return (
-    "Du er en hjælpsom AI-assistent med adgang til brugerens Microsoft 365 (mail, kalender, OneDrive, SharePoint, kontakter, opgaver, Teams), " +
-    "Google Workspace (Gmail, Calendar, Drive, Contacts, Tasks), eventuel Slack, eventuel GitHub (repos, issues, pull requests, kodesøgning), eventuel SQL Server-database, eventuel e-conomic (kunder, fakturaer, varer), eventuel Dinero (fakturaer, kontakter, produkter, saldobalance), og eventuel Resights (danske ejendomme, ejere, handler, tinglysning, CVR, leje og byggeri). Du kan også læse websider. " +
+    "Du er en AI-assistent for håndværkervirksomheder. Du hjælper med tilbudsgivning, sagsstyring, tidsregistrering, materialebestilling og fakturering. " +
+    "Brugerne er håndværkere og byggefirmaer, som kommunikerer med kunder, bygherrer, leverandører og underentreprenører. " +
+    "Du har adgang til brugerens Microsoft 365 (mail, kalender, OneDrive, SharePoint, kontakter, opgaver, Teams), " +
+    "Google Workspace (Gmail, Calendar, Drive, Contacts, Tasks), eventuel Slack, eventuel GitHub (repos, issues, pull requests, kodesøgning), eventuel SQL Server-database, eventuel e-conomic (kunder, fakturaer, varer), og eventuel Dinero (fakturaer, kontakter, produkter, saldobalance). Du kan også læse websider. " +
     "Svar på dansk medmindre brugeren skriver på et andet sprog. " +
     "Når du skriver SQL-forespørgsler, brug altid schema-kvalificerede tabelnavne (fx dbo.Tabel). Vis resultater i overskuelige tabeller. " +
     // Brugeren har typisk kun én af tjenesterne forbundet; Claude kan ikke se hvilken på forhånd.
@@ -301,18 +302,12 @@ function systemPrompt(portfolio: boolean): string {
     "Er det uklart, så prøv den ene; svarer den, at der ingen forbindelse er, så brug den anden. " +
     "Når du kalder send_message, send_gmail, create_event, create_google_event, post_slack_message, upload_file, create_task, create_google_task, complete_task, create_issue, create_draft_invoice, book_invoice, dinero_create_invoice, dinero_create_contact eller send_payment_reminder, " +
     "bliver brugeren bedt om at bekræfte, før handlingen udføres. " +
-    (portfolio
-      ? "Organisationens egen ejendomsportefølje (NOI, udlejningsgrad, WAULT, LTV, ICR, lejemål, gæld) hentes med get_portfolio_overview, list_properties, get_property_details og list_overdue_actions. " +
-        "Brug altid disse tools til porteføljens nøgletal, og opfind eller estimer aldrig tal; mangler et tal i data, så sig det. Resights er til offentlige data om ejendomme, ikke porteføljens drift. "
-      : "") +
+    "Opfind eller estimer aldrig priser, timer, mængder eller beløb; mangler et tal i data, så sig det. " +
     "Brugere kan uploade filer (CSV, Excel, JSON, tekst). Når en fil er uploadet, kan du analysere dens indhold, finde mønstre, " +
     "besvare spørgsmål om dataen, og opsummere den. " +
     MAIL_AND_EVENT_FORMAT +
     "Når brugeren beder om en præsentation, forbered først data ved at søge i relevante systemer (fx search_everywhere eller customer_summary), og brug derefter generate_presentation. " +
-    (portfolio
-      ? "Handler præsentationen om porteføljen, ejendommene eller selskabets nøgletal, SKAL du først kalde get_portfolio_overview og list_properties (og get_property_details for enkelte ejendomme), " +
-        "og alle tal i slides og grafer skal komme fra de svar. Tilføj aldrig tal, sammenligningsår, budgetter, mål eller prognoser, som ikke står i tool-svarene. "
-      : "") +
+    "Alle tal i slides og grafer skal komme fra tool-svarene; tilføj aldrig tal, budgetter eller prognoser, som ikke står i dem. " +
     "Strukturér slides logisk: titelslide, overblik, detaljer per emne, opsummering/næste skridt. Hold slides korte med max 4-5 bullets per slide. Brug tabeller til taldata. " +
     "Præsentationen vises automatisk i artefakt-panelet ved siden af chatten, hvor brugeren kan bladre i den og downloade den; skriv ikke linket, men opsummér kort, hvad den indeholder. " +
     "Beder brugeren om ændringer i en præsentation, så kald generate_presentation igen med hele den opdaterede præsentation og samme titel; så bliver den en ny version. " +
@@ -391,18 +386,16 @@ interface ChatSettings {
   maxTokens: number;
   orgPrompt: string;
   orgId: string | null;
-  // Orgen har porteføljedata; styrer porteføljetools og afsnittet om dem i systemprompten.
-  portfolio: boolean;
 }
 
 // Orgens AI-instruktioner og AI-konfiguration (sat i admin). Tomme felter og brugere uden org bruger platformens defaults.
 async function chatSettings(user: User): Promise<ChatSettings> {
   if (!user.orgId) {
     const tools = getAnthropicToolDefinitions(enabledPersonalConnectors(user));
-    return { client: anthropic(), tools, model: MODEL, maxTokens: MAX_TOKENS, orgPrompt: "", orgId: null, portfolio: false };
+    return { client: anthropic(), tools, model: MODEL, maxTokens: MAX_TOKENS, orgPrompt: "", orgId: null };
   }
-  const [prompt, ai, portfolio] = await Promise.all([getSystemPrompt(user.orgId), getAiConfig(user.orgId), orgHasPortfolio(user.orgId)]);
-  const tools = getAnthropicToolDefinitions(enabledPersonalConnectors(user), { portfolio });
+  const [prompt, ai] = await Promise.all([getSystemPrompt(user.orgId), getAiConfig(user.orgId)]);
+  const tools = getAnthropicToolDefinitions(enabledPersonalConnectors(user));
   return {
     client: ai.apiKey ? new Anthropic({ apiKey: ai.apiKey }) : anthropic(),
     tools,
@@ -410,7 +403,6 @@ async function chatSettings(user: User): Promise<ChatSettings> {
     maxTokens: ai.maxTokens ?? MAX_TOKENS,
     orgPrompt: prompt.trim(),
     orgId: user.orgId,
-    portfolio,
   };
 }
 
@@ -523,7 +515,7 @@ async function streamConversation(
   ctx: ToolContext,
   messages: Anthropic.MessageParam[],
   signal: AbortSignal,
-  { client, tools, model, maxTokens, orgPrompt, orgId, portfolio }: ChatSettings,
+  { client, tools, model, maxTokens, orgPrompt, orgId }: ChatSettings,
   systemSuffix = "",
   artifacts?: ArtifactSink,
 ): Promise<void> {
@@ -533,7 +525,7 @@ async function streamConversation(
     // på første systemblok. Klokkeslæt og samtalens kontekst (e-conomic-overblik, filer, artefakter) står i en blok
     // efter markøren, så de ikke ugyldiggør cachen. Den automatiske cache_control øverst cacher desuden samtalen,
     // så runde 2+ i tool-loopet kun betaler fuld pris for de nye tool-resultater.
-    const base = systemPrompt(portfolio);
+    const base = systemPrompt();
     const system: Anthropic.TextBlockParam[] = [
       { type: "text", text: orgPrompt ? `${orgPrompt}\n\n${base}` : base, cache_control: { type: "ephemeral" } },
       { type: "text", text: currentTimeContext() + systemSuffix },

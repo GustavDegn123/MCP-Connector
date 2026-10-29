@@ -149,7 +149,7 @@ async function completeAuthorization(res: Response, pendingToken: string, email:
   redirectWith(res, pending.params.redirectUri, { code, state: pending.params.state });
 }
 
-export async function connectionStatus(email: string): Promise<{ outlook: boolean; google: boolean; slack: boolean; github: boolean; economic: boolean; resights: boolean; dinero: boolean }> {
+export async function connectionStatus(email: string): Promise<{ outlook: boolean; google: boolean; slack: boolean; github: boolean; economic: boolean; dinero: boolean }> {
   const status = (await getConnectorStatus([email])).get(email);
   return {
     outlook: Boolean(status?.outlook),
@@ -157,7 +157,6 @@ export async function connectionStatus(email: string): Promise<{ outlook: boolea
     slack: Boolean(status?.slack.connected),
     github: Boolean(status?.github.connected),
     economic: Boolean(status?.economic.connected),
-    resights: Boolean(status?.resights.connected),
     dinero: Boolean(status?.dinero.connected),
   };
 }

@@ -421,57 +421,6 @@ export async function deleteEconomicConnection(userId: string): Promise<boolean>
   return (data ?? []).length > 0;
 }
 
-// --- Resights-forbindelser (resights_connections) ---
-
-// Tokens er krypteret (se connectors/resights/auth.ts); denne fil ser kun ciphertext.
-export interface ResightsConnectionRow {
-  userId: string;
-  accessToken: string;
-  refreshToken: string | null;
-  accessExpiresAt: string | null;
-  refreshExpiresAt: string | null;
-  resightsEmail: string | null;
-}
-
-export async function getResightsConnection(userId: string): Promise<ResightsConnectionRow | null> {
-  const { data, error } = await supabase()
-    .from("resights_connections")
-    .select("user_id, access_token, refresh_token, access_expires_at, refresh_expires_at, resights_email")
-    .eq("user_id", userId)
-    .maybeSingle();
-
-  if (error) throw new Error(`Kunne ikke hente Resights-forbindelse: ${error.message}`);
-  if (!data) return null;
-
-  return {
-    userId: data.user_id,
-    accessToken: data.access_token,
-    refreshToken: data.refresh_token,
-    accessExpiresAt: data.access_expires_at,
-    refreshExpiresAt: data.refresh_expires_at,
-    resightsEmail: data.resights_email,
-  };
-}
-
-export async function upsertResightsConnection(row: ResightsConnectionRow): Promise<void> {
-  const { error } = await supabase()
-    .from("resights_connections")
-    .upsert(
-      {
-        user_id: row.userId,
-        access_token: row.accessToken,
-        refresh_token: row.refreshToken,
-        access_expires_at: row.accessExpiresAt,
-        refresh_expires_at: row.refreshExpiresAt,
-        resights_email: row.resightsEmail,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "user_id" },
-    );
-
-  if (error) throw new Error(`Kunne ikke gemme Resights-forbindelse: ${error.message}`);
-}
-
 // --- Dinero-forbindelser (dinero_connections) ---
 
 // API-nøglen er krypteret (se connectors/dinero/auth.ts); denne fil ser kun ciphertext.

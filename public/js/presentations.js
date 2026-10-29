@@ -2,54 +2,49 @@
 // "Åbn" og "Rediger" åbner præsentationen i chattens split-view (openArtifactInChat i chat.js).
 // Har brugeren ingen, vises tre eksempler (mock-data til demoen). navigation.js kalder initPresentations(section).
 
-const EXAMPLE_COMPANY = "Kartago Capital";
+const EXAMPLE_COMPANY = "Eksempel Byg ApS";
 
 // Eksempel-decks i samme format som generate_presentation gemmer (titelslide + slides); slideCount tæller titelsliden med.
 const EXAMPLE_PRESENTATIONS = [
   {
-    id: "example-fund-i",
-    title: "Kartago Fund I — Investoroversigt",
+    id: "example-roof-quote",
+    title: "Tilbud — Tagrenovering, Skovvej 14",
     createdAt: "2026-10-12T10:00:00+02:00",
     theme: "dark",
     slides: [
-      { title: "Agenda", bullets: ["Fondens strategi og status", "Porteføljen i tal", "Udlejning og finansiering", "Afkast og NOI-udvikling", "ESG og pipeline"] },
-      { title: "Fondens strategi", bullets: ["Value-add bolig- og kontorejendomme i de største danske byer", "Aktiv forvaltning: genudlejning, energiforbedringer og omkostningsstyring", "Målafkast 8–10 % p.a. over fondens levetid"] },
-      { title: "Porteføljen i tal", table: { headers: ["Nøgletal", "Værdi"], rows: [["Antal ejendomme", "18"], ["Markedsværdi", "1,24 mia. DKK"], ["Samlet areal", "96.400 m²"], ["NOI (løbende 12 mdr.)", "42,3 mio. DKK"]] } },
-      { title: "Geografisk fordeling", table: { headers: ["Område", "Ejendomme", "Andel af værdi"], rows: [["København", "9", "58 %"], ["Aarhus", "5", "24 %"], ["Odense", "3", "12 %"], ["Øvrige", "1", "6 %"]] } },
-      { title: "Udlejning", bullets: ["Udlejningsgrad 94,2 % (+1,1 pp. år/år)", "WAULT 4,7 år på erhvervslejemål", "To nye kontorlejere med indflytning Q1 2027"] },
-      { title: "Finansiering", bullets: ["LTV 62,1 % – under målet på 65 %", "ICR 2,8x mod covenant på 1,8x", "78 % af gælden er fastforrentet frem til 2030 eller senere"] },
-      { title: "NOI-udvikling", table: { headers: ["Kvartal", "NOI (mio. DKK)"], rows: [["Q4 2025", "10,2"], ["Q1 2026", "10,4"], ["Q2 2026", "10,7"], ["Q3 2026", "11,0"]] } },
-      { title: "Top 5 ejendomme efter NOI", table: { headers: ["Ejendom", "NOI", "Udlejning"], rows: [["Nørrebrogade 42", "6,8 mio.", "97,1 %"], ["Strandvejen 118", "5,9 mio.", "92,4 %"], ["Åboulevarden 23", "5,1 mio.", "95,8 %"], ["Vesterbrogade 76", "4,6 mio.", "98,3 %"], ["Havnegade 9", "3,7 mio.", "89,6 %"]] } },
-      { title: "ESG", bullets: ["Energimærke C eller bedre på 72 % af arealet", "Facaderenovering på Nørrebrogade 42 løfter mærket fra D til C", "ESG-rapport 2026 udgives i Q4"] },
-      { title: "Pipeline", bullets: ["2 boligejendomme i Aarhus C under due diligence", "Forventet investering 180 mio. DKK", "Closing forventet Q1 2027"] },
-      { title: "Næste skridt", bullets: ["Kvartalsmøde med investorer i uge 44", "Udlodning for Q3 på 1,4 mio. DKK", "Beslutning om pipeline-investeringer på IC-møde i november"] },
+      { title: "Agenda", bullets: ["Opgavens omfang", "Materialer og løsning", "Tidsplan", "Pris og betaling", "Næste skridt"] },
+      { title: "Opgavens omfang", bullets: ["Udskiftning af 185 m² tegltag inkl. lægter og undertag", "Nye inddækninger ved skorsten og ovenlysvinduer", "Bortskaffelse af gammelt tag og oprydning"] },
+      { title: "Materialer", table: { headers: ["Post", "Mængde", "Pris"], rows: [["Betontagsten", "185 m²", "64.750 kr."], ["Undertag og lægter", "185 m²", "27.750 kr."], ["Inddækninger (zink)", "1 sæt", "9.800 kr."], ["Container og bortskaffelse", "2 stk.", "7.200 kr."]] } },
+      { title: "Tidsplan", table: { headers: ["Fase", "Uge", "Varighed"], rows: [["Stillads og nedtagning", "46", "3 dage"], ["Undertag og lægter", "46–47", "4 dage"], ["Ny tagbelægning", "47", "4 dage"], ["Afslutning og aflevering", "48", "1 dag"]] } },
+      { title: "Pris", table: { headers: ["Post", "Beløb"], rows: [["Materialer", "109.500 kr."], ["Arbejdsløn (240 timer)", "132.000 kr."], ["Stillads", "18.500 kr."], ["I alt ekskl. moms", "260.000 kr."]] } },
+      { title: "Betaling", bullets: ["30 % ved opstart", "40 % når undertaget er lagt", "30 % ved aflevering"] },
+      { title: "Næste skridt", bullets: ["Accept af tilbud senest 6. november", "Besigtigelse af stilladsplacering", "Opstart mandag i uge 46"] },
     ],
   },
   {
     id: "example-q3-2026",
-    title: "Q3 2026 Kvartalsrapport",
+    title: "Q3 2026 Sagsoversigt",
     createdAt: "2026-10-10T10:00:00+02:00",
     theme: "light",
     slides: [
-      { title: "Highlights", bullets: ["NOI steg 6,8 % år/år til 42,3 mio. DKK", "Udlejningsgraden steg til 94,2 %", "Refinansiering af Strandvejen 118 afsluttet"] },
-      { title: "Nøgletal", table: { headers: ["Nøgletal", "Q3 2026", "Q3 2025"], rows: [["NOI (12 mdr.)", "42,3 mio.", "39,6 mio."], ["Udlejningsgrad", "94,2 %", "93,1 %"], ["WAULT", "4,7 år", "4,4 år"], ["LTV", "62,1 %", "63,8 %"], ["ICR", "2,8x", "2,6x"]] } },
-      { title: "NOI pr. kvartal", table: { headers: ["Kvartal", "NOI (mio. DKK)"], rows: [["Q4 2025", "10,2"], ["Q1 2026", "10,4"], ["Q2 2026", "10,7"], ["Q3 2026", "11,0"]] } },
-      { title: "Udlejning", bullets: ["3 nye lejeaftaler (1.240 m²), 1 opsigelse (310 m²)", "Tomgang koncentreret i Odense og Hellerup", "Genudlejning til 6 % højere leje i gennemsnit"] },
-      { title: "Finansiering", bullets: ["LTV faldet til 62,1 %", "Fast rente på Strandvejen 118 frem til 2031", "Ingen forfald før 2028"] },
-      { title: "Risici", bullets: ["Kontormarkedet i Odense: længere genudlejningstid", "Renteniveau ved refinansiering i 2028", "Byggeomkostninger på facaderenovering"] },
-      { title: "Outlook Q4", bullets: ["Forventet NOI på 11,1–11,3 mio. DKK", "Afslutning af facaderenovering", "Kvartalsmøde med investorer i uge 44"] },
+      { title: "Highlights", bullets: ["14 sager afsluttet og faktureret", "Omsætning 3,1 mio. kr. (+12 % år/år)", "Tilbudshitrate steg til 41 %"] },
+      { title: "Nøgletal", table: { headers: ["Nøgletal", "Q3 2026", "Q3 2025"], rows: [["Omsætning", "3,1 mio.", "2,8 mio."], ["Afsluttede sager", "14", "12"], ["Sendte tilbud", "34", "31"], ["Hitrate", "41 %", "36 %"], ["Fakturerede timer", "4.180", "3.920"]] } },
+      { title: "Omsætning pr. måned", table: { headers: ["Måned", "Omsætning (mio. kr.)"], rows: [["Juli", "0,8"], ["August", "1,1"], ["September", "1,2"]] } },
+      { title: "Igangværende sager", table: { headers: ["Sag", "Kunde", "Status"], rows: [["Tagrenovering", "Privat, Skovvej", "Opstart uge 46"], ["Badeværelse", "Privat, Vestergade", "70 % færdig"], ["Tilbygning", "Erhverv, Industrivej", "Afventer byggetilladelse"]] } },
+      { title: "Risici", bullets: ["Leveringstid på vinduer er steget til 8 uger", "To fakturaer over 30 dage forfaldne", "Mangel på elektriker i november"] },
+      { title: "Outlook Q4", bullets: ["5 sager booket til opstart", "Fokus på opfølgning af åbne tilbud", "Vintersikring af igangværende byggepladser"] },
     ],
   },
   {
-    id: "example-norrebrogade-42",
-    title: "Nørrebrogade 42 — Asset Brief",
+    id: "example-bathroom-kickoff",
+    title: "Opstartsmøde — Badeværelsesrenovering",
     createdAt: "2026-10-08T10:00:00+02:00",
     theme: "light",
     slides: [
-      { title: "Ejendommen", bullets: ["64 boliger og 3 erhvervslejemål i stueetagen", "8.420 m² opført 1902, renoveret 2014", "Købt 2021 for 214 mio. DKK"] },
-      { title: "Økonomi", table: { headers: ["Nøgletal", "Værdi"], rows: [["NOI (12 mdr.)", "6,8 mio. DKK"], ["Udlejningsgrad", "97,1 %"], ["LTV", "58,4 %"], ["ICR", "3,1x"]] } },
-      { title: "Største lejemål", table: { headers: ["Lejer", "Areal", "Årlig leje", "Udløb"], rows: [["Netto (Salling Group)", "620 m²", "1,1 mio.", "2031"], ["Apotek Nørrebro", "180 m²", "0,4 mio.", "2029"], ["Café Ravnsborg", "140 m²", "0,3 mio.", "2028"]] } },
-      { title: "Plan for 2027", bullets: ["Facaderenovering afsluttes Q4 2026 (3,2 mio. DKK)", "Energimærke forbedres fra D til C", "Genforhandling af café-lejemålet i 2028"] },
+      { title: "Sagen", bullets: ["Totalrenovering af badeværelse på 7 m²", "Nyt gulvvarme, vådrumsmembran og fliser", "Aftalt pris 148.000 kr. ekskl. moms"] },
+      { title: "Fag og underentreprenører", table: { headers: ["Fag", "Firma", "Periode"], rows: [["Nedrivning og murer", "Egne folk", "Uge 43"], ["VVS", "Underentreprenør", "Uge 43–44"], ["El", "Underentreprenør", "Uge 44"], ["Fliser", "Egne folk", "Uge 45"]] } },
+      { title: "Materialer", table: { headers: ["Materiale", "Leverandør", "Levering"], rows: [["Vådrumsmembran", "Byggemarked", "Uge 43"], ["Fliser 60×60", "Flisegrossist", "Uge 44"], ["Sanitet og armaturer", "VVS-grossist", "Uge 44"]] } },
+      { title: "Aftaler med kunden", bullets: ["Adgang til boligen hverdage 7–16", "Vand lukket 2 dage i uge 43", "Aflevering fredag i uge 45"] },
     ],
   },
 ].map((p) => ({
@@ -91,7 +86,7 @@ function initPresentations(section) {
       <div class="pres-head">
         <div>
           <h2 class="pres-title">Præsentationer</h2>
-          <p class="pres-subtitle">Investor-decks, IC-oplæg og kvartalsrapporter</p>
+          <p class="pres-subtitle">Tilbud, sagsoversigter og kvartalsrapporter</p>
         </div>
         <button type="button" class="button pres-new"><i data-lucide="plus" aria-hidden="true"></i>Ny præsentation</button>
       </div>

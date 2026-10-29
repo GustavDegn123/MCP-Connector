@@ -3,12 +3,12 @@
 // "Seneste dokumenter" er mock-data til demoen. navigation.js kalder initDocuments(section) første gang modulet vises.
 
 const RECENT_DOCUMENTS = [
-  { kind: "file", title: "Lejekontrakt — Nørrebrogade 42.pdf", source: "OneDrive", connector: "outlook", date: "10. okt" },
-  { kind: "mail", title: "RE: Kvartalsrapport Q3", source: "Outlook", connector: "outlook", date: "8. okt" },
-  { kind: "file", title: "Investoraftale — Fund I", source: "SharePoint", connector: "outlook", date: "5. okt" },
-  { kind: "file", title: "Vurderingsrapport Aarhus portfolio", source: "OneDrive", connector: "outlook", date: "1. okt" },
-  { kind: "invoice", title: "Faktura #1039 — Ejendom Nord ApS", source: "e-conomic", connector: "economic", date: "28. sep" },
-];
+  { kind: "file", title: "Tilbud — Tagrenovering Skovvej 14.pdf", source: "OneDrive", connector: "outlook", date: "10. okt" },
+  { kind: "mail", title: "RE: Ordrebekræftelse fliser, uge 44", source: "Outlook", connector: "outlook", date: "8. okt" },
+  { kind: "file", title: "Tidsplan — Tilbygning Industrivej", source: "SharePoint", connector: "outlook", date: "5. okt" },
+  { kind: "file", title: "Timesedler uge 40", source: "OneDrive", connector: "outlook", date: "1. okt" },
+  { kind: "invoice", title: "Faktura #1039 — Badeværelse, Vestergade", source: "e-conomic", connector: "economic", date: "28. sep" },
+]
 
 const DOCUMENT_ICONS = {
   file: "file-text",

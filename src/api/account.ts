@@ -56,7 +56,7 @@ accountRouter.delete("/api/me/avatar", requireSession, async (_req, res, next) =
 });
 
 // Afbryder en personlig forbindelse ved at slette brugerens tokens. Altid tilladt, også hvis orgen har slået connectoren fra.
-// e-conomic, Resights og Dinero afbrydes kun af platform admin (se også DELETE /api/admin/users/:id/connections/:connector).
+// e-conomic og Dinero afbrydes kun af platform admin (se også DELETE /api/admin/users/:id/connections/:connector).
 accountRouter.delete("/api/connections/:connector", requireSession, async (req, res, next) => {
   try {
     const connector = z.enum(PERSONAL_CONNECTORS).safeParse(req.params.connector);

@@ -3,7 +3,7 @@ const pending = params.get("pending") ?? "";
 const continueButton = document.getElementById("continue");
 const hint = document.getElementById("hint");
 
-const NAMES = { outlook: "Microsoft 365", google: "Google Workspace", slack: "Slack", github: "GitHub", economic: "e-conomic", resights: "Resights", dinero: "Dinero" };
+const NAMES = { outlook: "Microsoft 365", google: "Google Workspace", slack: "Slack", github: "GitHub", economic: "e-conomic", dinero: "Dinero" };
 
 for (const card of document.querySelectorAll(".card")) {
   card.querySelector(".connect").href = `${card.dataset.href}?pending=${encodeURIComponent(pending)}`;
