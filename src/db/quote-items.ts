@@ -1,0 +1,150 @@
+import { supabase } from "./supabase.js";
+
+// Linjeposter på tilbud (quote_items-tabellen). Tabellen har ingen org_id, så adgang tjekkes via tilbuddet:
+// hvert opslag kræver, at quotes.org_id er brugerens organisation. Alle beløb i DKK, alle tidsmål i timer.
+// Tilbuddets total_amount holdes i sync med linjerne her, så den altid er summen af de estimerede linjetotaler.
+
+export interface QuoteItem {
+  id: string;
+  quoteId: string;
+  description: string;
+  trade: string | null;
+  estimatedHours: number | null;
+  hourlyRate: number | null;
+  estimatedMaterials: number | null;
+  actualHours: number | null;
+  actualMaterials: number | null;
+  createdAt: string;
+}
+
+export interface QuoteItemInput {
+  description: string;
+  trade?: string | null;
+  estimatedHours?: number | null;
+  hourlyRate?: number | null;
+  estimatedMaterials?: number | null;
+  actualHours?: number | null;
+  actualMaterials?: number | null;
+}
+
+export type QuoteItemUpdate = Partial<QuoteItemInput>;
+
+export const QUOTE_ITEM_COLUMNS = "id, quote_id, description, trade, estimated_hours, hourly_rate, estimated_materials, actual_hours, actual_materials, created_at";
+
+// numeric-kolonner kan komme som streng fra PostgREST.
+const toNumber = (value: unknown): number | null => (value === null || value === undefined ? null : Number(value));
+
+export function toQuoteItem(row: any): QuoteItem {
+  return {
+    id: row.id,
+    quoteId: row.quote_id,
+    description: row.description,
+    trade: row.trade,
+    estimatedHours: toNumber(row.estimated_hours),
+    hourlyRate: toNumber(row.hourly_rate),
+    estimatedMaterials: toNumber(row.estimated_materials),
+    actualHours: toNumber(row.actual_hours),
+    actualMaterials: toNumber(row.actual_materials),
+    createdAt: row.created_at,
+  };
+}
+
+// Timer × timepris + materialer; manglende felter tæller som 0.
+export function estimatedLineTotal(item: QuoteItem): number {
+  return (item.estimatedHours ?? 0) * (item.hourlyRate ?? 0) + (item.estimatedMaterials ?? 0);
+}
+
+// Samme timepris som i tilbuddet; null indtil der er registreret faktiske timer eller materialer.
+export function actualLineTotal(item: QuoteItem): number | null {
+  if (item.actualHours === null && item.actualMaterials === null) return null;
+  return (item.actualHours ?? 0) * (item.hourlyRate ?? 0) + (item.actualMaterials ?? 0);
+}
+
+// Kun de felter, der er sat; undefined betyder "uændret".
+function toRow(input: QuoteItemUpdate): Record<string, unknown> {
+  const row: Record<string, unknown> = {};
+  if (input.description !== undefined) row.description = input.description;
+  if (input.trade !== undefined) row.trade = input.trade;
+  if (input.estimatedHours !== undefined) row.estimated_hours = input.estimatedHours;
+  if (input.hourlyRate !== undefined) row.hourly_rate = input.hourlyRate;
+  if (input.estimatedMaterials !== undefined) row.estimated_materials = input.estimatedMaterials;
+  if (input.actualHours !== undefined) row.actual_hours = input.actualHours;
+  if (input.actualMaterials !== undefined) row.actual_materials = input.actualMaterials;
+  return row;
+}
+
+async function assertQuoteInOrg(orgId: string, quoteId: string): Promise<void> {
+  const { data, error } = await supabase().from("quotes").select("id").eq("org_id", orgId).eq("id", quoteId).maybeSingle();
+  if (error) throw new Error(`Kunne ikke hente tilbud: ${error.message}`);
+  if (!data) throw new Error("Tilbuddet findes ikke i organisationen.");
+}
+
+// Linjen med tilbud, kun hvis tilbuddet tilhører organisationen.
+async function getQuoteItemInOrg(orgId: string, itemId: string): Promise<QuoteItem | null> {
+  const { data, error } = await supabase()
+    .from("quote_items")
+    .select(`${QUOTE_ITEM_COLUMNS}, quotes!inner(org_id)`)
+    .eq("quotes.org_id", orgId)
+    .eq("id", itemId)
+    .maybeSingle();
+  if (error) throw new Error(`Kunne ikke hente linjepost: ${error.message}`);
+  return data ? toQuoteItem(data) : null;
+}
+
+async function syncQuoteTotal(orgId: string, quoteId: string): Promise<void> {
+  const items = await getQuoteItems(orgId, quoteId);
+  const total = items.reduce((sum, item) => sum + estimatedLineTotal(item), 0);
+  const { error } = await supabase().from("quotes").update({ total_amount: total }).eq("org_id", orgId).eq("id", quoteId);
+  if (error) throw new Error(`Kunne ikke opdatere tilbuddets total: ${error.message}`);
+}
+
+// Flere linjer i ét kald. created_at sættes med 1 ms mellemrum, så linjerne bevarer rækkefølgen (der er ingen positionskolonne).
+export async function createQuoteItems(orgId: string, quoteId: string, inputs: QuoteItemInput[]): Promise<QuoteItem[]> {
+  if (!inputs.length) return [];
+  await assertQuoteInOrg(orgId, quoteId);
+  const base = Date.now();
+  const rows = inputs.map((input, i) => ({ ...toRow(input), quote_id: quoteId, created_at: new Date(base + i).toISOString() }));
+  const { data, error } = await supabase().from("quote_items").insert(rows).select(QUOTE_ITEM_COLUMNS);
+  if (error) throw new Error(`Kunne ikke oprette linjeposter: ${error.message}`);
+  await syncQuoteTotal(orgId, quoteId);
+  return (data ?? []).map(toQuoteItem).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+export async function createQuoteItem(orgId: string, quoteId: string, input: QuoteItemInput): Promise<QuoteItem> {
+  const [item] = await createQuoteItems(orgId, quoteId, [input]);
+  return item;
+}
+
+// I den rækkefølge, de blev oprettet. Tom liste, hvis tilbuddet ikke findes i organisationen.
+export async function getQuoteItems(orgId: string, quoteId: string): Promise<QuoteItem[]> {
+  const { data, error } = await supabase()
+    .from("quote_items")
+    .select(`${QUOTE_ITEM_COLUMNS}, quotes!inner(org_id)`)
+    .eq("quotes.org_id", orgId)
+    .eq("quote_id", quoteId)
+    .order("created_at", { ascending: true });
+  if (error) throw new Error(`Kunne ikke hente linjeposter: ${error.message}`);
+  return (data ?? []).map(toQuoteItem);
+}
+
+// null hvis linjen ikke findes i organisationen.
+export async function updateQuoteItem(orgId: string, itemId: string, update: QuoteItemUpdate): Promise<QuoteItem | null> {
+  const current = await getQuoteItemInOrg(orgId, itemId);
+  if (!current) return null;
+  const row = toRow(update);
+  if (!Object.keys(row).length) return current;
+  const { data, error } = await supabase().from("quote_items").update(row).eq("id", itemId).select(QUOTE_ITEM_COLUMNS).single();
+  if (error) throw new Error(`Kunne ikke opdatere linjepost: ${error.message}`);
+  await syncQuoteTotal(orgId, current.quoteId);
+  return toQuoteItem(data);
+}
+
+// false hvis linjen ikke findes i organisationen.
+export async function deleteQuoteItem(orgId: string, itemId: string): Promise<boolean> {
+  const current = await getQuoteItemInOrg(orgId, itemId);
+  if (!current) return false;
+  const { error } = await supabase().from("quote_items").delete().eq("id", itemId);
+  if (error) throw new Error(`Kunne ikke slette linjepost: ${error.message}`);
+  await syncQuoteTotal(orgId, current.quoteId);
+  return true;
+}

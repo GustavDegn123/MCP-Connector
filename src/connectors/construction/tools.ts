@@ -1,0 +1,434 @@
+import * as z from "zod/v4";
+import type { ConnectorTool, ToolSpec } from "../../tools/types.js";
+import { getUserByEmail, hasAccess } from "../../db/users.js";
+import { createCustomer, getCustomer, getCustomers } from "../../db/customers.js";
+import { COMPLETED_STATUS, createProject, getProject, getProjects, normalizeProjectType, PROJECT_STATUSES, type Project, updateProject } from "../../db/projects.js";
+import { createQuote, deleteQuote, getQuotes, getQuotesWithItemsForProjects, getQuoteWithItems, type QuoteWithItems } from "../../db/quotes.js";
+import { actualLineTotal, createQuoteItems, estimatedLineTotal, type QuoteItem } from "../../db/quote-items.js";
+
+// Sager, kunder og tilbud i platformens egen database (customers, projects, quotes, quote_items).
+// Alle data hører til brugerens organisation; db-laget filtrerer på org_id. Alle beløb i DKK, alle tidsmål i timer.
+
+const id = (what: string) => z.uuid().describe(`${what}s id`);
+const text = (max: number) => z.string().trim().min(1).max(max);
+const hours = z.number().min(0).max(100_000);
+const dkk = z.number().min(0).max(1_000_000_000);
+
+export const listProjectsSchema = z.object({
+  status: z.enum(PROJECT_STATUSES).optional().describe("Kun sager med denne status"),
+  customerId: id("Kunde").optional().describe("Kun sager for denne kunde"),
+  type: text(100).optional().describe("Kun sager af denne projekttype, fx 'fraflytning' eller 'badeværelse'"),
+});
+
+export const getProjectSchema = z.object({ projectId: id("Sag") });
+
+export const createProjectSchema = z.object({
+  title: text(200).describe("Sagens titel, fx 'Fraflytning, Vestergade 12, 2. th.'"),
+  address: text(300).optional().describe("Adressen, hvor arbejdet udføres"),
+  type: text(100).optional().describe("Projekttype, fx 'fraflytning', 'badeværelse' eller 'tag'; bruges til statistik på tværs af sager"),
+  squareMeters: z.number().positive().max(1_000_000).optional().describe("Areal i m²"),
+  customerId: id("Kunde").optional().describe("Kunden fra list_project_customers eller create_project_customer"),
+  deadline: z.iso.date().optional().describe("Deadline som YYYY-MM-DD"),
+  notes: text(5000).optional().describe("Noter til sagen"),
+});
+
+export const updateProjectSchema = z.object({
+  projectId: id("Sag"),
+  status: z.enum(PROJECT_STATUSES).optional().describe("Ny status; 'afsluttet' gør sagen til en del af statistikken"),
+  notes: z.string().trim().max(5000).optional().describe("Nye noter (erstatter de eksisterende; tom streng rydder dem)"),
+  deadline: z.iso.date().nullable().optional().describe("Ny deadline som YYYY-MM-DD, eller null for at fjerne den"),
+});
+
+export const listProjectCustomersSchema = z.object({
+  search: text(200).optional().describe("Søg i kundenavn eller kontaktperson (delvist match)"),
+});
+
+export const createProjectCustomerSchema = z.object({
+  name: text(200).describe("Kundens navn (firma eller privatperson)"),
+  contactPerson: text(200).optional().describe("Kontaktperson"),
+  email: z.email().max(320).optional().describe("Email"),
+  phone: text(50).optional().describe("Telefonnummer"),
+  address: text(300).optional().describe("Adresse"),
+  notes: text(5000).optional().describe("Noter om kunden"),
+});
+
+export const createQuoteSchema = z.object({
+  projectId: id("Sag"),
+  items: z
+    .array(
+      z.object({
+        description: text(1000).describe("Linjepostens tekst, fx 'Maling af vægge og lofter'"),
+        trade: text(100).optional().describe("Fag, fx 'maler', 'tømrer', 'VVS' eller 'el'"),
+        estimatedHours: hours.describe("Estimerede timer"),
+        hourlyRate: dkk.describe("Timepris i DKK"),
+        estimatedMaterials: dkk.default(0).describe("Estimerede materialer i DKK"),
+      }),
+    )
+    .min(1)
+    .max(100)
+    .describe("Tilbuddets linjeposter"),
+  notes: text(5000).optional().describe("Noter til tilbuddet, fx forbehold"),
+});
+
+export const getQuoteSchema = z.object({ quoteId: id("Tilbud") });
+
+export const compareQuoteToActualsSchema = z.object({ quoteId: id("Tilbud") });
+
+export const getProjectTypeStatsSchema = z.object({
+  type: text(100).describe("Projekttypen, fx 'fraflytning'"),
+});
+
+function json(value: unknown): string {
+  return JSON.stringify(value, null, 2);
+}
+
+const round = (value: number, decimals = 2) => Math.round(value * 10 ** decimals) / 10 ** decimals;
+const average = (values: number[]) => (values.length ? round(values.reduce((sum, v) => sum + v, 0) / values.length) : null);
+
+// Afvigelse i procent af estimatet; null uden faktisk tal eller med estimat på 0.
+function deviation(estimated: number, actual: number | null) {
+  if (actual === null) return { estimated: round(estimated), actual: null, difference: null, deviationPct: null };
+  return {
+    estimated: round(estimated),
+    actual: round(actual),
+    difference: round(actual - estimated),
+    deviationPct: estimated > 0 ? round(((actual - estimated) / estimated) * 100, 1) : null,
+  };
+}
+
+function projectJson(project: Project) {
+  return {
+    id: project.id,
+    title: project.title,
+    status: project.status,
+    type: project.type,
+    address: project.address,
+    squareMeters: project.squareMeters,
+    customerId: project.customerId,
+    deadline: project.deadline,
+    notes: project.notes,
+    createdAt: project.createdAt,
+    completedAt: project.completedAt,
+  };
+}
+
+function itemJson(item: QuoteItem) {
+  return {
+    id: item.id,
+    description: item.description,
+    trade: item.trade,
+    estimatedHours: item.estimatedHours,
+    hourlyRate: item.hourlyRate,
+    estimatedMaterials: item.estimatedMaterials,
+    lineTotal: round(estimatedLineTotal(item)),
+    actualHours: item.actualHours,
+    actualMaterials: item.actualMaterials,
+  };
+}
+
+function quoteJson({ quote, items, totals }: QuoteWithItems) {
+  return {
+    id: quote.id,
+    projectId: quote.projectId,
+    version: quote.version,
+    status: quote.status,
+    sentAt: quote.sentAt,
+    acceptedAt: quote.acceptedAt,
+    notes: quote.notes,
+    createdAt: quote.createdAt,
+    currency: "DKK",
+    items: items.map(itemJson),
+    totals: {
+      estimatedHours: round(totals.estimatedHours),
+      labor: round(totals.estimatedLabor),
+      materials: round(totals.estimatedMaterials),
+      total: round(totals.estimatedTotal),
+    },
+  };
+}
+
+async function listProjects(orgId: string, { status, customerId, type }: z.output<typeof listProjectsSchema>): Promise<string> {
+  const projects = await getProjects(orgId, { status, customerId, type });
+  return json({ count: projects.length, projects: projects.map(projectJson) });
+}
+
+async function getProjectDetails(orgId: string, { projectId }: z.output<typeof getProjectSchema>): Promise<string> {
+  const project = await getProject(orgId, projectId);
+  if (!project) throw new Error("Sagen findes ikke.");
+  const [customer, quotes] = await Promise.all([
+    project.customerId ? getCustomer(orgId, project.customerId) : Promise.resolve(null),
+    getQuotes(orgId, { projectId }),
+  ]);
+  const withItems = (await Promise.all(quotes.map((q) => getQuoteWithItems(orgId, q.id)))).filter((q): q is QuoteWithItems => q !== null);
+  return json({
+    ...projectJson(project),
+    customer: customer ? { id: customer.id, name: customer.name, contactPerson: customer.contactPerson, email: customer.email, phone: customer.phone } : null,
+    quotes: withItems.map(quoteJson),
+  });
+}
+
+async function createProjectTool(orgId: string, input: z.output<typeof createProjectSchema>): Promise<string> {
+  const project = await createProject(orgId, input);
+  return json({ created: true, project: projectJson(project) });
+}
+
+async function updateProjectTool(orgId: string, { projectId, status, notes, deadline }: z.output<typeof updateProjectSchema>): Promise<string> {
+  if (status === undefined && notes === undefined && deadline === undefined) throw new Error("Angiv mindst én af status, notes eller deadline.");
+  const project = await updateProject(orgId, projectId, { status, notes: notes === "" ? null : notes, deadline });
+  if (!project) throw new Error("Sagen findes ikke.");
+  return json({ updated: true, project: projectJson(project) });
+}
+
+async function listProjectCustomers(orgId: string, { search }: z.output<typeof listProjectCustomersSchema>): Promise<string> {
+  const customers = await getCustomers(orgId, { search });
+  return json({
+    count: customers.length,
+    customers: customers.map((c) => ({ id: c.id, name: c.name, contactPerson: c.contactPerson, email: c.email, phone: c.phone, address: c.address })),
+  });
+}
+
+async function createProjectCustomer(orgId: string, input: z.output<typeof createProjectCustomerSchema>): Promise<string> {
+  const customer = await createCustomer(orgId, input);
+  return json({ created: true, customer: { id: customer.id, name: customer.name, contactPerson: customer.contactPerson, email: customer.email, phone: customer.phone, address: customer.address } });
+}
+
+// Tilbud og linjer oprettes i to trin; fejler linjerne, slettes tilbuddet igen, så der ikke ligger et tomt tilbud.
+async function createQuoteTool(orgId: string, { projectId, items, notes }: z.output<typeof createQuoteSchema>): Promise<string> {
+  const quote = await createQuote(orgId, { projectId, notes });
+  try {
+    await createQuoteItems(orgId, quote.id, items);
+  } catch (err) {
+    await deleteQuote(orgId, quote.id).catch((cleanupErr) => console.error("Kunne ikke rydde op efter fejlet tilbud:", cleanupErr));
+    throw err;
+  }
+  const created = await getQuoteWithItems(orgId, quote.id);
+  if (!created) throw new Error("Tilbuddet blev oprettet, men kunne ikke hentes.");
+  return json({ created: true, quote: quoteJson(created) });
+}
+
+async function getQuoteTool(orgId: string, { quoteId }: z.output<typeof getQuoteSchema>): Promise<string> {
+  const quote = await getQuoteWithItems(orgId, quoteId);
+  if (!quote) throw new Error("Tilbuddet findes ikke.");
+  return json(quoteJson(quote));
+}
+
+// Pr. linjepost og samlet: timer, materialer og kostpris (timer × tilbuddets timepris + materialer).
+// Totalerne tæller kun linjer med faktiske tal, så en halvt registreret sag ikke ser ud til at ligge under budget.
+async function compareQuoteToActuals(orgId: string, { quoteId }: z.output<typeof compareQuoteToActualsSchema>): Promise<string> {
+  const result = await getQuoteWithItems(orgId, quoteId);
+  if (!result) throw new Error("Tilbuddet findes ikke.");
+  const { quote, items } = result;
+
+  const withActuals = items.filter((item) => actualLineTotal(item) !== null);
+  const sum = (list: QuoteItem[], pick: (item: QuoteItem) => number) => list.reduce((total, item) => total + pick(item), 0);
+
+  return json({
+    quoteId: quote.id,
+    projectId: quote.projectId,
+    version: quote.version,
+    currency: "DKK",
+    items: items.map((item) => {
+      const hasActuals = actualLineTotal(item) !== null;
+      return {
+        id: item.id,
+        description: item.description,
+        trade: item.trade,
+        hours: deviation(item.estimatedHours ?? 0, hasActuals ? (item.actualHours ?? 0) : null),
+        materials: deviation(item.estimatedMaterials ?? 0, hasActuals ? (item.actualMaterials ?? 0) : null),
+        cost: deviation(estimatedLineTotal(item), actualLineTotal(item)),
+      };
+    }),
+    total: withActuals.length
+      ? {
+          basedOnItems: withActuals.length,
+          hours: deviation(sum(withActuals, (i) => i.estimatedHours ?? 0), sum(withActuals, (i) => i.actualHours ?? 0)),
+          materials: deviation(sum(withActuals, (i) => i.estimatedMaterials ?? 0), sum(withActuals, (i) => i.actualMaterials ?? 0)),
+          cost: deviation(sum(withActuals, estimatedLineTotal), sum(withActuals, (i) => actualLineTotal(i) ?? 0)),
+        }
+      : null,
+    itemsWithoutActuals: items.length - withActuals.length,
+    ...(withActuals.length ? {} : { note: "Der er endnu ikke registreret faktiske timer eller materialer på tilbuddets linjeposter." }),
+  });
+}
+
+// Det tilbud, der repræsenterer sagen: det seneste accepterede, ellers den højeste version.
+function representativeQuote(quotes: QuoteWithItems[]): QuoteWithItems | undefined {
+  const byVersion = [...quotes].sort((a, b) => b.quote.version - a.quote.version);
+  return byVersion.find((q) => q.quote.status === "accepteret") ?? byVersion[0];
+}
+
+// Gennemsnit over afsluttede sager af typen. Faktiske tal tæller kun for sager, hvor der er registreret faktiske timer
+// eller materialer; antallet af sager bag hvert gennemsnit står ved siden af, så det er tydeligt, hvor solidt tallet er.
+async function getProjectTypeStats(orgId: string, { type }: z.output<typeof getProjectTypeStatsSchema>): Promise<string> {
+  const normalized = normalizeProjectType(type);
+  const projects = await getProjects(orgId, { status: COMPLETED_STATUS, type: normalized });
+  if (!projects.length) {
+    const knownTypes = [...new Set((await getProjects(orgId, { status: COMPLETED_STATUS })).map((p) => p.type).filter((t): t is string => Boolean(t)))].sort();
+    return json({
+      type: normalized,
+      completedProjects: 0,
+      note: "Der er ingen afsluttede sager af denne type endnu, så der er ingen historik at basere priser på.",
+      knownTypes,
+    });
+  }
+
+  const quotesByProject = new Map<string, QuoteWithItems[]>();
+  for (const q of await getQuotesWithItemsForProjects(orgId, projects.map((p) => p.id))) {
+    quotesByProject.set(q.quote.projectId, [...(quotesByProject.get(q.quote.projectId) ?? []), q]);
+  }
+
+  const rows = projects.flatMap((project) => {
+    const quote = representativeQuote(quotesByProject.get(project.id) ?? []);
+    if (!quote) return [];
+    const withActuals = quote.items.filter((item) => actualLineTotal(item) !== null);
+    const actual = withActuals.length
+      ? {
+          hours: withActuals.reduce((sum, i) => sum + (i.actualHours ?? 0), 0),
+          materials: withActuals.reduce((sum, i) => sum + (i.actualMaterials ?? 0), 0),
+          cost: withActuals.reduce((sum, i) => sum + (actualLineTotal(i) ?? 0), 0),
+        }
+      : null;
+    return [{ project, quote, actual }];
+  });
+
+  const m2 = (row: (typeof rows)[number]) => row.project.squareMeters ?? 0;
+  const withArea = rows.filter((r) => m2(r) > 0);
+  const withActual = rows.filter((r) => r.actual !== null);
+  const withAreaAndActual = withActual.filter((r) => m2(r) > 0);
+
+  return json({
+    type: normalized,
+    currency: "DKK",
+    completedProjects: projects.length,
+    projectsWithQuote: rows.length,
+    averages: {
+      quotedPricePerSquareMeter: { value: average(withArea.map((r) => r.quote.totals.estimatedTotal / m2(r))), basedOnProjects: withArea.length },
+      actualCostPerSquareMeter: { value: average(withAreaAndActual.map((r) => r.actual!.cost / m2(r))), basedOnProjects: withAreaAndActual.length },
+      quotedTotal: { value: average(rows.map((r) => r.quote.totals.estimatedTotal)), basedOnProjects: rows.length },
+      estimatedHours: { value: average(rows.map((r) => r.quote.totals.estimatedHours)), basedOnProjects: rows.length },
+      actualHours: { value: average(withActual.map((r) => r.actual!.hours)), basedOnProjects: withActual.length },
+      estimatedMaterials: { value: average(rows.map((r) => r.quote.totals.estimatedMaterials)), basedOnProjects: rows.length },
+      actualMaterials: { value: average(withActual.map((r) => r.actual!.materials)), basedOnProjects: withActual.length },
+      squareMeters: { value: average(withArea.map(m2)), basedOnProjects: withArea.length },
+      hoursPerSquareMeter: { value: average(withAreaAndActual.map((r) => r.actual!.hours / m2(r))), basedOnProjects: withAreaAndActual.length },
+    },
+    projects: rows.slice(0, 20).map(({ project, quote, actual }) => ({
+      id: project.id,
+      title: project.title,
+      squareMeters: project.squareMeters,
+      completedAt: project.completedAt,
+      quotedTotal: round(quote.totals.estimatedTotal),
+      estimatedHours: round(quote.totals.estimatedHours),
+      actualHours: actual ? round(actual.hours) : null,
+      actualCost: actual ? round(actual.cost) : null,
+    })),
+  });
+}
+
+// Sager og tilbud er organisationens egne data: kræver en aktiv bruger i en organisation.
+function defineConstructionTool<S extends z.ZodObject>(tool: ToolSpec<S, string>): ConnectorTool {
+  return {
+    ...tool,
+    run: async (ctx, input) => {
+      const args = tool.schema.parse(input);
+      const user = await getUserByEmail(ctx.userId);
+      if (!hasAccess(user)) throw new Error("Brugeren har ikke adgang.");
+      if (!user.orgId) throw new Error("Sager og tilbud kræver, at brugeren tilhører en organisation.");
+      return tool.run(user.orgId, args);
+    },
+  };
+}
+
+// Alle tools har en auditAction, så også opslag logges i audit-loggen.
+export const constructionTools: ConnectorTool[] = [
+  defineConstructionTool({
+    name: "list_projects",
+    auditAction: "project.list",
+    description: "Viser organisationens sager (byggesager/opgaver), nyeste først. Kan filtreres på status, kunde og projekttype.",
+    schema: listProjectsSchema,
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    run: listProjects,
+  }),
+  defineConstructionTool({
+    name: "get_project",
+    auditAction: "project.view",
+    description: "Henter én sag med kunde og alle tilbud på sagen, inkl. linjeposter og totaler i DKK.",
+    schema: getProjectSchema,
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    run: getProjectDetails,
+  }),
+  defineConstructionTool({
+    name: "create_project",
+    auditAction: "project.create",
+    description:
+      "Opretter en ny sag med titel og evt. adresse, projekttype, areal i m², kunde og deadline. Sagen får status 'ny'. " +
+      "Brug en kort, ensartet projekttype (fx 'fraflytning'), så sagen kan indgå i statistikken for typen.",
+    schema: createProjectSchema,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    run: createProjectTool,
+  }),
+  defineConstructionTool({
+    name: "update_project",
+    auditAction: "project.update",
+    description: "Opdaterer en sags status, noter eller deadline. Status 'afsluttet' registrerer afslutningstidspunktet.",
+    schema: updateProjectSchema,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: updateProjectTool,
+  }),
+  defineConstructionTool({
+    name: "list_project_customers",
+    auditAction: "customer.list",
+    description:
+      "Viser organisationens kunderegister til sager og tilbud (ikke e-conomic). Kan søge på navn eller kontaktperson. Brug den til at finde customerId til create_project.",
+    schema: listProjectCustomersSchema,
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    run: listProjectCustomers,
+  }),
+  defineConstructionTool({
+    name: "create_project_customer",
+    auditAction: "customer.create",
+    description: "Opretter en kunde i organisationens kunderegister til sager og tilbud (ikke i e-conomic). Tjek først med list_project_customers, at kunden ikke findes.",
+    schema: createProjectCustomerSchema,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    run: createProjectCustomer,
+  }),
+  defineConstructionTool({
+    name: "create_quote",
+    auditAction: "quote.create",
+    description:
+      "Opretter et tilbud på en sag med linjeposter (beskrivelse, fag, estimerede timer, timepris i DKK og estimerede materialer i DKK). " +
+      "Hvert nyt tilbud på samme sag bliver en ny version. Returnerer tilbuddet med linjetotaler og samlet total i DKK. " +
+      "Brug get_project_type_stats først, så timer og priser bygger på organisationens historik.",
+    schema: createQuoteSchema,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    run: createQuoteTool,
+  }),
+  defineConstructionTool({
+    name: "get_quote",
+    auditAction: "quote.view",
+    description: "Henter et tilbud med alle linjeposter, linjetotaler og beregnet total (timer, arbejdsløn, materialer) i DKK.",
+    schema: getQuoteSchema,
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    run: getQuoteTool,
+  }),
+  defineConstructionTool({
+    name: "compare_quote_to_actuals",
+    auditAction: "quote.compare",
+    description:
+      "Sammenligner et tilbuds estimerede timer, materialer og kostpris med de faktiske tal pr. linjepost og samlet. " +
+      "Returnerer forskel og procentafvigelse. Linjer uden faktiske tal tæller ikke med i totalen.",
+    schema: compareQuoteToActualsSchema,
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    run: compareQuoteToActuals,
+  }),
+  defineConstructionTool({
+    name: "get_project_type_stats",
+    auditAction: "project.stats",
+    description:
+      "Giver gennemsnitlig tilbudspris og faktisk kostpris pr. m², gennemsnitlige timer og gennemsnitlige materialeomkostninger for en projekttype (fx 'fraflytning'), " +
+      "baseret på organisationens afsluttede sager. Hvert gennemsnit oplyser, hvor mange sager det bygger på. Brug den, før du foreslår priser i et nyt tilbud.",
+    schema: getProjectTypeStatsSchema,
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    run: getProjectTypeStats,
+  }),
+];

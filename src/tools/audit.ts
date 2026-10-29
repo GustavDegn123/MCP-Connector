@@ -35,6 +35,16 @@ export const ACTION_LABELS: Record<string, string> = {
   "contact.create": "Kontakt oprettet",
   "reminder.send": "Betalingspåmindelse sendt",
   "presentation.create": "Præsentation genereret",
+  "project.list": "Sager vist",
+  "project.view": "Sag vist",
+  "project.create": "Sag oprettet",
+  "project.update": "Sag opdateret",
+  "project.stats": "Statistik for projekttype hentet",
+  "customer.list": "Kunder vist",
+  "customer.create": "Kunde oprettet",
+  "quote.create": "Tilbud oprettet",
+  "quote.view": "Tilbud vist",
+  "quote.compare": "Tilbud sammenlignet med faktiske tal",
 };
 
 export const actionLabel = (action: string) => ACTION_LABELS[action] ?? action;
@@ -49,6 +59,7 @@ const SUMMARY_FIELDS: [field: string, label: string][] = [
   ["customerNumber", "kunde nr."],
   ["draftInvoiceNumber", "kladde nr."],
   ["channel", "kanal"],
+  ["type", "projekttype"],
 ];
 
 function describe(action: string, input: Record<string, unknown>): string {

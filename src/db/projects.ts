@@ -1,0 +1,142 @@
+import { getCustomer } from "./customers.js";
+import { supabase } from "./supabase.js";
+
+// Sager (projects-tabellen): organisationens byggesager. Serveren bruger service-nøglen, så adgang tjekkes her:
+// alle opslag filtrerer på org_id, og en kunde knyttet til sagen skal tilhøre samme organisation.
+
+// Tabellen har ingen check-constraint; platformen bruger disse værdier ("ny" er tabellens default).
+export const PROJECT_STATUSES = ["ny", "tilbud_sendt", "accepteret", "i_gang", "afsluttet", "annulleret"] as const;
+export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
+// Afsluttede sager er grundlaget for statistik pr. projekttype.
+export const COMPLETED_STATUS: ProjectStatus = "afsluttet";
+
+export interface Project {
+  id: string;
+  orgId: string;
+  customerId: string | null;
+  title: string;
+  address: string | null;
+  type: string | null;
+  squareMeters: number | null;
+  status: string;
+  // YYYY-MM-DD
+  deadline: string | null;
+  notes: string | null;
+  createdAt: string;
+  completedAt: string | null;
+}
+
+export interface ProjectInput {
+  title: string;
+  customerId?: string | null;
+  address?: string | null;
+  type?: string | null;
+  squareMeters?: number | null;
+  status?: ProjectStatus;
+  deadline?: string | null;
+  notes?: string | null;
+}
+
+export type ProjectUpdate = Partial<ProjectInput>;
+
+export interface ProjectFilter {
+  status?: ProjectStatus;
+  customerId?: string;
+  type?: string;
+}
+
+const COLUMNS = "id, org_id, customer_id, title, address, type, square_meters, status, deadline, notes, created_at, completed_at";
+
+// numeric-kolonner kan komme som streng fra PostgREST.
+const toNumber = (value: unknown): number | null => (value === null || value === undefined ? null : Number(value));
+
+function toProject(row: any): Project {
+  return {
+    id: row.id,
+    orgId: row.org_id,
+    customerId: row.customer_id,
+    title: row.title,
+    address: row.address,
+    type: row.type,
+    squareMeters: toNumber(row.square_meters),
+    status: row.status ?? "ny",
+    deadline: row.deadline,
+    notes: row.notes,
+    createdAt: row.created_at,
+    completedAt: row.completed_at,
+  };
+}
+
+// Kun de felter, der er sat; undefined betyder "uændret". Projekttypen gemmes med små bogstaver, så statistikken kan gruppere.
+function toRow(input: ProjectUpdate): Record<string, unknown> {
+  const row: Record<string, unknown> = {};
+  if (input.title !== undefined) row.title = input.title;
+  if (input.customerId !== undefined) row.customer_id = input.customerId;
+  if (input.address !== undefined) row.address = input.address;
+  if (input.type !== undefined) row.type = input.type === null ? null : normalizeProjectType(input.type);
+  if (input.squareMeters !== undefined) row.square_meters = input.squareMeters;
+  if (input.status !== undefined) row.status = input.status;
+  if (input.deadline !== undefined) row.deadline = input.deadline;
+  if (input.notes !== undefined) row.notes = input.notes;
+  return row;
+}
+
+export function normalizeProjectType(type: string): string {
+  return type.trim().toLowerCase();
+}
+
+async function assertCustomerInOrg(orgId: string, customerId: string | null | undefined): Promise<void> {
+  if (!customerId) return;
+  if (!(await getCustomer(orgId, customerId))) throw new Error("Kunden findes ikke i organisationen.");
+}
+
+export async function createProject(orgId: string, input: ProjectInput): Promise<Project> {
+  await assertCustomerInOrg(orgId, input.customerId);
+  const row = toRow(input);
+  if (input.status === COMPLETED_STATUS) row.completed_at = new Date().toISOString();
+  const { data, error } = await supabase()
+    .from("projects")
+    .insert({ ...row, org_id: orgId })
+    .select(COLUMNS)
+    .single();
+  if (error) throw new Error(`Kunne ikke oprette sag: ${error.message}`);
+  return toProject(data);
+}
+
+// Nyeste først.
+export async function getProjects(orgId: string, filter: ProjectFilter = {}): Promise<Project[]> {
+  let query = supabase().from("projects").select(COLUMNS).eq("org_id", orgId);
+  if (filter.status) query = query.eq("status", filter.status);
+  if (filter.customerId) query = query.eq("customer_id", filter.customerId);
+  if (filter.type) query = query.eq("type", normalizeProjectType(filter.type));
+  const { data, error } = await query.order("created_at", { ascending: false });
+  if (error) throw new Error(`Kunne ikke hente sager: ${error.message}`);
+  return (data ?? []).map(toProject);
+}
+
+export async function getProject(orgId: string, projectId: string): Promise<Project | null> {
+  const { data, error } = await supabase().from("projects").select(COLUMNS).eq("org_id", orgId).eq("id", projectId).maybeSingle();
+  if (error) throw new Error(`Kunne ikke hente sag: ${error.message}`);
+  return data ? toProject(data) : null;
+}
+
+// null hvis sagen ikke findes i organisationen. Skifter status til afsluttet, sættes completed_at; skifter den væk, nulstilles den.
+export async function updateProject(orgId: string, projectId: string, update: ProjectUpdate): Promise<Project | null> {
+  const current = await getProject(orgId, projectId);
+  if (!current) return null;
+  await assertCustomerInOrg(orgId, update.customerId);
+  const row = toRow(update);
+  if (update.status !== undefined && update.status !== current.status) {
+    row.completed_at = update.status === COMPLETED_STATUS ? new Date().toISOString() : null;
+  }
+  if (!Object.keys(row).length) return current;
+  const { data, error } = await supabase()
+    .from("projects")
+    .update(row)
+    .eq("org_id", orgId)
+    .eq("id", projectId)
+    .select(COLUMNS)
+    .maybeSingle();
+  if (error) throw new Error(`Kunne ikke opdatere sag: ${error.message}`);
+  return data ? toProject(data) : null;
+}

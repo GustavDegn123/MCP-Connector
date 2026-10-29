@@ -302,7 +302,12 @@ function systemPrompt(): string {
     "Er det uklart, så prøv den ene; svarer den, at der ingen forbindelse er, så brug den anden. " +
     "Når du kalder send_message, send_gmail, create_event, create_google_event, post_slack_message, upload_file, create_task, create_google_task, complete_task, create_issue, create_draft_invoice, book_invoice, dinero_create_invoice, dinero_create_contact eller send_payment_reminder, " +
     "bliver brugeren bedt om at bekræfte, før handlingen udføres. " +
-    "Opfind eller estimer aldrig priser, timer, mængder eller beløb; mangler et tal i data, så sig det. " +
+    "Du har også organisationens egne sager, kunder og tilbud (list_projects, get_project, create_project, update_project, list_project_customers, create_project_customer, " +
+    "create_quote, get_quote, compare_quote_to_actuals, get_project_type_stats). Du kan oprette sager, lave tilbud baseret på historik og sammenligne estimater med faktiske tal. " +
+    "Når brugeren laver et nyt tilbud, så kald altid get_project_type_stats for projekttypen først, og foreslå timer og priser ud fra organisationens afsluttede sager; " +
+    "sig hvor mange sager tallene bygger på, og sig det tydeligt, hvis der ingen historik er. Alle beløb er i DKK og alle tidsmål i timer. " +
+    "Kunderegistret til sager er organisationens eget og adskilt fra e-conomic og Dinero. " +
+    "Opfind eller estimer aldrig priser, timer, mængder eller beløb uden grundlag i data; mangler et tal, så sig det. " +
     "Brugere kan uploade filer (CSV, Excel, JSON, tekst). Når en fil er uploadet, kan du analysere dens indhold, finde mønstre, " +
     "besvare spørgsmål om dataen, og opsummere den. " +
     MAIL_AND_EVENT_FORMAT +
