@@ -1,6 +1,6 @@
-import { supabase } from "./supabase.js";
+import { constructionDb } from "./supabase.js";
 
-// Kunder (customers-tabellen): organisationens egne kunder til sager og tilbud.
+// Kunder (construction.customers): organisationens egne kunder til sager og tilbud.
 // Serveren bruger service-nøglen, så adgang tjekkes her: alle opslag filtrerer på org_id.
 
 export interface Customer {
@@ -55,7 +55,7 @@ function toRow(input: CustomerUpdate): Record<string, unknown> {
 }
 
 export async function createCustomer(orgId: string, input: CustomerInput): Promise<Customer> {
-  const { data, error } = await supabase()
+  const { data, error } = await constructionDb()
     .from("customers")
     .insert({ ...toRow(input), org_id: orgId })
     .select(COLUMNS)
@@ -66,7 +66,7 @@ export async function createCustomer(orgId: string, input: CustomerInput): Promi
 
 // Alfabetisk; search matcher delvist på navn eller kontaktperson.
 export async function getCustomers(orgId: string, filter: { search?: string } = {}): Promise<Customer[]> {
-  let query = supabase().from("customers").select(COLUMNS).eq("org_id", orgId);
+  let query = constructionDb().from("customers").select(COLUMNS).eq("org_id", orgId);
   if (filter.search) {
     // Komma, parenteser, anførselstegn og backslash har betydning i PostgREST's or-filter.
     const term = filter.search.replace(/[,()*"\\]/g, " ").trim();
@@ -78,7 +78,7 @@ export async function getCustomers(orgId: string, filter: { search?: string } = 
 }
 
 export async function getCustomer(orgId: string, customerId: string): Promise<Customer | null> {
-  const { data, error } = await supabase().from("customers").select(COLUMNS).eq("org_id", orgId).eq("id", customerId).maybeSingle();
+  const { data, error } = await constructionDb().from("customers").select(COLUMNS).eq("org_id", orgId).eq("id", customerId).maybeSingle();
   if (error) throw new Error(`Kunne ikke hente kunde: ${error.message}`);
   return data ? toCustomer(data) : null;
 }
@@ -87,7 +87,7 @@ export async function getCustomer(orgId: string, customerId: string): Promise<Cu
 export async function updateCustomer(orgId: string, customerId: string, update: CustomerUpdate): Promise<Customer | null> {
   const row = toRow(update);
   if (!Object.keys(row).length) return getCustomer(orgId, customerId);
-  const { data, error } = await supabase()
+  const { data, error } = await constructionDb()
     .from("customers")
     .update(row)
     .eq("org_id", orgId)

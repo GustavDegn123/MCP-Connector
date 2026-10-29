@@ -47,6 +47,18 @@ import {
   economicDraftSummary,
 } from "../connectors/economic/tools.js";
 import { createContactSchema, createInvoiceSchema, dineroContactName } from "../connectors/dinero/tools.js";
+import {
+  createProjectConfirmDetails,
+  createProjectCustomerConfirmDetails,
+  createProjectCustomerSchema,
+  createProjectSchema,
+  createQuoteConfirmDetails,
+  createQuoteSchema,
+  recordActualsConfirmDetails,
+  recordActualsSchema,
+  updateProjectConfirmDetails,
+  updateProjectSchema,
+} from "../connectors/construction/tools.js";
 import { getEconomicOverview } from "../connectors/economic/overview.js";
 import { preparePaymentReminder } from "../connectors/economic/reminder.js";
 import { DEFAULT_TIME_ZONE } from "../lib/format.js";
@@ -252,6 +264,51 @@ const CONFIRM_TOOLS = {
     cancelled: "Brugeren annullerede oprettelsen af kontakten.",
     notes: ["[Brugeren bekræftede oprettelsen af kontakten i Dinero.]", "[Brugeren annullerede oprettelsen af kontakten i Dinero.]"],
   },
+  create_project: {
+    event: "confirm_create_project",
+    details: async (input: unknown, ctx: ToolContext) => {
+      const parsed = createProjectSchema.safeParse(input);
+      return parsed.success ? createProjectConfirmDetails(ctx.userId, parsed.data) : input;
+    },
+    cancelled: "Brugeren annullerede oprettelsen af sagen.",
+    notes: ["[Brugeren bekræftede oprettelsen af sagen.]", "[Brugeren annullerede oprettelsen af sagen.]"],
+  },
+  update_project: {
+    event: "confirm_update_project",
+    details: async (input: unknown, ctx: ToolContext) => {
+      const parsed = updateProjectSchema.safeParse(input);
+      return parsed.success ? updateProjectConfirmDetails(ctx.userId, parsed.data) : input;
+    },
+    cancelled: "Brugeren annullerede ændringen af sagen.",
+    notes: ["[Brugeren bekræftede ændringen af sagen.]", "[Brugeren annullerede ændringen af sagen.]"],
+  },
+  create_project_customer: {
+    event: "confirm_create_project_customer",
+    details: (input: unknown) => {
+      const parsed = createProjectCustomerSchema.safeParse(input);
+      return parsed.success ? createProjectCustomerConfirmDetails(parsed.data) : input;
+    },
+    cancelled: "Brugeren annullerede oprettelsen af kunden.",
+    notes: ["[Brugeren bekræftede oprettelsen af kunden.]", "[Brugeren annullerede oprettelsen af kunden.]"],
+  },
+  create_quote: {
+    event: "confirm_create_quote",
+    details: async (input: unknown, ctx: ToolContext) => {
+      const parsed = createQuoteSchema.safeParse(input);
+      return parsed.success ? createQuoteConfirmDetails(ctx.userId, parsed.data) : input;
+    },
+    cancelled: "Brugeren annullerede oprettelsen af tilbuddet.",
+    notes: ["[Brugeren bekræftede oprettelsen af tilbuddet.]", "[Brugeren annullerede oprettelsen af tilbuddet.]"],
+  },
+  record_actuals: {
+    event: "confirm_record_actuals",
+    details: async (input: unknown, ctx: ToolContext) => {
+      const parsed = recordActualsSchema.safeParse(input);
+      return parsed.success ? recordActualsConfirmDetails(ctx.userId, parsed.data) : input;
+    },
+    cancelled: "Brugeren annullerede registreringen af de faktiske tal.",
+    notes: ["[Brugeren bekræftede registreringen af de faktiske tal.]", "[Brugeren annullerede registreringen af de faktiske tal.]"],
+  },
   send_payment_reminder: {
     event: "confirm_payment_reminder",
     details: (input: unknown) => input,
@@ -300,10 +357,11 @@ function systemPrompt(): string {
     // Brugeren har typisk kun én af tjenesterne forbundet; Claude kan ikke se hvilken på forhånd.
     "Brug Google-tools (Gmail, google_*) når brugeren nævner Gmail eller Google, og Microsoft-tools når brugeren nævner Outlook, Teams eller OneDrive. " +
     "Er det uklart, så prøv den ene; svarer den, at der ingen forbindelse er, så brug den anden. " +
-    "Når du kalder send_message, send_gmail, create_event, create_google_event, post_slack_message, upload_file, create_task, create_google_task, complete_task, create_issue, create_draft_invoice, book_invoice, dinero_create_invoice, dinero_create_contact eller send_payment_reminder, " +
+    "Når du kalder send_message, send_gmail, create_event, create_google_event, post_slack_message, upload_file, create_task, create_google_task, complete_task, create_issue, create_draft_invoice, book_invoice, dinero_create_invoice, dinero_create_contact, send_payment_reminder, " +
+    "create_project, update_project, create_project_customer, create_quote eller record_actuals, " +
     "bliver brugeren bedt om at bekræfte, før handlingen udføres. " +
     "Du har også organisationens egne sager, kunder og tilbud (list_projects, get_project, create_project, update_project, list_project_customers, create_project_customer, " +
-    "create_quote, get_quote, compare_quote_to_actuals, get_project_type_stats). Du kan oprette sager, lave tilbud baseret på historik og sammenligne estimater med faktiske tal. " +
+    "create_quote, get_quote, record_actuals, compare_quote_to_actuals, get_project_type_stats). Du kan oprette sager, lave tilbud baseret på historik, registrere faktiske timer og materialer og sammenligne estimater med faktiske tal. " +
     "Når brugeren laver et nyt tilbud, så kald altid get_project_type_stats for projekttypen først, og foreslå timer og priser ud fra organisationens afsluttede sager; " +
     "sig hvor mange sager tallene bygger på, og sig det tydeligt, hvis der ingen historik er. Alle beløb er i DKK og alle tidsmål i timer. " +
     "Kunderegistret til sager er organisationens eget og adskilt fra e-conomic og Dinero. " +

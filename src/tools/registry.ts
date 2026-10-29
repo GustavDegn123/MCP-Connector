@@ -27,6 +27,7 @@ import { crossSystemTools } from "../connectors/cross-system/tools.js";
 import { presentationTools } from "../connectors/presentations/tools.js";
 import { connectionTools } from "../connectors/connections/tools.js";
 import { auditTools } from "../connectors/audit/tools.js";
+import { syncTools } from "../connectors/sync/tools.js";
 import { auditToolCall, isAudited } from "./audit.js";
 import { sourceLabel } from "./sources.js";
 import type { ConnectorTool, ToolContext } from "./types.js";
@@ -50,6 +51,7 @@ const toolGroups: [connector: string, tools: ConnectorTool[]][] = [
   ["presentations", presentationTools],
   ["connections", connectionTools],
   ["audit", auditTools],
+  ["sync", syncTools],
 ];
 
 export const allTools: ConnectorTool[] = toolGroups.flatMap(([connector, tools]) => tools.map((tool) => ({ ...tool, connector })));

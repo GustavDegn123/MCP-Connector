@@ -16,9 +16,11 @@ import { pagesRouter } from "./api/pages.js";
 import { presentationsRouter } from "./api/presentations.js";
 import { searchRouter } from "./api/search.js";
 import { settingsRouter } from "./api/settings.js";
+import { syncRouter } from "./api/sync.js";
 import { oauthMetadata, oauthRouter } from "./auth/oauth.js";
 import { authRouter } from "./auth/routes.js";
 import { refreshSession } from "./auth/session.js";
+import { startSyncScheduler } from "./jobs/scheduler.js";
 
 const PORT = Number(process.env.PORT) || 3000;
 // public/ ligger ved siden af både src/ (tsx) og dist/ (node).
@@ -59,8 +61,14 @@ app.use(artifactsRouter);
 app.use(auditRouter);
 app.use(searchRouter);
 app.use(connectionsRouter);
+app.use(syncRouter);
 app.use(mcpRouter);
+
+// Automatisk sync af eksterne systemer (jobs/scheduler.ts); kun i produktion, eller lokalt med ENABLE_SYNC=true.
+const SYNC_ENABLED = process.env.NODE_ENV === "production" || process.env.ENABLE_SYNC === "true";
 
 app.listen(PORT, "0.0.0.0", () => {
   console.log(`ga-consulting-mcp lytter på port ${PORT}`);
+  if (SYNC_ENABLED) startSyncScheduler();
+  else console.log(`${new Date().toISOString()} [Sync] Scheduler disabled (not production)`);
 });

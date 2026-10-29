@@ -3,6 +3,19 @@ import type { ConnectorTool, ToolSpec } from "../../tools/types.js";
 import { DEFAULT_TIME_ZONE } from "../../lib/format.js";
 import { personalConnectorBlocked } from "../../db/users.js";
 import { DEFAULT_PAGE_SIZE, type DineroClient, type DineroPage, getDineroClient, MAX_PAGE_SIZE, withDineroClient } from "./auth.js";
+import {
+  type Contact,
+  CONTACT_LIST_FIELDS,
+  createContactRecord,
+  createInvoiceDraft,
+  fetchContact,
+  fetchContactPage,
+  fetchInvoice,
+  fetchInvoicePage,
+  fetchProduct,
+  fetchProductPage,
+  type Invoice,
+} from "./api.js";
 
 const pageFields = {
   pageSize: z.number().int().min(1).max(MAX_PAGE_SIZE).default(DEFAULT_PAGE_SIZE).describe(`Antal pr. side (max ${MAX_PAGE_SIZE})`),
@@ -96,92 +109,7 @@ export const getAccountBalanceSchema = z.object({
   includeZero: z.boolean().default(false).describe("Medtag konti med saldo 0"),
 });
 
-// --- Dinero-typer (kun de felter vi bruger) ---
-
-interface InvoiceListItem {
-  Number: number;
-  Guid: string;
-  ContactName?: string | null;
-  ContactGuid?: string | null;
-  Date?: string | null;
-  PaymentDate?: string | null;
-  Description?: string | null;
-  Currency?: string | null;
-  Status?: string | null;
-  TotalExclVat: number;
-  TotalInclVat: number;
-  TotalInclVatInDkk: number;
-  MailOutStatus?: string | null;
-}
-
-interface InvoiceLine {
-  ProductGuid?: string | null;
-  Description?: string | null;
-  Comments?: string | null;
-  Quantity: number;
-  Unit?: string | null;
-  BaseAmountValue: number;
-  Discount: number;
-  TotalAmount: number;
-  TotalAmountInclVat: number;
-  AccountNumber: number;
-  AccountName?: string | null;
-  LineType?: string | null;
-}
-
-interface Invoice {
-  Guid: string;
-  Number: number;
-  Status?: string | null;
-  PaymentStatus?: string | null;
-  ContactGuid?: string | null;
-  ContactName?: string | null;
-  Date?: string | null;
-  PaymentDate?: string | null;
-  PaymentConditionNumberOfDays: number;
-  PaymentConditionType?: string | null;
-  Currency?: string | null;
-  Description?: string | null;
-  Comment?: string | null;
-  Address?: string | null;
-  TotalExclVat: number;
-  TotalVat: number;
-  TotalInclVat: number;
-  MailOutStatus?: string | null;
-  ProductLines: InvoiceLine[];
-}
-
-interface Contact {
-  ContactGuid: string;
-  Name: string;
-  IsPerson?: boolean;
-  Street?: string | null;
-  ZipCode?: string | null;
-  City?: string | null;
-  CountryKey?: string;
-  Phone?: string | null;
-  Email?: string | null;
-  Webpage?: string | null;
-  AttPerson?: string | null;
-  VatNumber?: string | null;
-  EanNumber?: string | null;
-  PaymentConditionType?: string | null;
-  PaymentConditionNumberOfDays?: number | null;
-  CompanyStatus?: string | null;
-  CreatedAt?: string | null;
-  UpdatedAt?: string | null;
-}
-
-interface Product {
-  ProductGuid: string;
-  Name?: string | null;
-  ProductNumber?: string | null;
-  BaseAmountValue: number;
-  BaseAmountValueInclVat?: number;
-  Unit: string;
-  AccountNumber: number;
-  Comment?: string | null;
-}
+// --- Dinero-typer kun til tools (fakturaer, kontakter og produkter ligger i api.ts) ---
 
 interface EntryAccount {
   AccountNumber: number;
@@ -256,13 +184,10 @@ function invoiceDetails(invoice: Invoice) {
   };
 }
 
-const CONTACT_LIST_FIELDS = "ContactGuid,Name,IsPerson,Email,Phone,City,VatNumber";
-
 // --- Dinero-kald: med brugerens klient (dinero_connections) ---
 
 export async function listInvoices(client: DineroClient, { status, search, contactGuid, startDate, endDate, page, pageSize }: z.output<typeof listInvoicesSchema>): Promise<string> {
-  const result = await client.get<DineroPage<InvoiceListItem>>("/invoices", {
-    fields: "Number,Guid,ContactName,ContactGuid,Date,PaymentDate,Description,Currency,Status,TotalExclVat,TotalInclVat,TotalInclVatInDkk,MailOutStatus",
+  const result = await fetchInvoicePage(client, {
     statusFilter: status?.join(","),
     freeTextSearch: search,
     queryFilter: contactGuid ? `ContactGuid eq '${contactGuid}'` : undefined,
@@ -293,7 +218,7 @@ export async function listInvoices(client: DineroClient, { status, search, conta
 }
 
 export async function getInvoice(client: DineroClient, { guid }: z.output<typeof getInvoiceSchema>): Promise<string> {
-  return json(invoiceDetails(await client.get<Invoice>(`/invoices/${guid}`)));
+  return json(invoiceDetails(await fetchInvoice(client, guid)));
 }
 
 // Linjer uden konto bogføres på organisationens første synlige omsætningskonto (1000 med moms, 1050 hos momsfrie).
@@ -305,13 +230,13 @@ async function defaultSalesAccount(client: DineroClient): Promise<number> {
 }
 
 export async function createInvoice(client: DineroClient, input: z.output<typeof createInvoiceSchema>): Promise<string> {
-  const contact = await client.get<Contact>(`/contacts/${input.contactGuid}`);
+  const contact = await fetchContact(client, input.contactGuid);
 
   const productGuids = [...new Set(input.lines.flatMap((l) => (l.productGuid ? [l.productGuid] : [])))];
-  const products = new Map(await Promise.all(productGuids.map(async (g) => [g, await client.get<Product>(`/products/${g}`)] as const)));
+  const products = new Map(await Promise.all(productGuids.map(async (g) => [g, await fetchProduct(client, g)] as const)));
   const fallbackAccount = input.lines.some((l) => !l.accountNumber && !l.productGuid) ? await defaultSalesAccount(client) : undefined;
 
-  const created = await client.post<{ Guid: string }>("/invoices", {
+  const created = await createInvoiceDraft(client, {
     ContactGuid: input.contactGuid,
     Date: input.date ?? today(),
     Description: input.description,
@@ -336,7 +261,7 @@ export async function createInvoice(client: DineroClient, input: z.output<typeof
     }),
   });
 
-  const invoice = await client.get<Invoice>(`/invoices/${created.Guid}`);
+  const invoice = await fetchInvoice(client, created.Guid);
   return json({
     message: `Fakturakladde oprettet til ${contact.Name}. Den er ikke bogført eller sendt endnu.`,
     ...invoiceDetails(invoice),
@@ -349,7 +274,7 @@ export async function listContacts(client: DineroClient, { search, email, vatNum
     email && `Email contains '${filterValue(email)}'`,
     vatNumber && `VatNumber eq '${filterValue(vatNumber)}'`,
   ].filter(Boolean);
-  const result = await client.get<DineroPage<Contact>>("/contacts", {
+  const result = await fetchContactPage(client, {
     fields: CONTACT_LIST_FIELDS,
     queryFilter: conditions.length ? conditions.join(";") : undefined,
     page,
@@ -391,14 +316,15 @@ function contactDetails(c: Contact) {
 }
 
 export async function getContact(client: DineroClient, { guid }: z.output<typeof getContactSchema>): Promise<string> {
-  return json(contactDetails(await client.get<Contact>(`/contacts/${guid}`)));
+  return json(contactDetails(await fetchContact(client, guid)));
 }
 
 export async function createContact(client: DineroClient, input: z.output<typeof createContactSchema>): Promise<string> {
   // Dinero anbefaler at genbruge en eksisterende kontakt; samme CVR-nummer er næsten altid en dublet.
   if (input.vatNumber) {
-    const existing = await client.get<DineroPage<Contact>>("/contacts", {
+    const existing = await fetchContactPage(client, {
       fields: "ContactGuid,Name",
+      page: 0,
       queryFilter: `VatNumber eq '${filterValue(input.vatNumber)}'`,
       pageSize: 1,
     });
@@ -407,7 +333,7 @@ export async function createContact(client: DineroClient, input: z.output<typeof
   }
 
   const company = !input.isPerson;
-  const created = await client.post<{ ContactGuid: string }>("/contacts", {
+  const created = await createContactRecord(client, {
     Name: input.name,
     IsPerson: input.isPerson,
     IsMember: false,
@@ -426,13 +352,12 @@ export async function createContact(client: DineroClient, input: z.output<typeof
     PaymentConditionType: input.paymentConditionNumberOfDays !== undefined ? "Netto" : undefined,
     PaymentConditionNumberOfDays: input.paymentConditionNumberOfDays,
   });
-  const contact = await client.get<Contact>(`/contacts/${created.ContactGuid}`);
+  const contact = await fetchContact(client, created.ContactGuid);
   return json({ message: `Kontakten ${contact.Name} er oprettet i Dinero.`, ...contactDetails(contact) });
 }
 
 export async function listProducts(client: DineroClient, { search, page, pageSize }: z.output<typeof listProductsSchema>): Promise<string> {
-  const result = await client.get<DineroPage<Product>>("/products", {
-    fields: "ProductGuid,Name,ProductNumber,BaseAmountValue,BaseAmountValueInclVat,Unit,AccountNumber,Comment",
+  const result = await fetchProductPage(client, {
     freeTextSearch: search,
     page,
     pageSize,
@@ -482,7 +407,7 @@ export async function dineroContactName(userId: string, contactGuid: string): Pr
   try {
     if (await personalConnectorBlocked(userId, "dinero")) return undefined;
     const client = await getDineroClient(userId);
-    return client ? (await client.get<Contact>(`/contacts/${contactGuid}`)).Name : undefined;
+    return client ? (await fetchContact(client, contactGuid)).Name : undefined;
   } catch {
     return undefined;
   }

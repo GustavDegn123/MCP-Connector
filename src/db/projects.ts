@@ -1,7 +1,7 @@
 import { getCustomer } from "./customers.js";
-import { supabase } from "./supabase.js";
+import { constructionDb } from "./supabase.js";
 
-// Sager (projects-tabellen): organisationens byggesager. Serveren bruger service-nøglen, så adgang tjekkes her:
+// Sager (construction.projects): organisationens byggesager. Serveren bruger service-nøglen, så adgang tjekkes her:
 // alle opslag filtrerer på org_id, og en kunde knyttet til sagen skal tilhøre samme organisation.
 
 // Tabellen har ingen check-constraint; platformen bruger disse værdier ("ny" er tabellens default).
@@ -94,7 +94,7 @@ export async function createProject(orgId: string, input: ProjectInput): Promise
   await assertCustomerInOrg(orgId, input.customerId);
   const row = toRow(input);
   if (input.status === COMPLETED_STATUS) row.completed_at = new Date().toISOString();
-  const { data, error } = await supabase()
+  const { data, error } = await constructionDb()
     .from("projects")
     .insert({ ...row, org_id: orgId })
     .select(COLUMNS)
@@ -105,7 +105,7 @@ export async function createProject(orgId: string, input: ProjectInput): Promise
 
 // Nyeste først.
 export async function getProjects(orgId: string, filter: ProjectFilter = {}): Promise<Project[]> {
-  let query = supabase().from("projects").select(COLUMNS).eq("org_id", orgId);
+  let query = constructionDb().from("projects").select(COLUMNS).eq("org_id", orgId);
   if (filter.status) query = query.eq("status", filter.status);
   if (filter.customerId) query = query.eq("customer_id", filter.customerId);
   if (filter.type) query = query.eq("type", normalizeProjectType(filter.type));
@@ -115,7 +115,7 @@ export async function getProjects(orgId: string, filter: ProjectFilter = {}): Pr
 }
 
 export async function getProject(orgId: string, projectId: string): Promise<Project | null> {
-  const { data, error } = await supabase().from("projects").select(COLUMNS).eq("org_id", orgId).eq("id", projectId).maybeSingle();
+  const { data, error } = await constructionDb().from("projects").select(COLUMNS).eq("org_id", orgId).eq("id", projectId).maybeSingle();
   if (error) throw new Error(`Kunne ikke hente sag: ${error.message}`);
   return data ? toProject(data) : null;
 }
@@ -130,7 +130,7 @@ export async function updateProject(orgId: string, projectId: string, update: Pr
     row.completed_at = update.status === COMPLETED_STATUS ? new Date().toISOString() : null;
   }
   if (!Object.keys(row).length) return current;
-  const { data, error } = await supabase()
+  const { data, error } = await constructionDb()
     .from("projects")
     .update(row)
     .eq("org_id", orgId)

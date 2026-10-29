@@ -1,8 +1,8 @@
 import { getProject } from "./projects.js";
 import { estimatedLineTotal, getQuoteItems, QUOTE_ITEM_COLUMNS, type QuoteItem, toQuoteItem } from "./quote-items.js";
-import { supabase } from "./supabase.js";
+import { constructionDb } from "./supabase.js";
 
-// Tilbud (quotes-tabellen) på en sag. Hvert nyt tilbud på samme sag får version + 1. Serveren bruger service-nøglen,
+// Tilbud (construction.quotes) på en sag. Hvert nyt tilbud på samme sag får version + 1. Serveren bruger service-nøglen,
 // så adgang tjekkes her: alle opslag filtrerer på org_id. Alle beløb i DKK; total_amount holdes i sync af quote-items.ts.
 
 // Tabellen har ingen check-constraint; platformen bruger disse værdier ("udkast" er tabellens default).
@@ -86,7 +86,7 @@ export function quoteTotals(items: QuoteItem[]): QuoteTotals {
 
 export async function createQuote(orgId: string, input: QuoteInput): Promise<Quote> {
   if (!(await getProject(orgId, input.projectId))) throw new Error("Sagen findes ikke i organisationen.");
-  const { data: latest, error: versionError } = await supabase()
+  const { data: latest, error: versionError } = await constructionDb()
     .from("quotes")
     .select("version")
     .eq("org_id", orgId)
@@ -96,7 +96,7 @@ export async function createQuote(orgId: string, input: QuoteInput): Promise<Quo
     .maybeSingle();
   if (versionError) throw new Error(`Kunne ikke hente tilbudsversion: ${versionError.message}`);
 
-  const { data, error } = await supabase()
+  const { data, error } = await constructionDb()
     .from("quotes")
     .insert({
       org_id: orgId,
@@ -115,7 +115,7 @@ export async function createQuote(orgId: string, input: QuoteInput): Promise<Quo
 
 // Nyeste først.
 export async function getQuotes(orgId: string, filter: QuoteFilter = {}): Promise<Quote[]> {
-  let query = supabase().from("quotes").select(COLUMNS).eq("org_id", orgId);
+  let query = constructionDb().from("quotes").select(COLUMNS).eq("org_id", orgId);
   if (filter.projectId) query = query.eq("project_id", filter.projectId);
   if (filter.status) query = query.eq("status", filter.status);
   const { data, error } = await query.order("created_at", { ascending: false });
@@ -124,7 +124,7 @@ export async function getQuotes(orgId: string, filter: QuoteFilter = {}): Promis
 }
 
 export async function getQuote(orgId: string, quoteId: string): Promise<Quote | null> {
-  const { data, error } = await supabase().from("quotes").select(COLUMNS).eq("org_id", orgId).eq("id", quoteId).maybeSingle();
+  const { data, error } = await constructionDb().from("quotes").select(COLUMNS).eq("org_id", orgId).eq("id", quoteId).maybeSingle();
   if (error) throw new Error(`Kunne ikke hente tilbud: ${error.message}`);
   return data ? toQuote(data) : null;
 }
@@ -137,14 +137,14 @@ export async function updateQuote(orgId: string, quoteId: string, update: QuoteU
   if (update.status !== undefined) row.status = update.status;
   if (update.notes !== undefined) row.notes = update.notes;
   if (!Object.keys(row).length) return current;
-  const { data, error } = await supabase().from("quotes").update(row).eq("org_id", orgId).eq("id", quoteId).select(COLUMNS).maybeSingle();
+  const { data, error } = await constructionDb().from("quotes").update(row).eq("org_id", orgId).eq("id", quoteId).select(COLUMNS).maybeSingle();
   if (error) throw new Error(`Kunne ikke opdatere tilbud: ${error.message}`);
   return data ? toQuote(data) : null;
 }
 
 // Bruges til at rydde op, hvis linjerne til et nyt tilbud ikke kunne oprettes; linjerne slettes med (ON DELETE CASCADE).
 export async function deleteQuote(orgId: string, quoteId: string): Promise<void> {
-  const { error } = await supabase().from("quotes").delete().eq("org_id", orgId).eq("id", quoteId);
+  const { error } = await constructionDb().from("quotes").delete().eq("org_id", orgId).eq("id", quoteId);
   if (error) throw new Error(`Kunne ikke slette tilbud: ${error.message}`);
 }
 
@@ -158,7 +158,7 @@ export async function getQuoteWithItems(orgId: string, quoteId: string): Promise
 // Tilbud med linjer for flere sager i ét opslag (til statistik pr. projekttype).
 export async function getQuotesWithItemsForProjects(orgId: string, projectIds: string[]): Promise<QuoteWithItems[]> {
   if (!projectIds.length) return [];
-  const { data, error } = await supabase()
+  const { data, error } = await constructionDb()
     .from("quotes")
     .select(`${COLUMNS}, quote_items(${QUOTE_ITEM_COLUMNS})`)
     .eq("org_id", orgId)

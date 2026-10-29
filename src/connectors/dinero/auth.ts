@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { getDineroConnection, upsertDineroConnection } from "../../db/supabase.js";
+import { getDineroConnection, getOrgDineroConnection, upsertDineroConnection } from "../../db/supabase.js";
 import { decryptSecret, encryptSecret } from "../../lib/encryption.js";
 import { requireEnv } from "../../lib/env.js";
 
@@ -208,6 +208,16 @@ export async function saveDineroConnection(userId: string, apiKey: string): Prom
 export async function getDineroClient(userId: string): Promise<DineroClient | null> {
   const row = await getDineroConnection(userId);
   return row ? createDineroClient(decryptSecret(row.apiKey), row.organizationId) : null;
+}
+
+// Klient for organisationens Dinero (til sync-jobbet), eller null. Forbindelsen findes kun via organisationens egne,
+// aktive brugere og kun når orgen har Dinero slået til (getOrgDineroConnection), så nøglen aldrig hentes uden org-tjek.
+export async function getOrgDineroClient(
+  orgId: string,
+): Promise<{ client: DineroClient; organizationName: string | null; otherDineroOrganizations: number } | null> {
+  const row = await getOrgDineroConnection(orgId);
+  if (!row) return null;
+  return { client: createDineroClient(decryptSecret(row.apiKey), row.organizationId), organizationName: row.organizationName, otherDineroOrganizations: row.otherDineroOrganizations };
 }
 
 // Kører fn med brugerens klient; kaster DINERO_NOT_CONNECTED uden forbindelse og oversætter API-fejl.

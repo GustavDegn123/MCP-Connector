@@ -3,8 +3,8 @@ import type { ConnectorTool, ToolSpec } from "../../tools/types.js";
 import { getUserByEmail, hasAccess } from "../../db/users.js";
 import { createCustomer, getCustomer, getCustomers } from "../../db/customers.js";
 import { COMPLETED_STATUS, createProject, getProject, getProjects, normalizeProjectType, PROJECT_STATUSES, type Project, updateProject } from "../../db/projects.js";
-import { createQuote, deleteQuote, getQuotes, getQuotesWithItemsForProjects, getQuoteWithItems, type QuoteWithItems } from "../../db/quotes.js";
-import { actualLineTotal, createQuoteItems, estimatedLineTotal, type QuoteItem } from "../../db/quote-items.js";
+import { createQuote, deleteQuote, getQuote, getQuotes, getQuotesWithItemsForProjects, getQuoteWithItems, type QuoteWithItems } from "../../db/quotes.js";
+import { actualLineTotal, createQuoteItems, estimatedLineTotal, getQuoteItem, type QuoteItem, updateQuoteItem } from "../../db/quote-items.js";
 
 // Sager, kunder og tilbud i platformens egen database (customers, projects, quotes, quote_items).
 // Alle data hører til brugerens organisation; db-laget filtrerer på org_id. Alle beløb i DKK, alle tidsmål i timer.
@@ -73,6 +73,14 @@ export const createQuoteSchema = z.object({
 export const getQuoteSchema = z.object({ quoteId: id("Tilbud") });
 
 export const compareQuoteToActualsSchema = z.object({ quoteId: id("Tilbud") });
+
+export const recordActualsSchema = z
+  .object({
+    quoteItemId: id("Linjepost").describe("Linjepostens id fra get_quote eller get_project"),
+    actualHours: hours.optional().describe("Faktiske timer brugt på linjeposten i alt (erstatter tidligere registrering)"),
+    actualMaterials: dkk.optional().describe("Faktiske materialer i DKK i alt (erstatter tidligere registrering)"),
+  })
+  .refine((input) => input.actualHours !== undefined || input.actualMaterials !== undefined, { message: "Angiv actualHours, actualMaterials eller begge." });
 
 export const getProjectTypeStatsSchema = z.object({
   type: text(100).describe("Projekttypen, fx 'fraflytning'"),
@@ -251,6 +259,20 @@ async function compareQuoteToActuals(orgId: string, { quoteId }: z.output<typeof
   });
 }
 
+// Linjeposten findes kun, hvis dens tilbud tilhører organisationen (updateQuoteItem tjekker via quotes.org_id).
+async function recordActuals(orgId: string, { quoteItemId, actualHours, actualMaterials }: z.output<typeof recordActualsSchema>): Promise<string> {
+  const item = await updateQuoteItem(orgId, quoteItemId, { actualHours, actualMaterials });
+  if (!item) throw new Error("Linjeposten findes ikke.");
+  return json({
+    updated: true,
+    currency: "DKK",
+    item: itemJson(item),
+    hours: deviation(item.estimatedHours ?? 0, item.actualHours),
+    materials: deviation(item.estimatedMaterials ?? 0, item.actualMaterials),
+    cost: deviation(estimatedLineTotal(item), actualLineTotal(item)),
+  });
+}
+
 // Det tilbud, der repræsenterer sagen: det seneste accepterede, ellers den højeste version.
 function representativeQuote(quotes: QuoteWithItems[]): QuoteWithItems | undefined {
   const byVersion = [...quotes].sort((a, b) => b.quote.version - a.quote.version);
@@ -422,6 +444,16 @@ export const constructionTools: ConnectorTool[] = [
     run: compareQuoteToActuals,
   }),
   defineConstructionTool({
+    name: "record_actuals",
+    auditAction: "quote_item.actuals",
+    description:
+      "Registrerer faktiske timer og/eller faktiske materialer i DKK på en linjepost i et tilbud, fx når sagen er udført. " +
+      "Tallene er totaler for linjeposten og erstatter en tidligere registrering. Returnerer afvigelsen mod estimatet.",
+    schema: recordActualsSchema,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: recordActuals,
+  }),
+  defineConstructionTool({
     name: "get_project_type_stats",
     auditAction: "project.stats",
     description:
@@ -432,3 +464,74 @@ export const constructionTools: ConnectorTool[] = [
     run: getProjectTypeStats,
   }),
 ];
+
+// --- Til bekræftelsesboksen i chatten: navne og nuværende værdier i stedet for id'er. Opslag, der fejler, giver bare færre detaljer;
+// selve handlingen tjekker organisationen igen, når den køres. ---
+
+async function orgIdFor(userId: string): Promise<string | undefined> {
+  const user = await getUserByEmail(userId).catch(() => null);
+  return hasAccess(user) ? (user.orgId ?? undefined) : undefined;
+}
+
+export async function createProjectConfirmDetails(userId: string, input: z.output<typeof createProjectSchema>) {
+  const { title, address, type, squareMeters, customerId, deadline, notes } = input;
+  const orgId = await orgIdFor(userId);
+  const customer = orgId && customerId ? await getCustomer(orgId, customerId).catch(() => null) : null;
+  return {
+    title,
+    address,
+    type: type ? normalizeProjectType(type) : undefined,
+    squareMeters,
+    customer: customer?.name ?? (customerId ? `Ukendt kunde (${customerId})` : undefined),
+    deadline,
+    notes,
+  };
+}
+
+export function createProjectCustomerConfirmDetails(input: z.output<typeof createProjectCustomerSchema>) {
+  const { name, contactPerson, email, phone, address, notes } = input;
+  return { name, contactPerson, email, phone, address, notes };
+}
+
+export async function createQuoteConfirmDetails(userId: string, input: z.output<typeof createQuoteSchema>) {
+  const orgId = await orgIdFor(userId);
+  const project = orgId ? await getProject(orgId, input.projectId).catch(() => null) : null;
+  const lines = input.items.map((item) => ({ ...item, lineTotal: round(item.estimatedHours * item.hourlyRate + item.estimatedMaterials) }));
+  return {
+    project: project?.title ?? input.projectId,
+    address: project?.address ?? undefined,
+    lines,
+    totalHours: round(lines.reduce((sum, l) => sum + l.estimatedHours, 0)),
+    total: round(lines.reduce((sum, l) => sum + l.lineTotal, 0)),
+    notes: input.notes,
+  };
+}
+
+// from/to for hvert felt, der ændres; felter, der ikke ændres, udelades. from er undefined, hvis den nuværende værdi ikke kunne slås op.
+export async function updateProjectConfirmDetails(userId: string, input: z.output<typeof updateProjectSchema>) {
+  const { projectId, status, notes, deadline } = input;
+  const orgId = await orgIdFor(userId);
+  const project = orgId ? await getProject(orgId, projectId).catch(() => null) : null;
+  return {
+    project: project?.title ?? projectId,
+    status: status !== undefined ? { from: project ? project.status : undefined, to: status } : undefined,
+    deadline: deadline !== undefined ? { from: project ? project.deadline : undefined, to: deadline } : undefined,
+    notes: notes !== undefined ? { from: project ? project.notes : undefined, to: notes === "" ? null : notes } : undefined,
+  };
+}
+
+export async function recordActualsConfirmDetails(userId: string, input: z.output<typeof recordActualsSchema>) {
+  const { quoteItemId, actualHours, actualMaterials } = input;
+  const orgId = await orgIdFor(userId);
+  const item = orgId ? await getQuoteItem(orgId, quoteItemId).catch(() => null) : null;
+  const quote = orgId && item ? await getQuote(orgId, item.quoteId).catch(() => null) : null;
+  const project = orgId && quote ? await getProject(orgId, quote.projectId).catch(() => null) : null;
+  return {
+    item: item?.description ?? quoteItemId,
+    trade: item?.trade ?? undefined,
+    project: project?.title,
+    quoteVersion: quote?.version,
+    hours: actualHours !== undefined ? { estimated: item ? item.estimatedHours : undefined, from: item ? item.actualHours : undefined, to: actualHours } : undefined,
+    materials: actualMaterials !== undefined ? { estimated: item ? item.estimatedMaterials : undefined, from: item ? item.actualMaterials : undefined, to: actualMaterials } : undefined,
+  };
+}

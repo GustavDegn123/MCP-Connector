@@ -241,6 +241,8 @@ const TOOL_LABELS = {
   get_quote: "Henter tilbud…",
   compare_quote_to_actuals: "Sammenligner tilbud med faktiske tal…",
   get_project_type_stats: "Henter historik for projekttypen…",
+  record_actuals: "Registrerer faktiske tal…",
+  get_sync_status: "Tjekker sync-status…",
   search_everywhere: "Søger på tværs af dine systemer…",
   generate_presentation: "Laver præsentation…",
 };
@@ -259,6 +261,19 @@ function formatEventTime(start, end) {
 
 function formatAmount(value) {
   return new Intl.NumberFormat("da-DK", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
+}
+
+// Sager og tilbud: beløb i DKK, tidsmål i timer, datoer som YYYY-MM-DD.
+const formatDkk = (value) => (typeof value === "number" ? `${formatAmount(value)} kr.` : "");
+const formatHours = (value) => (typeof value === "number" ? `${new Intl.NumberFormat("da-DK", { maximumFractionDigits: 2 }).format(value)} t` : "");
+const formatDate = (value) => (value ? new Intl.DateTimeFormat("da-DK", { dateStyle: "long" }).format(new Date(`${value}T12:00:00`)) : "");
+const PROJECT_STATUS_NAMES = { ny: "Ny", tilbud_sendt: "Tilbud sendt", accepteret: "Accepteret", i_gang: "I gang", afsluttet: "Afsluttet", annulleret: "Annulleret" };
+const projectStatusName = (status) => PROJECT_STATUS_NAMES[status] || status || "";
+// "gammel → ny" for et felt, der ændres; tom, hvis feltet ikke ændres.
+function formatChange(field, format, empty) {
+  if (!field) return "";
+  const show = (value) => (value === null || value === undefined || value === "" ? empty : format(value));
+  return field.from === undefined ? show(field.to) : `${show(field.from)} → ${show(field.to)}`;
 }
 
 const CONFIRMATIONS = {
@@ -403,6 +418,76 @@ const CONFIRMATIONS = {
     body: () => null,
     outcome: (ok) => (ok ? "Du bekræftede bogføringen." : "Du annullerede bogføringen."),
     note: (ok) => (ok ? "[Brugeren bekræftede bogføringen af fakturaen i e-conomic.]" : "[Brugeren annullerede bogføringen af fakturaen i e-conomic.]"),
+  },
+  confirm_create_project: {
+    title: "Opret denne sag?",
+    confirmLabel: "Opret sag",
+    rows: (d) => [
+      ["Titel", d.title],
+      ["Kunde", d.customer],
+      ["Adresse", d.address],
+      ["Projekttype", d.type],
+      ["Areal", typeof d.squareMeters === "number" ? `${new Intl.NumberFormat("da-DK").format(d.squareMeters)} m²` : ""],
+      ["Deadline", formatDate(d.deadline)],
+    ],
+    body: (d) => d.notes || null,
+    outcome: (ok) => (ok ? "Du bekræftede oprettelsen af sagen." : "Du annullerede oprettelsen."),
+    note: (ok) => (ok ? "[Brugeren bekræftede oprettelsen af sagen.]" : "[Brugeren annullerede oprettelsen af sagen.]"),
+  },
+  confirm_update_project: {
+    title: "Opdater denne sag?",
+    confirmLabel: "Opdater",
+    rows: (d) => [
+      ["Sag", d.project],
+      ["Status", formatChange(d.status, projectStatusName, "–")],
+      ["Deadline", formatChange(d.deadline, formatDate, "Ingen")],
+      ["Noter", d.notes ? (d.notes.to ? "Erstattes med teksten nedenfor" : "Fjernes") : ""],
+    ],
+    body: (d) => d.notes?.to || null,
+    outcome: (ok) => (ok ? "Du bekræftede ændringen af sagen." : "Du annullerede ændringen."),
+    note: (ok) => (ok ? "[Brugeren bekræftede ændringen af sagen.]" : "[Brugeren annullerede ændringen af sagen.]"),
+  },
+  confirm_create_project_customer: {
+    title: "Opret denne kunde?",
+    confirmLabel: "Opret kunde",
+    rows: (d) => [["Navn", d.name], ["Kontaktperson", d.contactPerson], ["Email", d.email], ["Telefon", d.phone], ["Adresse", d.address]],
+    body: (d) => d.notes || null,
+    outcome: (ok) => (ok ? "Du bekræftede oprettelsen af kunden." : "Du annullerede oprettelsen."),
+    note: (ok) => (ok ? "[Brugeren bekræftede oprettelsen af kunden.]" : "[Brugeren annullerede oprettelsen af kunden.]"),
+  },
+  confirm_create_quote: {
+    title: "Opret dette tilbud?",
+    confirmLabel: "Opret tilbud",
+    rows: (d) => [["Sag", d.project], ["Adresse", d.address], ["Timer i alt", formatHours(d.totalHours)], ["Total", formatDkk(d.total)]],
+    body: (d) =>
+      Array.isArray(d.lines)
+        ? [
+            ...d.lines.map(
+              (l) =>
+                `${l.description}${l.trade ? ` (${l.trade})` : ""}: ${formatHours(l.estimatedHours)} à ${formatDkk(l.hourlyRate)}` +
+                `${l.estimatedMaterials ? ` + materialer ${formatDkk(l.estimatedMaterials)}` : ""} = ${formatDkk(l.lineTotal)}`,
+            ),
+            ...(d.notes ? ["", d.notes] : []),
+          ].join("\n")
+        : null,
+    outcome: (ok) => (ok ? "Du bekræftede oprettelsen af tilbuddet." : "Du annullerede oprettelsen."),
+    note: (ok) => (ok ? "[Brugeren bekræftede oprettelsen af tilbuddet.]" : "[Brugeren annullerede oprettelsen af tilbuddet.]"),
+  },
+  confirm_record_actuals: {
+    title: "Registrér faktiske tal?",
+    confirmLabel: "Registrér",
+    rows: (d) => [
+      ["Linjepost", d.trade ? `${d.item} (${d.trade})` : d.item],
+      ["Sag", d.quoteVersion ? `${d.project || ""} · tilbud v${d.quoteVersion}`.replace(/^ · /, "") : d.project],
+      ["Faktiske timer", d.hours ? `${formatChange(d.hours, formatHours, "Ikke registreret")}${typeof d.hours.estimated === "number" ? ` (estimat ${formatHours(d.hours.estimated)})` : ""}` : ""],
+      [
+        "Faktiske materialer",
+        d.materials ? `${formatChange(d.materials, formatDkk, "Ikke registreret")}${typeof d.materials.estimated === "number" ? ` (estimat ${formatDkk(d.materials.estimated)})` : ""}` : "",
+      ],
+    ],
+    body: () => null,
+    outcome: (ok) => (ok ? "Du bekræftede registreringen." : "Du annullerede registreringen."),
+    note: (ok) => (ok ? "[Brugeren bekræftede registreringen af de faktiske tal.]" : "[Brugeren annullerede registreringen af de faktiske tal.]"),
   },
 };
 // Google-handlingerne har samme felter som Microsoft-modstykkerne; kun overskrift og note er anderledes.
@@ -1060,6 +1145,11 @@ async function streamInto(turn, url, body) {
         case "confirm_create_dinero_invoice":
         case "confirm_create_dinero_contact":
         case "confirm_payment_reminder":
+        case "confirm_create_project":
+        case "confirm_update_project":
+        case "confirm_create_project_customer":
+        case "confirm_create_quote":
+        case "confirm_record_actuals":
           turn.closeBubble();
           showConfirmation(turn, event);
           return "confirm";

@@ -50,6 +50,11 @@ export function supabase(): SupabaseClient {
   return client;
 }
 
+// Sager og tilbud (customers, projects, quotes, quote_items) ligger i construction-schemaet,
+// synkroniserede data fra eksterne systemer i sync-schemaet. Begge skal være eksponeret i Supabase' Data API.
+export const constructionDb = () => supabase().schema("construction");
+export const syncDb = () => supabase().schema("sync");
+
 // --- Microsoft-tokens (oauth_tokens) ---
 
 export async function getTokens(userId: string, provider: string): Promise<OAuthTokens | null> {
@@ -458,6 +463,73 @@ export async function upsertDineroConnection(row: DineroConnectionRow): Promise<
     );
 
   if (error) throw new Error(`Kunne ikke gemme Dinero-forbindelse: ${error.message}`);
+}
+
+// --- Dinero pr. organisation (til sync-jobbet) ---
+
+// Brugere tæller med, medmindre de er deaktiveret (active er nullable; null = aktiv, som i db/users.ts).
+async function activeOrgUserEmails(orgId: string): Promise<string[]> {
+  const { data, error } = await supabase().from("users").select("email").eq("org_id", orgId).or("active.is.null,active.eq.true");
+  if (error) throw new Error(`Kunne ikke hente organisationens brugere: ${error.message}`);
+  return (data ?? []).map((row) => row.email as string);
+}
+
+// Organisationen er aktiv og har slået Dinero til (samme regel som for brugernes egne Dinero-tools).
+async function orgAllowsDinero(orgId: string): Promise<boolean> {
+  const { data, error } = await supabase().from("organizations").select("active, enabled_personal_connectors").eq("id", orgId).maybeSingle();
+  if (error) throw new Error(`Kunne ikke hente organisation: ${error.message}`);
+  return Boolean(data && data.active !== false && ((data.enabled_personal_connectors ?? []) as string[]).includes("dinero"));
+}
+
+// Organisationens Dinero-forbindelse: den senest opdaterede blandt organisationens aktive brugeres forbindelser.
+// null, hvis orgen er inaktiv, ikke har Dinero slået til, eller ingen aktiv bruger har forbundet Dinero.
+// Nøglen kan kun hentes via en bruger i netop denne organisation. otherDineroOrganizations > 0 betyder,
+// at brugerne har forbundet forskellige Dinero-organisationer; kun den nyeste synkroniseres.
+export async function getOrgDineroConnection(orgId: string): Promise<(DineroConnectionRow & { otherDineroOrganizations: number }) | null> {
+  if (!(await orgAllowsDinero(orgId))) return null;
+  const emails = await activeOrgUserEmails(orgId);
+  if (!emails.length) return null;
+  const { data, error } = await supabase()
+    .from("dinero_connections")
+    .select("user_id, api_key, organization_id, organization_name")
+    .in("user_id", emails)
+    .order("updated_at", { ascending: false });
+  if (error) throw new Error(`Kunne ikke hente Dinero-forbindelse: ${error.message}`);
+  const [latest, ...rest] = data ?? [];
+  if (!latest) return null;
+  return {
+    userId: latest.user_id,
+    apiKey: latest.api_key,
+    organizationId: latest.organization_id,
+    organizationName: latest.organization_name,
+    otherDineroOrganizations: new Set(rest.map((row) => row.organization_id).filter((id) => id !== latest.organization_id)).size,
+  };
+}
+
+// Organisationer, der har mindst én aktiv bruger med en Dinero-forbindelse, og som har Dinero slået til.
+export async function listOrgIdsWithDineroConnection(): Promise<string[]> {
+  const { data: connections, error } = await supabase().from("dinero_connections").select("user_id");
+  if (error) throw new Error(`Kunne ikke hente Dinero-forbindelser: ${error.message}`);
+  const emails = [...new Set((connections ?? []).map((row) => row.user_id as string))];
+  if (!emails.length) return [];
+  const { data: users, error: usersError } = await supabase()
+    .from("users")
+    .select("org_id")
+    .in("email", emails)
+    .not("org_id", "is", null)
+    .or("active.is.null,active.eq.true");
+  if (usersError) throw new Error(`Kunne ikke hente brugere: ${usersError.message}`);
+  const orgIds = [...new Set((users ?? []).map((row) => row.org_id as string))];
+  if (!orgIds.length) return [];
+  const { data: orgs, error: orgsError } = await supabase()
+    .from("organizations")
+    .select("id")
+    .in("id", orgIds)
+    .eq("active", true)
+    .contains("enabled_personal_connectors", ["dinero"])
+    .order("created_at", { ascending: true });
+  if (orgsError) throw new Error(`Kunne ikke hente organisationer: ${orgsError.message}`);
+  return (orgs ?? []).map((row) => row.id as string);
 }
 
 // --- Slack user tokens (slack_tokens) ---
