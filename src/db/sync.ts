@@ -273,19 +273,30 @@ async function allPages<T>(fetchPage: (from: number, to: number) => PromiseLike<
   }
 }
 
-export function getSyncedContacts(orgId: string, source: string): Promise<SyncedContact[]> {
-  return allPages(
-    (from, to) => syncDb().from("contacts").select(CONTACT_COLUMNS).eq("org_id", orgId).eq("source", source).order("name", { ascending: true }).order("id").range(from, to),
-    toContact,
-  );
+// Uden source: alle kilder.
+export function getSyncedContacts(orgId: string, source?: string): Promise<SyncedContact[]> {
+  return allPages((from, to) => {
+    let query = syncDb().from("contacts").select(CONTACT_COLUMNS).eq("org_id", orgId);
+    if (source) query = query.eq("source", source);
+    return query.order("name", { ascending: true }).order("id").range(from, to);
+  }, toContact);
 }
 
-// from/to er fakturadatoer (YYYY-MM-DD, inklusive). Nyeste først.
-export function getSyncedInvoices(orgId: string, source: string, filter: { from?: string; to?: string } = {}): Promise<SyncedInvoice[]> {
+// from/to er fakturadatoer (YYYY-MM-DD, inklusive). Nyeste først. Uden source: alle kilder.
+export function getSyncedInvoices(orgId: string, source?: string, filter: { from?: string; to?: string } = {}): Promise<SyncedInvoice[]> {
   return allPages((from, to) => {
-    let query = syncDb().from("invoices").select(INVOICE_COLUMNS).eq("org_id", orgId).eq("source", source);
+    let query = syncDb().from("invoices").select(INVOICE_COLUMNS).eq("org_id", orgId);
+    if (source) query = query.eq("source", source);
     if (filter.from) query = query.gte("invoice_date", filter.from);
     if (filter.to) query = query.lte("invoice_date", filter.to);
     return query.order("invoice_date", { ascending: false, nullsFirst: false }).order("id").range(from, to);
   }, toInvoice);
+}
+
+// Bestemte fakturaer (sync.invoices.id); id'er fra andre organisationer findes ikke.
+export async function getSyncedInvoicesByIds(orgId: string, ids: string[]): Promise<SyncedInvoice[]> {
+  if (!ids.length) return [];
+  const { data, error } = await syncDb().from("invoices").select(INVOICE_COLUMNS).eq("org_id", orgId).in("id", ids);
+  if (error) throw new Error(`Kunne ikke hente fakturaer: ${error.message}`);
+  return (data ?? []).map(toInvoice);
 }

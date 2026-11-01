@@ -23,6 +23,7 @@ import { oauthMetadata, oauthRouter } from "./auth/oauth.js";
 import { authRouter } from "./auth/routes.js";
 import { refreshSession } from "./auth/session.js";
 import { startSyncScheduler } from "./jobs/scheduler.js";
+import { applyRateLimits } from "./lib/rate-limit.js";
 
 const PORT = Number(process.env.PORT) || 3000;
 // public/ ligger ved siden af både src/ (tsx) og dist/ (node).
@@ -30,8 +31,11 @@ const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..",
 
 // 1mb i stedet for 100kb, så lange chat-historikker kan sendes.
 const app = createMcpExpressApp({ host: "0.0.0.0", jsonLimit: "1mb" });
+// Fly.io's proxy står foran appen; uden dette er req.ip proxyens IP, og alle brugere ville dele én rate limit.
+app.set("trust proxy", 1);
 app.use(cookieParser());
 app.use(refreshSession);
+applyRateLimits(app);
 
 // Sider der kræver login (/chat, /settings, /admin, /login) før static, så de ikke serveres direkte.
 app.use(pagesRouter);

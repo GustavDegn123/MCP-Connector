@@ -4,7 +4,7 @@ import { downloadOrgLogo } from "../db/logos.js";
 import { getOrganization, getTheme, type OrganizationTheme } from "../db/organizations.js";
 import { getProject, type Project } from "../db/projects.js";
 import { estimatedLineTotal } from "../db/quote-items.js";
-import { getQuoteWithItems, type QuoteWithItems } from "../db/quotes.js";
+import { getQuoteWithItems, quotedPrice, type QuoteWithItems } from "../db/quotes.js";
 import { DEFAULT_TIME_ZONE, formatDKK } from "./format.js";
 
 // Tilbud som PDF (A4) til at sende til kunden: header med logo og firmaoplysninger, kunde, sag, linjeposter,
@@ -88,10 +88,12 @@ async function loadQuotePdfData(quoteId: string, orgId: string): Promise<QuotePd
 // --- Layout ---
 
 // Eksporteret, så layoutet kan afprøves med egne data; brug ellers buildQuotePdf/generateQuotePdf.
-export function renderQuotePdf({ quote: { quote, items, totals }, project, customer, companyName, theme, logo }: QuotePdfData): Promise<Buffer> {
+export function renderQuotePdf({ quote: quoteWithItems, project, customer, companyName, theme, logo }: QuotePdfData): Promise<Buffer> {
+  const { quote, items, totals } = quoteWithItems;
   const accent = validColor(theme.accentColor) ?? DEFAULT_ACCENT;
   const number = quoteNumber(quote);
-  const issued = new Date(quote.sentAt ?? quote.createdAt);
+  // Datoen er afsendelsesdatoen; et tilbud, der ikke er markeret som sendt, dateres i dag.
+  const issued = quote.sentAt ? new Date(quote.sentAt) : new Date();
   const validDays = validityDays(theme);
   const validUntil = new Date(issued.getTime() + validDays * 86_400_000);
 
@@ -217,8 +219,8 @@ export function renderQuotePdf({ quote: { quote, items, totals }, project, custo
   });
   if (!items.length) doc.font("Helvetica-Oblique").fontSize(9).fillColor(MUTED).text("Tilbuddet har ingen linjeposter.", left + cellPad, doc.y + 8);
 
-  // Totaler, højrestillet.
-  const net = totals.estimatedTotal;
+  // Totaler, højrestillet. Totalen er tilbuddets total_amount, så importerede tilbud viser den pris, kunden betalte.
+  const net = quotedPrice(quoteWithItems);
   const vat = net * VAT_RATE;
   const totalRows: [string, string, boolean][] = [
     ["Timer i alt", `${hoursFormat.format(totals.estimatedHours)} t`, false],

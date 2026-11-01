@@ -4,9 +4,41 @@ import type { ConnectorTool, ToolSpec } from "../../tools/types.js";
 import { getUserByEmail, hasAccess } from "../../db/users.js";
 import { createCustomer, getCustomer, getCustomers } from "../../db/customers.js";
 import { COMPLETED_STATUS, createProject, getProject, getProjects, normalizeProjectType, PROJECT_STATUSES, type Project, updateProject } from "../../db/projects.js";
-import { createQuote, deleteQuote, getQuote, getQuotes, getQuotesWithItemsForProjects, getQuoteWithItems, type QuoteWithItems } from "../../db/quotes.js";
-import { actualLineTotal, createQuoteItems, estimatedLineTotal, getQuoteItem, type QuoteItem, updateQuoteItem } from "../../db/quote-items.js";
+import {
+  createQuote,
+  deleteQuote,
+  getQuote,
+  getQuotes,
+  getQuotesWithItemsForProjects,
+  getQuoteWithItems,
+  QUOTE_STATUSES,
+  quotedPrice,
+  type QuoteWithItems,
+  representativeQuote,
+  updateQuoteStatus,
+} from "../../db/quotes.js";
+import {
+  actualLineTotal,
+  createQuoteItems,
+  deleteQuoteItem,
+  estimatedLineTotal,
+  getQuoteItem,
+  getQuoteItems,
+  LAST_QUOTE_ITEM_ERROR,
+  type QuoteItem,
+  updateQuoteItem,
+  updateQuoteItemFields,
+} from "../../db/quote-items.js";
 import { importContext, importProjects } from "../../db/project-import.js";
+import {
+  autoLinkInvoices,
+  getInvoiceWithCustomer,
+  getUnbilledProjects,
+  getUnlinkedInvoices,
+  type InvoiceWithCustomer,
+  linkInvoiceToProject,
+  planAutoLinks,
+} from "../../db/project-invoices.js";
 import { getUpload } from "../files/analysis.js";
 import { buildImportPreview, IMPORT_FIELDS, type ImportPreview, mappingText, readImportSheet } from "./import.js";
 import { SERVER_URL } from "../../lib/env.js";
@@ -112,6 +144,37 @@ export const confirmImportSchema = z.object({
 export const getProjectTypeStatsSchema = z.object({
   type: text(100).describe("Projekttypen, fx 'fraflytning'"),
 });
+
+export const updateQuoteStatusSchema = z.object({
+  quoteId: id("Tilbud"),
+  status: z.enum(QUOTE_STATUSES).describe("Ny status: 'sendt' stempler afsendelsesdatoen, 'accepteret' stempler accepten"),
+});
+
+export const updateQuoteItemSchema = z
+  .object({
+    quoteItemId: id("Linjepost").describe("Linjepostens id fra get_quote eller get_project"),
+    description: text(1000).optional().describe("Ny tekst til linjeposten"),
+    trade: z.string().trim().max(100).optional().describe("Nyt fag, fx 'maler'; tom streng fjerner faget"),
+    estimatedHours: hours.optional().describe("Nye estimerede timer"),
+    hourlyRate: dkk.optional().describe("Ny timepris i DKK"),
+    estimatedMaterials: dkk.optional().describe("Nye estimerede materialer i DKK"),
+  })
+  .refine((input) => ["description", "trade", "estimatedHours", "hourlyRate", "estimatedMaterials"].some((field) => input[field as keyof typeof input] !== undefined), {
+    message: "Angiv mindst ét felt at ændre.",
+  });
+
+export const deleteQuoteItemSchema = z.object({
+  quoteItemId: id("Linjepost").describe("Linjepostens id fra get_quote eller get_project"),
+});
+
+export const getUnbilledWorkSchema = z.object({});
+
+export const linkInvoiceToProjectSchema = z.object({
+  projectId: id("Sag"),
+  invoiceId: id("Faktura").describe("Fakturaens id fra unlinkedInvoices i get_unbilled_work (ikke fakturanummeret)"),
+});
+
+export const autoLinkInvoicesSchema = z.object({});
 
 function json(value: unknown): string {
   return JSON.stringify(value, null, 2);
@@ -301,17 +364,14 @@ async function recordActuals(orgId: string, { quoteItemId, actualHours, actualMa
   });
 }
 
-// Tilbudsprisen: tilbuddets total_amount, som normalt er linjernes sum (quote-items.ts), men for importerede sager
-// er den pris, kunden betalte, også når timeprisen ikke passer helt med den.
-const quotedPrice = (q: QuoteWithItems) => q.quote.totalAmount ?? q.totals.estimatedTotal;
-
 // PDF'en laves her for at sikre, at tilbuddet findes i orgen og kan renderes; linket henter en frisk PDF (api/quotes.ts),
 // så den altid svarer til tilbuddets aktuelle indhold. Linket kræver, at brugeren er logget ind i web-appen.
 async function generateQuotePdfTool(orgId: string, { quoteId }: z.output<typeof generateQuotePdfSchema>): Promise<string> {
   const pdf = await buildQuotePdf(quoteId, orgId);
   if (!pdf) throw new Error("Tilbuddet findes ikke.");
+  // Samme total som PDF'en: tilbuddets total_amount (for importerede tilbud den pris, kunden betalte).
   const quote = await getQuoteWithItems(orgId, quoteId);
-  const net = quote?.totals.estimatedTotal ?? 0;
+  const net = quote ? quotedPrice(quote) : 0;
   return json({
     generated: true,
     quoteNumber: pdf.number,
@@ -323,10 +383,79 @@ async function generateQuotePdfTool(orgId: string, { quoteId }: z.output<typeof 
   });
 }
 
-// Det tilbud, der repræsenterer sagen: det seneste accepterede, ellers den højeste version.
-function representativeQuote(quotes: QuoteWithItems[]): QuoteWithItems | undefined {
-  const byVersion = [...quotes].sort((a, b) => b.quote.version - a.quote.version);
-  return byVersion.find((q) => q.quote.status === "accepteret") ?? byVersion[0];
+async function updateQuoteStatusTool(orgId: string, { quoteId, status }: z.output<typeof updateQuoteStatusSchema>): Promise<string> {
+  const quote = await updateQuoteStatus(orgId, quoteId, status);
+  if (!quote) throw new Error("Tilbuddet findes ikke.");
+  return json({ updated: true, quote: { id: quote.id, projectId: quote.projectId, version: quote.version, status: quote.status, sentAt: quote.sentAt, acceptedAt: quote.acceptedAt } });
+}
+
+// Svaret har den opdaterede linjepost og tilbuddets nye totaler.
+async function updateQuoteItemTool(orgId: string, { quoteItemId, trade, ...fields }: z.output<typeof updateQuoteItemSchema>): Promise<string> {
+  const item = await updateQuoteItemFields(orgId, quoteItemId, { ...fields, trade: trade === "" ? null : trade });
+  if (!item) throw new Error("Linjeposten findes ikke.");
+  const quote = await getQuoteWithItems(orgId, item.quoteId);
+  return json({ updated: true, item: itemJson(item), quote: quote ? quoteJson(quote) : undefined });
+}
+
+async function deleteQuoteItemTool(orgId: string, { quoteItemId }: z.output<typeof deleteQuoteItemSchema>): Promise<string> {
+  const item = await getQuoteItem(orgId, quoteItemId);
+  if (!item || !(await deleteQuoteItem(orgId, quoteItemId))) throw new Error("Linjeposten findes ikke.");
+  const quote = await getQuoteWithItems(orgId, item.quoteId);
+  return json({ deleted: true, item: { id: item.id, description: item.description }, quote: quote ? quoteJson(quote) : undefined });
+}
+
+const invoiceJson = ({ invoice, customerName }: InvoiceWithCustomer) => ({
+  id: invoice.id,
+  source: invoice.source,
+  number: invoice.invoiceNumber,
+  customer: customerName,
+  status: invoice.status,
+  amountInclVat: invoice.amount,
+  currency: invoice.currency,
+  invoiceDate: invoice.invoiceDate,
+});
+
+const MAX_UNLINKED_INVOICES = 30;
+
+async function getUnbilledWork(orgId: string): Promise<string> {
+  const [projects, unlinked] = await Promise.all([getUnbilledProjects(orgId), getUnlinkedInvoices(orgId)]);
+  const total = projects.reduce((sum, p) => sum + (p.quotedAmount ?? 0), 0);
+  return json({
+    currency: "DKK",
+    count: projects.length,
+    totalUnbilledExclVat: round(total),
+    projectsWithoutQuote: projects.filter((p) => p.quotedAmount === null).length,
+    projects: projects.map((p) => ({
+      id: p.project.id,
+      title: p.project.title,
+      address: p.project.address,
+      customer: p.customerName,
+      status: p.project.status,
+      quotedAmountExclVat: p.quotedAmount === null ? null : round(p.quotedAmount),
+      completedAt: p.project.completedAt?.slice(0, 10) ?? null,
+      daysSinceCompleted: p.daysSinceCompleted,
+    })),
+    // Til link_invoice_to_project, hvis en af fakturaerne hører til en af sagerne ovenfor.
+    unlinkedInvoices: unlinked.slice(0, MAX_UNLINKED_INVOICES).map(invoiceJson),
+    unlinkedInvoicesTotal: unlinked.length,
+    note:
+      "En sag tæller som ufaktureret, når den er i gang eller afsluttet og ingen faktura er koblet til den. Importerede historiske sager er udeladt. " +
+      "Tilbudsbeløb er ekskl. moms; fakturabeløb er inkl. moms.",
+  });
+}
+
+async function linkInvoiceToProjectTool(orgId: string, { projectId, invoiceId }: z.output<typeof linkInvoiceToProjectSchema>): Promise<string> {
+  const created = await linkInvoiceToProject(orgId, projectId, invoiceId, "manual");
+  return json({ linked: true, alreadyLinked: !created, projectId, invoiceId });
+}
+
+async function autoLinkInvoicesTool(orgId: string): Promise<string> {
+  const { linked, ambiguousCustomers } = await autoLinkInvoices(orgId);
+  return json({
+    linked,
+    ambiguousCustomers: ambiguousCustomers.length ? ambiguousCustomers : undefined,
+    note: ambiguousCustomers.length ? "Kunderne under ambiguousCustomers har flere ufakturerede sager; deres fakturaer skal kobles manuelt med link_invoice_to_project." : undefined,
+  });
 }
 
 // Gennemsnit over afsluttede sager af typen. Faktiske tal tæller kun for sager, hvor der er registreret faktiske timer
@@ -646,6 +775,62 @@ export const constructionTools: ConnectorTool[] = [
     annotations: { readOnlyHint: true, openWorldHint: false },
     run: getProjectTypeStats,
   }),
+  defineConstructionTool({
+    name: "update_quote_status",
+    auditAction: "quote.status",
+    description:
+      "Ændrer et tilbuds status til udkast, sendt, accepteret eller afvist. 'sendt' sætter afsendelsesdatoen (som også bliver datoen på PDF'en), " +
+      "'accepteret' sætter acceptdatoen. Sagens egen status ændres ikke; brug update_project til det.",
+    schema: updateQuoteStatusSchema,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: updateQuoteStatusTool,
+  }),
+  defineConstructionTool({
+    name: "update_quote_item",
+    auditAction: "quote_item.update",
+    description:
+      "Retter en linjepost i et tilbud: tekst, fag, estimerede timer, timepris i DKK eller estimerede materialer i DKK. Kun de angivne felter ændres. " +
+      "Ændres timer, timepris eller materialer, genberegnes tilbuddets total. Faktiske tal registreres med record_actuals.",
+    schema: updateQuoteItemSchema,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: updateQuoteItemTool,
+  }),
+  defineConstructionTool({
+    name: "delete_quote_item",
+    auditAction: "quote_item.delete",
+    description: "Sletter en linjepost fra et tilbud og genberegner tilbuddets total. Tilbuddets sidste linjepost kan ikke slettes.",
+    schema: deleteQuoteItemSchema,
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    run: deleteQuoteItemTool,
+  }),
+  defineConstructionTool({
+    name: "get_unbilled_work",
+    auditAction: "project.unbilled",
+    description:
+      "Finder sager der er udført men ikke faktureret endnu. Viser titel, adresse, kunde, tilbudsbeløb, afslutningsdato og dage siden, ældste først, " +
+      "og det samlede ufakturerede beløb. Viser også synkroniserede fakturaer, der ikke er koblet til en sag.",
+    schema: getUnbilledWorkSchema,
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    run: (orgId) => getUnbilledWork(orgId),
+  }),
+  defineConstructionTool({
+    name: "link_invoice_to_project",
+    auditAction: "project_invoice.link",
+    description: "Kobler en synkroniseret faktura (fx fra Dinero) til en sag, så sagen ikke længere tæller som ufaktureret. Faktura-id'et findes i get_unbilled_work.",
+    schema: linkInvoiceToProjectSchema,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: linkInvoiceToProjectTool,
+  }),
+  defineConstructionTool({
+    name: "auto_link_invoices",
+    auditAction: "project_invoice.autolink",
+    description:
+      "Kobler automatisk synkroniserede fakturaer til ufakturerede sager, når kundenavnet matcher, og kunden kun har én sådan sag. " +
+      "Kunder med flere ufakturerede sager springes over og skal kobles manuelt.",
+    schema: autoLinkInvoicesSchema,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: (orgId) => autoLinkInvoicesTool(orgId),
+  }),
 ];
 
 // --- Til bekræftelsesboksen i chatten: navne og nuværende værdier i stedet for id'er. Opslag, der fejler, giver bare færre detaljer;
@@ -716,5 +901,106 @@ export async function recordActualsConfirmDetails(userId: string, input: z.outpu
     quoteVersion: quote?.version,
     hours: actualHours !== undefined ? { estimated: item ? item.estimatedHours : undefined, from: item ? item.actualHours : undefined, to: actualHours } : undefined,
     materials: actualMaterials !== undefined ? { estimated: item ? item.estimatedMaterials : undefined, from: item ? item.actualMaterials : undefined, to: actualMaterials } : undefined,
+  };
+}
+
+// Sag, version og tilbudspris til kortene for tilbud og linjeposter; felter, der ikke kan slås op, udelades.
+async function quoteContext(orgId: string | undefined, quoteId: string) {
+  const quote = orgId ? await getQuoteWithItems(orgId, quoteId).catch(() => null) : null;
+  const project = orgId && quote ? await getProject(orgId, quote.quote.projectId).catch(() => null) : null;
+  return { quote, project };
+}
+
+export async function updateQuoteStatusConfirmDetails(userId: string, input: z.output<typeof updateQuoteStatusSchema>) {
+  const orgId = await orgIdFor(userId);
+  const { quote, project } = await quoteContext(orgId, input.quoteId);
+  return {
+    project: project?.title ?? (quote ? undefined : input.quoteId),
+    address: project?.address ?? undefined,
+    version: quote?.quote.version,
+    amount: quote ? round(quotedPrice(quote)) : undefined,
+    status: { from: quote ? quote.quote.status : undefined, to: input.status },
+  };
+}
+
+// from/to for hvert felt, der ændres, og linjetotalen før og efter.
+export async function updateQuoteItemConfirmDetails(userId: string, input: z.output<typeof updateQuoteItemSchema>) {
+  const orgId = await orgIdFor(userId);
+  const item = orgId ? await getQuoteItem(orgId, input.quoteItemId).catch(() => null) : null;
+  const { quote, project } = item ? await quoteContext(orgId, item.quoteId) : { quote: null, project: null };
+  const trade = input.trade === "" ? null : input.trade;
+  const change = <T>(to: T | undefined, from: T | null | undefined) => (to === undefined ? undefined : { from: item ? from : undefined, to });
+  const after = item
+    ? {
+        ...item,
+        estimatedHours: input.estimatedHours ?? item.estimatedHours,
+        hourlyRate: input.hourlyRate ?? item.hourlyRate,
+        estimatedMaterials: input.estimatedMaterials ?? item.estimatedMaterials,
+      }
+    : null;
+  return {
+    item: item?.description ?? input.quoteItemId,
+    project: project?.title,
+    quoteVersion: quote?.quote.version,
+    description: change(input.description, item?.description),
+    trade: change(trade, item?.trade),
+    estimatedHours: change(input.estimatedHours, item?.estimatedHours),
+    hourlyRate: change(input.hourlyRate, item?.hourlyRate),
+    estimatedMaterials: change(input.estimatedMaterials, item?.estimatedMaterials),
+    lineTotal: item && after ? { from: round(estimatedLineTotal(item)), to: round(estimatedLineTotal(after)) } : undefined,
+  };
+}
+
+// Kaster, hvis linjeposten ikke findes, eller den er tilbuddets sidste; så får AI'en fejlen i stedet for et kort.
+export async function deleteQuoteItemConfirmDetails(userId: string, input: z.output<typeof deleteQuoteItemSchema>) {
+  const { orgId } = await resolveOrgUser(userId);
+  const item = await getQuoteItem(orgId, input.quoteItemId);
+  if (!item) throw new Error("Linjeposten findes ikke.");
+  const items = await getQuoteItems(orgId, item.quoteId);
+  if (items.length <= 1) throw new Error(LAST_QUOTE_ITEM_ERROR);
+  const { quote, project } = await quoteContext(orgId, item.quoteId);
+  const lineTotal = estimatedLineTotal(item);
+  return {
+    item: item.description,
+    trade: item.trade ?? undefined,
+    estimatedHours: item.estimatedHours,
+    hourlyRate: item.hourlyRate,
+    estimatedMaterials: item.estimatedMaterials,
+    lineTotal: round(lineTotal),
+    project: project?.title,
+    quoteVersion: quote?.quote.version,
+    remainingItems: items.length - 1,
+    // Totalen er linjernes sum efter sletningen (quote-items.ts genberegner den).
+    quoteTotal: quote ? { from: round(quotedPrice(quote)), to: round(quote.totals.estimatedTotal - lineTotal) } : undefined,
+  };
+}
+
+export async function linkInvoiceConfirmDetails(userId: string, input: z.output<typeof linkInvoiceToProjectSchema>) {
+  const orgId = await orgIdFor(userId);
+  const [project, invoice] = orgId
+    ? await Promise.all([getProject(orgId, input.projectId).catch(() => null), getInvoiceWithCustomer(orgId, input.invoiceId).catch(() => null)])
+    : [null, null];
+  const projectCustomer = orgId && project?.customerId ? await getCustomer(orgId, project.customerId).catch(() => null) : null;
+  return {
+    project: project?.title ?? input.projectId,
+    address: project?.address ?? undefined,
+    projectCustomer: projectCustomer?.name,
+    invoice: invoice ? invoiceJson(invoice) : { id: input.invoiceId },
+  };
+}
+
+// Viser de koblinger, der vil blive lavet; er der ingen, får AI'en svaret direkte uden kort.
+export async function autoLinkInvoicesConfirmDetails(userId: string) {
+  const { orgId } = await resolveOrgUser(userId);
+  const plan = await planAutoLinks(orgId);
+  return {
+    links: plan.links.map(({ project, invoice }) => ({
+      project: project.title,
+      invoiceNumber: invoice.invoice.invoiceNumber,
+      customer: invoice.customerName,
+      amountInclVat: invoice.invoice.amount,
+      invoiceDate: invoice.invoice.invoiceDate,
+    })),
+    ambiguousCustomers: plan.ambiguousCustomers,
   };
 }

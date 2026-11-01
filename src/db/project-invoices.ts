@@ -1,0 +1,189 @@
+import { getCustomers } from "./customers.js";
+import { IMPORTED_QUOTE_NOTE } from "./project-import.js";
+import { getProject, getProjects, type Project } from "./projects.js";
+import { getQuotesWithItemsForProjects, quotedPrice, representativeQuote, type QuoteWithItems } from "./quotes.js";
+import { constructionDb } from "./supabase.js";
+import { getSyncedContacts, getSyncedInvoices, getSyncedInvoicesByIds, type SyncedContact, type SyncedInvoice } from "./sync.js";
+
+// Kobling mellem sager og synkroniserede fakturaer (construction.project_invoice_links, migration 016).
+// En sag med status i_gang eller afsluttet uden nogen koblet faktura regnes som ufaktureret arbejde.
+// Importerede sager er historik, der er faktureret uden for platformen, og tæller hverken som ufaktureret eller i auto-koblingen.
+// Serveren bruger service-nøglen, så alle opslag filtrerer på org_id, og både sag og faktura skal tilhøre organisationen.
+
+export type LinkedBy = "manual" | "auto";
+
+// Sager, hvor der er (eller har været) arbejde at fakturere.
+export const UNBILLED_STATUSES: readonly string[] = ["i_gang", "afsluttet"];
+
+export interface ProjectInvoiceLink {
+  id: string;
+  projectId: string;
+  invoiceId: string;
+  linkedBy: string;
+  createdAt: string;
+}
+
+export interface InvoiceWithCustomer {
+  invoice: SyncedInvoice;
+  customerName: string | null;
+}
+
+export interface UnbilledProject {
+  project: Project;
+  customerName: string | null;
+  // Tilbudsprisen i DKK fra sagens repræsentative tilbud; null uden tilbud.
+  quotedAmount: number | null;
+  // null for sager i gang (ingen afslutningsdato).
+  daysSinceCompleted: number | null;
+}
+
+export interface AutoLinkPlan {
+  links: { project: Project; invoice: InvoiceWithCustomer }[];
+  // Kunder med fakturaer, der matcher flere sager; dem kobles der ikke automatisk til.
+  ambiguousCustomers: string[];
+}
+
+const LINK_COLUMNS = "id, project_id, invoice_id, linked_by, created_at";
+const PAGE = 1000;
+const DAY_MS = 86_400_000;
+
+function toLink(row: any): ProjectInvoiceLink {
+  return { id: row.id, projectId: row.project_id, invoiceId: row.invoice_id, linkedBy: row.linked_by ?? "manual", createdAt: row.created_at };
+}
+
+// Kundenavne sammenlignes uden selskabsform og tegnsætning: "Fjord Rådgivning A/S" og " fjord rådgivning" matcher.
+export function normalizeCustomerName(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/(^|[\s,.])(a\/s|aps|i\/s)(?=$|[\s,.])/g, "$1")
+    .replace(/[\s,.]+/g, " ")
+    .trim();
+}
+
+async function getLinks(orgId: string, filter: { projectId?: string } = {}): Promise<ProjectInvoiceLink[]> {
+  const links: ProjectInvoiceLink[] = [];
+  for (let from = 0; ; from += PAGE) {
+    let query = constructionDb().from("project_invoice_links").select(LINK_COLUMNS).eq("org_id", orgId);
+    if (filter.projectId) query = query.eq("project_id", filter.projectId);
+    const { data, error } = await query.order("created_at", { ascending: true }).order("id").range(from, from + PAGE - 1);
+    if (error) throw new Error(`Kunne ikke hente koblinger mellem sager og fakturaer: ${error.message}`);
+    links.push(...(data ?? []).map(toLink));
+    if ((data ?? []).length < PAGE) return links;
+  }
+}
+
+// Eksisterende koblinger springes over (UNIQUE(project_id, invoice_id)); returnerer antallet af nye.
+async function insertLinks(orgId: string, pairs: { projectId: string; invoiceId: string }[], linkedBy: LinkedBy): Promise<number> {
+  if (!pairs.length) return 0;
+  const rows = pairs.map((p) => ({ org_id: orgId, project_id: p.projectId, invoice_id: p.invoiceId, linked_by: linkedBy }));
+  const { data, error } = await constructionDb()
+    .from("project_invoice_links")
+    .upsert(rows, { onConflict: "project_id,invoice_id", ignoreDuplicates: true })
+    .select("id");
+  if (error) throw new Error(`Kunne ikke koble fakturaer til sager: ${error.message}`);
+  return (data ?? []).length;
+}
+
+const contactKey = (source: string, externalId: string) => `${source}:${externalId}`;
+
+function withCustomers(invoices: SyncedInvoice[], contacts: SyncedContact[]): InvoiceWithCustomer[] {
+  const names = new Map(contacts.map((c) => [contactKey(c.source, c.externalId), c.name]));
+  return invoices.map((invoice) => ({
+    invoice,
+    customerName: invoice.contactExternalId ? (names.get(contactKey(invoice.source, invoice.contactExternalId)) ?? null) : null,
+  }));
+}
+
+// Én faktura med kundenavn; null hvis den ikke findes i organisationen.
+export async function getInvoiceWithCustomer(orgId: string, invoiceId: string): Promise<InvoiceWithCustomer | null> {
+  const [invoice] = await getSyncedInvoicesByIds(orgId, [invoiceId]);
+  if (!invoice) return null;
+  return withCustomers([invoice], await getSyncedContacts(orgId, invoice.source))[0]!;
+}
+
+// true hvis koblingen er ny, false hvis den fandtes i forvejen.
+export async function linkInvoiceToProject(orgId: string, projectId: string, invoiceId: string, linkedBy: LinkedBy = "manual"): Promise<boolean> {
+  if (!(await getProject(orgId, projectId))) throw new Error("Sagen findes ikke i organisationen.");
+  if (!(await getSyncedInvoicesByIds(orgId, [invoiceId])).length) throw new Error("Fakturaen findes ikke i organisationen.");
+  return (await insertLinks(orgId, [{ projectId, invoiceId }], linkedBy)) > 0;
+}
+
+// Sagens koblede fakturaer med kundenavn, nyeste først. Kaster, hvis sagen ikke findes i organisationen.
+export async function getProjectInvoices(orgId: string, projectId: string): Promise<(InvoiceWithCustomer & { linkedBy: string })[]> {
+  if (!(await getProject(orgId, projectId))) throw new Error("Sagen findes ikke i organisationen.");
+  const links = await getLinks(orgId, { projectId });
+  const [invoices, contacts] = await Promise.all([getSyncedInvoicesByIds(orgId, links.map((l) => l.invoiceId)), getSyncedContacts(orgId)]);
+  const linkedBy = new Map(links.map((l) => [l.invoiceId, l.linkedBy]));
+  return withCustomers(invoices, contacts)
+    .map((i) => ({ ...i, linkedBy: linkedBy.get(i.invoice.id) ?? "manual" }))
+    .sort((a, b) => (b.invoice.invoiceDate ?? "").localeCompare(a.invoice.invoiceDate ?? ""));
+}
+
+// Sager i gang eller afsluttede uden koblet faktura, med deres repræsentative tilbud; importerede sager er udeladt.
+async function unlinkedWorkProjects(orgId: string): Promise<{ project: Project; quote: QuoteWithItems | undefined }[]> {
+  const [projects, links] = await Promise.all([getProjects(orgId), getLinks(orgId)]);
+  const linked = new Set(links.map((l) => l.projectId));
+  const candidates = projects.filter((p) => UNBILLED_STATUSES.includes(p.status) && !linked.has(p.id));
+  const quotesByProject = new Map<string, QuoteWithItems[]>();
+  for (const q of await getQuotesWithItemsForProjects(orgId, candidates.map((p) => p.id))) {
+    quotesByProject.set(q.quote.projectId, [...(quotesByProject.get(q.quote.projectId) ?? []), q]);
+  }
+  return candidates
+    .map((project) => ({ project, quote: representativeQuote(quotesByProject.get(project.id) ?? []) }))
+    .filter(({ quote }) => quote?.quote.notes !== IMPORTED_QUOTE_NOTE);
+}
+
+// Ældste først: afsluttede efter afslutningsdato, sager i gang efter oprettelse.
+export async function getUnbilledProjects(orgId: string): Promise<UnbilledProject[]> {
+  const [rows, customers] = await Promise.all([unlinkedWorkProjects(orgId), getCustomers(orgId)]);
+  const customerNames = new Map(customers.map((c) => [c.id, c.name]));
+  const now = Date.now();
+  return rows
+    .map(({ project, quote }) => ({
+      project,
+      customerName: project.customerId ? (customerNames.get(project.customerId) ?? null) : null,
+      quotedAmount: quote ? quotedPrice(quote) : null,
+      daysSinceCompleted: project.completedAt ? Math.floor((now - new Date(project.completedAt).getTime()) / DAY_MS) : null,
+    }))
+    .sort((a, b) => (a.project.completedAt ?? a.project.createdAt).localeCompare(b.project.completedAt ?? b.project.createdAt));
+}
+
+// Synkroniserede fakturaer, der ikke er koblet til nogen sag, nyeste først.
+export async function getUnlinkedInvoices(orgId: string): Promise<InvoiceWithCustomer[]> {
+  const [invoices, contacts, links] = await Promise.all([getSyncedInvoices(orgId), getSyncedContacts(orgId), getLinks(orgId)]);
+  const linked = new Set(links.map((l) => l.invoiceId));
+  return withCustomers(invoices.filter((i) => !linked.has(i.id)), contacts);
+}
+
+// Forslag til automatiske koblinger: en ukoblet faktura kobles til en ufaktureret sag, når kundenavnet matcher, kunden kun har
+// én sådan sag, og fakturaen er dateret på eller efter sagens oprettelse. Kladder springes over, da de kan ændres eller slettes.
+export async function planAutoLinks(orgId: string): Promise<AutoLinkPlan> {
+  const [rows, customers, invoices] = await Promise.all([unlinkedWorkProjects(orgId), getCustomers(orgId), getUnlinkedInvoices(orgId)]);
+  const customerNames = new Map(customers.map((c) => [c.id, c.name]));
+
+  const projectsByName = new Map<string, Project[]>();
+  for (const { project } of rows) {
+    const name = project.customerId ? customerNames.get(project.customerId) : undefined;
+    const key = name ? normalizeCustomerName(name) : "";
+    if (key) projectsByName.set(key, [...(projectsByName.get(key) ?? []), project]);
+  }
+
+  const plan: AutoLinkPlan = { links: [], ambiguousCustomers: [] };
+  const ambiguous = new Set<string>();
+  for (const invoice of invoices) {
+    if (!invoice.customerName || invoice.invoice.status === "Draft") continue;
+    const projects = projectsByName.get(normalizeCustomerName(invoice.customerName)) ?? [];
+    if (projects.length > 1) ambiguous.add(invoice.customerName.trim());
+    const project = projects.length === 1 ? projects[0]! : undefined;
+    if (project && (invoice.invoice.invoiceDate ?? "") >= project.createdAt.slice(0, 10)) plan.links.push({ project, invoice });
+  }
+  plan.ambiguousCustomers = [...ambiguous].sort();
+  return plan;
+}
+
+// Kører planAutoLinks og gemmer koblingerne med linked_by 'auto'. linked er antallet af nye koblinger.
+export async function autoLinkInvoices(orgId: string): Promise<{ linked: number; ambiguousCustomers: string[] }> {
+  const plan = await planAutoLinks(orgId);
+  const linked = await insertLinks(orgId, plan.links.map((l) => ({ projectId: l.project.id, invoiceId: l.invoice.invoice.id })), "auto");
+  return { linked, ambiguousCustomers: plan.ambiguousCustomers };
+}

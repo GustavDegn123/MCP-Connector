@@ -142,10 +142,23 @@ export async function updateQuoteItem(orgId: string, itemId: string, update: Quo
   return toQuoteItem(data);
 }
 
-// false hvis linjen ikke findes i organisationen.
+// Tilbudsfelterne, som update_quote_item må rette (faktiske tal registreres med record_actuals).
+export type QuoteItemFields = Pick<QuoteItemUpdate, "description" | "trade" | "estimatedHours" | "hourlyRate" | "estimatedMaterials">;
+
+// null hvis linjen ikke findes i organisationen (tjekkes via tilbuddets org_id i updateQuoteItem).
+// Tilbudsprisen genberegnes, når timer, timepris eller materialer ændres; en ren tekstrettelse bevarer fx en importeret pris.
+export function updateQuoteItemFields(orgId: string, itemId: string, fields: QuoteItemFields): Promise<QuoteItem | null> {
+  const { description, trade, estimatedHours, hourlyRate, estimatedMaterials } = fields;
+  return updateQuoteItem(orgId, itemId, { description, trade, estimatedHours, hourlyRate, estimatedMaterials });
+}
+
+export const LAST_QUOTE_ITEM_ERROR = "Linjeposten er tilbuddets sidste, og et tilbud skal have mindst én linjepost. Ret linjeposten i stedet, eller opret et nyt tilbud.";
+
+// false hvis linjen ikke findes i organisationen. Tilbuddets sidste linjepost kan ikke slettes.
 export async function deleteQuoteItem(orgId: string, itemId: string): Promise<boolean> {
   const current = await getQuoteItem(orgId, itemId);
   if (!current) return false;
+  if ((await getQuoteItems(orgId, current.quoteId)).length <= 1) throw new Error(LAST_QUOTE_ITEM_ERROR);
   const { error } = await constructionDb().from("quote_items").delete().eq("id", itemId);
   if (error) throw new Error(`Kunne ikke slette linjepost: ${error.message}`);
   await syncQuoteTotal(orgId, current.quoteId);

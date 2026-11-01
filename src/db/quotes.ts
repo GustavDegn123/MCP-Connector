@@ -142,6 +142,35 @@ export async function updateQuote(orgId: string, quoteId: string, update: QuoteU
   return data ? toQuote(data) : null;
 }
 
+// Statusskift fra update_quote_status: sendt stempler sent_at, accepteret stempler accepted_at (og sent_at, hvis det mangler,
+// da et accepteret tilbud også er sendt). Samme status igen ændrer intet, så tidsstemplerne ikke flytter sig.
+// null hvis tilbuddet ikke findes i organisationen.
+export async function updateQuoteStatus(orgId: string, quoteId: string, status: QuoteStatus): Promise<Quote | null> {
+  const current = await getQuote(orgId, quoteId);
+  if (!current) return null;
+  if (current.status === status) return current;
+  const now = new Date().toISOString();
+  const row: Record<string, unknown> = { status };
+  if (status === "sendt") row.sent_at = now;
+  if (status === "accepteret") {
+    row.accepted_at = now;
+    if (!current.sentAt) row.sent_at = now;
+  }
+  const { data, error } = await constructionDb().from("quotes").update(row).eq("org_id", orgId).eq("id", quoteId).select(COLUMNS).maybeSingle();
+  if (error) throw new Error(`Kunne ikke ændre tilbudsstatus: ${error.message}`);
+  return data ? toQuote(data) : null;
+}
+
+// Tilbudsprisen: tilbuddets total_amount, som normalt er linjernes sum (quote-items.ts), men for importerede sager
+// er den pris, kunden betalte, også når timeprisen ikke passer helt med den.
+export const quotedPrice = (q: QuoteWithItems): number => q.quote.totalAmount ?? q.totals.estimatedTotal;
+
+// Det tilbud, der repræsenterer sagen: det seneste accepterede, ellers den højeste version.
+export function representativeQuote(quotes: QuoteWithItems[]): QuoteWithItems | undefined {
+  const byVersion = [...quotes].sort((a, b) => b.quote.version - a.quote.version);
+  return byVersion.find((q) => q.quote.status === "accepteret") ?? byVersion[0];
+}
+
 // Bruges til at rydde op, hvis linjerne til et nyt tilbud ikke kunne oprettes; linjerne slettes med (ON DELETE CASCADE).
 export async function deleteQuote(orgId: string, quoteId: string): Promise<void> {
   const { error } = await constructionDb().from("quotes").delete().eq("org_id", orgId).eq("id", quoteId);

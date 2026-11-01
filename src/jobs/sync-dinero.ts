@@ -20,6 +20,7 @@ import {
   upsertInvoices,
   upsertProducts,
 } from "../db/sync.js";
+import { autoLinkInvoices } from "../db/project-invoices.js";
 
 // Synkroniserer én organisations Dinero-data til sync-schemaet: kontakter, produkter og fakturaer, i den rækkefølge.
 // Hver entity får sit eget sync-job, så det fremgår præcis, hvad der fejlede; en fejlet entity stopper ikke de næste.
@@ -35,6 +36,8 @@ export interface DineroSyncResult {
   synced: Partial<Record<SyncEntity, number>>;
   failed: { entity: SyncEntity; error: string }[];
   warnings: string[];
+  // Nye koblinger mellem fakturaer og sager efter synken; null hvis koblingen ikke blev kørt eller fejlede.
+  autoLinked: number | null;
 }
 
 // Fejlbesked til sync_jobs.error: Dinero-fejl oversættes som i tools, så de er til at handle på.
@@ -164,7 +167,7 @@ async function runEntity(orgId: string, entity: SyncEntity, result: DineroSyncRe
 }
 
 export async function syncDinero(orgId: string): Promise<DineroSyncResult> {
-  const result: DineroSyncResult = { orgId, dineroOrganization: null, synced: {}, failed: [], warnings: [] };
+  const result: DineroSyncResult = { orgId, dineroOrganization: null, synced: {}, failed: [], warnings: [], autoLinked: null };
   // Forbindelsen findes kun via organisationens egne aktive brugere og kun med Dinero slået til (getOrgDineroConnection).
   const connection = await getOrgDineroClient(orgId);
   if (!connection) return result;
@@ -177,5 +180,15 @@ export async function syncDinero(orgId: string): Promise<DineroSyncResult> {
   await runEntity(orgId, "contacts", result, async () => ({ synced: await syncContacts(orgId, client) }));
   await runEntity(orgId, "products", result, async () => ({ synced: await syncProducts(orgId, client) }));
   await runEntity(orgId, "invoices", result, () => syncInvoices(orgId, client));
+
+  // Nye fakturaer kobles til sager med samme kunde (db/project-invoices.ts). Fejler det (fx før migration 016 er kørt),
+  // er synken stadig gennemført; fejlen står som advarsel.
+  if (result.synced.invoices !== undefined) {
+    try {
+      result.autoLinked = (await autoLinkInvoices(orgId)).linked;
+    } catch (err) {
+      result.warnings.push(`Automatisk kobling af fakturaer til sager fejlede: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
   return result;
 }

@@ -1,7 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { AuthInfo, McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
-import { DEFAULT_USER_ID } from "../db/supabase.js";
 import { refreshTokenIfNeeded } from "../connectors/microsoft/auth.js";
 import { mailTools } from "../connectors/microsoft/mail.js";
 import { calendarTools } from "../connectors/microsoft/calendar.js";
@@ -105,11 +104,10 @@ export function getAnthropicToolDefinitions(enabled: readonly PersonalConnector[
 
 // --- MCP-registrering ---
 
-// userId (email) sættes af auth/verify.ts. Fallback til DEFAULT_USER_ID kun når
-// requesten slet ikke er autentificeret (fx direkte test) – aldrig ved et token uden bruger.
+// userId (email) sættes af auth/verify.ts. En request uden token eller uden bruger på tokenet afvises.
 function userIdFrom(ctx: { http?: { authInfo?: AuthInfo } }): string {
   const authInfo = ctx.http?.authInfo;
-  if (!authInfo) return DEFAULT_USER_ID;
+  if (!authInfo) throw new Error("MCP-requesten er ikke autentificeret");
 
   const userId = authInfo.extra?.userId;
   if (typeof userId !== "string" || !userId) throw new Error("Access token er ikke knyttet til en bruger");

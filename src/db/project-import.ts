@@ -7,6 +7,9 @@ import { COMPLETED_STATUS } from "./projects.js";
 // Alt får organisationens org_id. Rækkerne indsættes i batches med id'er sat her, så intet afhænger af rækkefølgen i svaret;
 // fejler et trin, slettes det, der allerede er oprettet i denne import, igen.
 
+// Noten på importerede tilbud. Den markerer også sagen som historisk, så den ikke regnes som ufaktureret (project-invoices.ts).
+export const IMPORTED_QUOTE_NOTE = "Importeret fra Excel";
+
 export interface ImportItemInput {
   description: string;
   trade: string | null;
@@ -146,7 +149,7 @@ export async function importProjects(orgId: string, projects: ImportProjectInput
       status: "accepteret",
       sent_at: createdAt,
       accepted_at: createdAt,
-      notes: "Importeret fra Excel",
+      notes: IMPORTED_QUOTE_NOTE,
     });
     for (const item of project.items) {
       itemRows.push({

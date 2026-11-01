@@ -42,7 +42,8 @@ export async function runScheduledSync(): Promise<void> {
       // Kun hvis mindst én entity kom igennem; ellers står fejlene alene.
       if (Object.keys(result.synced).length) {
         const { contacts = 0, invoices = 0, products = 0 } = result.synced;
-        log(`Completed: ${contacts} contacts, ${invoices} invoices, ${products} products`);
+        const linked = result.autoLinked === null ? "" : `, ${result.autoLinked} invoices auto-linked to projects`;
+        log(`Completed: ${contacts} contacts, ${invoices} invoices, ${products} products${linked}`);
       }
       for (const { entity, error } of result.failed) logError(`Failed for org ${label} (${entity}): ${error}`);
     } catch (err) {

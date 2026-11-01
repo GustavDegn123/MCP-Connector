@@ -1,9 +1,6 @@
 import { createClient as createSupabaseClient, type SupabaseClient } from "@supabase/supabase-js";
 import { requireEnv } from "../lib/env.js";
 
-// Fallback-bruger til direkte browser-login via /auth.
-export const DEFAULT_USER_ID = "gustav";
-
 export type Provider = "outlook";
 
 export interface OAuthTokens {

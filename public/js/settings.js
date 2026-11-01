@@ -545,7 +545,7 @@ async function loadSubscription() {
   $("plan-period").textContent = `${shortDateFormat.format(start)} – ${shortDateFormat.format(end)}`;
 }
 for (const button of document.querySelectorAll("[data-soon]")) {
-  button.addEventListener("click", () => notify(`${button.dataset.soon} kommer snart. Skriv til gd@junu.io, hvis du har brug for det nu.`, "success"));
+  button.addEventListener("click", () => notify(`${button.dataset.soon} kommer snart. Skriv til os under Support & feedback, hvis du har brug for det nu.`, "success"));
 }
 
 const MAX_FEEDBACK_CHARS = 5000;

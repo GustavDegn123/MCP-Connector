@@ -48,6 +48,7 @@ import {
 } from "../connectors/economic/tools.js";
 import { createContactSchema, createInvoiceSchema, dineroContactName } from "../connectors/dinero/tools.js";
 import {
+  autoLinkInvoicesConfirmDetails,
   confirmImportDetails,
   confirmImportSchema,
   createProjectConfirmDetails,
@@ -56,10 +57,18 @@ import {
   createProjectSchema,
   createQuoteConfirmDetails,
   createQuoteSchema,
+  deleteQuoteItemConfirmDetails,
+  deleteQuoteItemSchema,
+  linkInvoiceConfirmDetails,
+  linkInvoiceToProjectSchema,
   recordActualsConfirmDetails,
   recordActualsSchema,
   updateProjectConfirmDetails,
   updateProjectSchema,
+  updateQuoteItemConfirmDetails,
+  updateQuoteItemSchema,
+  updateQuoteStatusConfirmDetails,
+  updateQuoteStatusSchema,
 } from "../connectors/construction/tools.js";
 import { getEconomicOverview } from "../connectors/economic/overview.js";
 import { preparePaymentReminder } from "../connectors/economic/reminder.js";
@@ -327,6 +336,68 @@ const CONFIRM_TOOLS = {
     cancelled: "Brugeren annullerede registreringen af de faktiske tal.",
     notes: ["[Brugeren bekræftede registreringen af de faktiske tal.]", "[Brugeren annullerede registreringen af de faktiske tal.]"],
   },
+  update_quote_status: {
+    event: "confirm_update_quote_status",
+    details: async (input: unknown, ctx: ToolContext) => {
+      const parsed = updateQuoteStatusSchema.safeParse(input);
+      return parsed.success ? updateQuoteStatusConfirmDetails(ctx.userId, parsed.data) : input;
+    },
+    cancelled: "Brugeren annullerede ændringen af tilbudsstatus.",
+    notes: ["[Brugeren bekræftede ændringen af tilbudsstatus.]", "[Brugeren annullerede ændringen af tilbudsstatus.]"],
+  },
+  update_quote_item: {
+    event: "confirm_update_quote_item",
+    details: async (input: unknown, ctx: ToolContext) => {
+      const parsed = updateQuoteItemSchema.safeParse(input);
+      return parsed.success ? updateQuoteItemConfirmDetails(ctx.userId, parsed.data) : input;
+    },
+    cancelled: "Brugeren annullerede ændringen af linjeposten.",
+    notes: ["[Brugeren bekræftede ændringen af linjeposten.]", "[Brugeren annullerede ændringen af linjeposten.]"],
+  },
+  delete_quote_item: {
+    event: "confirm_delete_quote_item",
+    details: (input: unknown) => input,
+    // Er linjeposten tilbuddets sidste (eller findes den ikke), får AI'en fejlen i stedet for et kort.
+    prepare: async (input: unknown, ctx: ToolContext): Promise<PreparedConfirm> => {
+      const parsed = deleteQuoteItemSchema.safeParse(input);
+      if (!parsed.success) return { kind: "answer", result: z.prettifyError(parsed.error), isError: true };
+      try {
+        return { kind: "confirm", input: parsed.data, details: await deleteQuoteItemConfirmDetails(ctx.userId, parsed.data) };
+      } catch (err) {
+        return { kind: "answer", result: err instanceof Error ? err.message : String(err), isError: true };
+      }
+    },
+    cancelled: "Brugeren annullerede sletningen af linjeposten.",
+    notes: ["[Brugeren bekræftede sletningen af linjeposten.]", "[Brugeren annullerede sletningen af linjeposten.]"],
+  },
+  link_invoice_to_project: {
+    event: "confirm_link_invoice",
+    details: async (input: unknown, ctx: ToolContext) => {
+      const parsed = linkInvoiceToProjectSchema.safeParse(input);
+      return parsed.success ? linkInvoiceConfirmDetails(ctx.userId, parsed.data) : input;
+    },
+    cancelled: "Brugeren annullerede koblingen af fakturaen til sagen.",
+    notes: ["[Brugeren bekræftede koblingen af fakturaen til sagen.]", "[Brugeren annullerede koblingen af fakturaen til sagen.]"],
+  },
+  auto_link_invoices: {
+    event: "confirm_auto_link_invoices",
+    details: (input: unknown) => input,
+    // Kortet viser de koblinger, der vil blive lavet; er der ingen, svares AI'en direkte.
+    prepare: async (input: unknown, ctx: ToolContext): Promise<PreparedConfirm> => {
+      try {
+        const details = await autoLinkInvoicesConfirmDetails(ctx.userId);
+        if (details.links.length) return { kind: "confirm", input, details };
+        const ambiguous = details.ambiguousCustomers.length
+          ? ` Kunder med flere ufakturerede sager, som skal kobles manuelt: ${details.ambiguousCustomers.join(", ")}.`
+          : "";
+        return { kind: "answer", result: `Der er ingen fakturaer, der kan kobles automatisk.${ambiguous}`, isError: false };
+      } catch (err) {
+        return { kind: "answer", result: err instanceof Error ? err.message : String(err), isError: true };
+      }
+    },
+    cancelled: "Brugeren annullerede den automatiske kobling af fakturaer.",
+    notes: ["[Brugeren bekræftede den automatiske kobling af fakturaer til sager.]", "[Brugeren annullerede den automatiske kobling af fakturaer.]"],
+  },
   send_payment_reminder: {
     event: "confirm_payment_reminder",
     details: (input: unknown) => input,
@@ -376,10 +447,15 @@ function systemPrompt(): string {
     "Brug Google-tools (Gmail, google_*) når brugeren nævner Gmail eller Google, og Microsoft-tools når brugeren nævner Outlook, Teams eller OneDrive. " +
     "Er det uklart, så prøv den ene; svarer den, at der ingen forbindelse er, så brug den anden. " +
     "Når du kalder send_message, send_gmail, create_event, create_google_event, post_slack_message, upload_file, create_task, create_google_task, complete_task, create_issue, create_draft_invoice, book_invoice, dinero_create_invoice, dinero_create_contact, send_payment_reminder, " +
-    "create_project, update_project, create_project_customer, create_quote, record_actuals eller confirm_import, " +
+    "create_project, update_project, create_project_customer, create_quote, update_quote_status, update_quote_item, delete_quote_item, record_actuals, confirm_import, " +
+    "link_invoice_to_project eller auto_link_invoices, " +
     "bliver brugeren bedt om at bekræfte, før handlingen udføres. " +
     "Du har også organisationens egne sager, kunder og tilbud (list_projects, get_project, create_project, update_project, list_project_customers, create_project_customer, " +
-    "create_quote, get_quote, generate_quote_pdf, record_actuals, compare_quote_to_actuals, get_project_type_stats). Du kan oprette sager, lave tilbud baseret på historik, registrere faktiske timer og materialer og sammenligne estimater med faktiske tal. " +
+    "create_quote, get_quote, update_quote_status, update_quote_item, delete_quote_item, generate_quote_pdf, record_actuals, compare_quote_to_actuals, get_project_type_stats, " +
+    "get_unbilled_work, link_invoice_to_project, auto_link_invoices). Du kan oprette sager, lave og rette tilbud baseret på historik, registrere faktiske timer og materialer, " +
+    "sammenligne estimater med faktiske tal og finde arbejde, der ikke er faktureret. " +
+    "Når brugeren sender et tilbud til kunden, så sæt tilbuddets status til sendt med update_quote_status; siger kunden ja, så sæt det til accepteret. " +
+    "Når brugeren spørger om økonomi eller 'er der noget jeg mangler at fakturere', kald get_unbilled_work. Nævn ufaktureret arbejde proaktivt med beløb. " +
     "Når brugeren beder om at lave et tilbud, gør følgende: 1) Brug get_project_type_stats til at foreslå en realistisk pris baseret på historik. " +
     "2) Opret tilbuddet med create_quote. 3) Spørg om brugeren vil have det som PDF. 4) Generér PDF med generate_quote_pdf og giv download-link. " +
     "Nævn altid hvad estimatet er baseret på (antal historiske sager), og sig det tydeligt, hvis der ingen historik er. Alle beløb er i DKK og alle tidsmål i timer. " +

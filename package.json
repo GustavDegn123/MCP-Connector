@@ -19,6 +19,7 @@
     "cheerio": "^1.2.0",
     "cookie-parser": "^1.4.7",
     "express": "^5.2.1",
+    "express-rate-limit": "^8.7.2",
     "googleapis": "^182.0.0",
     "jszip": "^3.10.2",
     "mssql": "^12.7.2",

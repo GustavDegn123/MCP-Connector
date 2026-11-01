@@ -246,6 +246,12 @@ const TOOL_LABELS = {
   preview_import: "Læser filen og mapper kolonner…",
   confirm_import: "Importerer sager…",
   generate_quote_pdf: "Laver tilbuds-PDF…",
+  update_quote_status: "Ændrer tilbudsstatus…",
+  update_quote_item: "Opdaterer linjepost…",
+  delete_quote_item: "Sletter linjepost…",
+  get_unbilled_work: "Finder ufaktureret arbejde…",
+  link_invoice_to_project: "Kobler faktura til sag…",
+  auto_link_invoices: "Kobler fakturaer til sager…",
   search_everywhere: "Søger på tværs af dine systemer…",
   generate_presentation: "Laver præsentation…",
 };
@@ -272,6 +278,10 @@ const formatHours = (value) => (typeof value === "number" ? `${new Intl.NumberFo
 const formatDate = (value) => (value ? new Intl.DateTimeFormat("da-DK", { dateStyle: "long" }).format(new Date(`${value}T12:00:00`)) : "");
 const PROJECT_STATUS_NAMES = { ny: "Ny", tilbud_sendt: "Tilbud sendt", accepteret: "Accepteret", i_gang: "I gang", afsluttet: "Afsluttet", annulleret: "Annulleret" };
 const projectStatusName = (status) => PROJECT_STATUS_NAMES[status] || status || "";
+const QUOTE_STATUS_NAMES = { udkast: "Udkast", sendt: "Sendt", accepteret: "Accepteret", afvist: "Afvist" };
+const quoteStatusName = (status) => QUOTE_STATUS_NAMES[status] || status || "";
+// "Sag · tilbud v2" for kortene om tilbud og linjeposter.
+const quoteLabel = (d, version) => [d.project, version ? `tilbud v${version}` : ""].filter(Boolean).join(" · ");
 // "gammel → ny" for et felt, der ændres; tom, hvis feltet ikke ændres.
 function formatChange(field, format, empty) {
   if (!field) return "";
@@ -517,6 +527,86 @@ const CONFIRMATIONS = {
     body: () => null,
     outcome: (ok) => (ok ? "Du bekræftede registreringen." : "Du annullerede registreringen."),
     note: (ok) => (ok ? "[Brugeren bekræftede registreringen af de faktiske tal.]" : "[Brugeren annullerede registreringen af de faktiske tal.]"),
+  },
+  confirm_update_quote_status: {
+    title: "Ændr tilbudsstatus?",
+    confirmLabel: "Ændr status",
+    rows: (d) => [
+      ["Sag", quoteLabel(d, d.version)],
+      ["Adresse", d.address],
+      ["Beløb", typeof d.amount === "number" ? `${formatDkk(d.amount)} ekskl. moms` : ""],
+      ["Status", formatChange(d.status, quoteStatusName, "–")],
+    ],
+    body: () => null,
+    outcome: (ok) => (ok ? "Du bekræftede ændringen af tilbudsstatus." : "Du annullerede ændringen."),
+    note: (ok) => (ok ? "[Brugeren bekræftede ændringen af tilbudsstatus.]" : "[Brugeren annullerede ændringen af tilbudsstatus.]"),
+  },
+  confirm_update_quote_item: {
+    title: "Opdater linjeposten?",
+    confirmLabel: "Opdater",
+    rows: (d) => [
+      ["Linjepost", d.item],
+      ["Sag", quoteLabel(d, d.quoteVersion)],
+      ["Tekst", d.description ? "Erstattes med teksten nedenfor" : ""],
+      ["Fag", formatChange(d.trade, (v) => v, "Intet")],
+      ["Timer", formatChange(d.estimatedHours, formatHours, "–")],
+      ["Timepris", formatChange(d.hourlyRate, formatDkk, "–")],
+      ["Materialer", formatChange(d.estimatedMaterials, formatDkk, "–")],
+      ["Linjetotal", d.lineTotal && d.lineTotal.from !== d.lineTotal.to ? formatChange(d.lineTotal, formatDkk, "–") : ""],
+    ],
+    body: (d) => d.description?.to || null,
+    outcome: (ok) => (ok ? "Du bekræftede ændringen af linjeposten." : "Du annullerede ændringen."),
+    note: (ok) => (ok ? "[Brugeren bekræftede ændringen af linjeposten.]" : "[Brugeren annullerede ændringen af linjeposten.]"),
+  },
+  confirm_delete_quote_item: {
+    title: "Slet denne linjepost?",
+    confirmLabel: "Slet linjepost",
+    rows: (d) => [
+      ["Linjepost", d.trade ? `${d.item} (${d.trade})` : d.item],
+      ["Sag", quoteLabel(d, d.quoteVersion)],
+      ["Linjetotal", formatDkk(d.lineTotal)],
+      ["Tilbuddets total", formatChange(d.quoteTotal, formatDkk, "–")],
+      ["Tilbage", typeof d.remainingItems === "number" ? `${d.remainingItems} linjeposter` : ""],
+    ],
+    body: () => null,
+    outcome: (ok) => (ok ? "Du bekræftede sletningen af linjeposten." : "Du annullerede sletningen."),
+    note: (ok) => (ok ? "[Brugeren bekræftede sletningen af linjeposten.]" : "[Brugeren annullerede sletningen af linjeposten.]"),
+  },
+  confirm_link_invoice: {
+    title: "Kobl fakturaen til sagen?",
+    confirmLabel: "Kobl faktura",
+    rows: (d) => [
+      ["Sag", d.project],
+      ["Adresse", d.address],
+      ["Sagens kunde", d.projectCustomer],
+      ["Faktura", d.invoice?.number ? `Nr. ${d.invoice.number}` : ""],
+      ["Fakturaens kunde", d.invoice?.customer],
+      ["Beløb", typeof d.invoice?.amountInclVat === "number" ? `${formatDkk(d.invoice.amountInclVat)} inkl. moms` : ""],
+      ["Fakturadato", formatDate(d.invoice?.invoiceDate)],
+    ],
+    body: () => null,
+    outcome: (ok) => (ok ? "Du bekræftede koblingen." : "Du annullerede koblingen."),
+    note: (ok) => (ok ? "[Brugeren bekræftede koblingen af fakturaen til sagen.]" : "[Brugeren annullerede koblingen af fakturaen til sagen.]"),
+  },
+  confirm_auto_link_invoices: {
+    title: "Kobl fakturaer til sager?",
+    confirmLabel: "Kobl fakturaer",
+    rows: (d) => [
+      ["Koblinger", Array.isArray(d.links) ? String(d.links.length) : ""],
+      ["Springes over", Array.isArray(d.ambiguousCustomers) && d.ambiguousCustomers.length ? `${d.ambiguousCustomers.join(", ")} (flere ufakturerede sager)` : ""],
+    ],
+    body: (d) =>
+      Array.isArray(d.links)
+        ? d.links
+            .map(
+              (l) =>
+                `${l.project} ← faktura ${l.invoiceNumber || "uden nr."}${l.customer ? ` (${l.customer})` : ""}` +
+                `${typeof l.amountInclVat === "number" ? `, ${formatDkk(l.amountInclVat)}` : ""}${l.invoiceDate ? `, ${formatDate(l.invoiceDate)}` : ""}`,
+            )
+            .join("\n") || null
+        : null,
+    outcome: (ok) => (ok ? "Du bekræftede den automatiske kobling." : "Du annullerede koblingen."),
+    note: (ok) => (ok ? "[Brugeren bekræftede den automatiske kobling af fakturaer til sager.]" : "[Brugeren annullerede den automatiske kobling af fakturaer.]"),
   },
 };
 // Google-handlingerne har samme felter som Microsoft-modstykkerne; kun overskrift og note er anderledes.
@@ -1180,6 +1270,11 @@ async function streamInto(turn, url, body) {
         case "confirm_create_quote":
         case "confirm_record_actuals":
         case "confirm_import_projects":
+        case "confirm_update_quote_status":
+        case "confirm_update_quote_item":
+        case "confirm_delete_quote_item":
+        case "confirm_link_invoice":
+        case "confirm_auto_link_invoices":
           turn.closeBubble();
           showConfirmation(turn, event);
           return "confirm";

@@ -50,6 +50,12 @@ export const ACTION_LABELS: Record<string, string> = {
   "import.preview": "Import af sager forhåndsvist",
   "import.projects": "Sager importeret",
   "quote.pdf": "Genererede tilbuds-PDF",
+  "quote.status": "Ændrede tilbudsstatus",
+  "quote_item.update": "Opdaterede linjepost",
+  "quote_item.delete": "Slettede linjepost",
+  "project.unbilled": "Tjekkede ufaktureret arbejde",
+  "project_invoice.link": "Koblede faktura til sag",
+  "project_invoice.autolink": "Koblede fakturaer til sager automatisk",
 };
 
 export const actionLabel = (action: string) => ACTION_LABELS[action] ?? action;
