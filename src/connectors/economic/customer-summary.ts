@@ -2,6 +2,7 @@ import * as z from "zod/v4";
 import { DEFAULT_TIME_ZONE } from "../../lib/format.js";
 import { type EconomicClient, MAX_PAGE_SIZE, withEconomicClient } from "./auth.js";
 import { daysOverdue } from "./overview.js";
+import { warnOnFailure } from "../../lib/log.js";
 
 // Samlet kundeprofil: kontaktinfo, fakturahistorik, betalingsstatus og en kort vurdering.
 // e-conomic har ingen betalingsdato på fakturaer, så betalingstid beregnes ikke; ubetalte vises med dage over forfald.
@@ -97,9 +98,11 @@ export interface CustomerSummary {
 export async function loadCustomerSummary(client: EconomicClient, customerNumber: number): Promise<CustomerSummary> {
   const customerRequest = client.get<Customer>(`/customers/${customerNumber}`);
   // Betalingsbetingelsens navn er en separat ressource; profilen vises også, hvis opslaget fejler.
-  const termsRequest = customerRequest
-    .then((c) => client.get<{ name?: string }>(`/payment-terms/${c.paymentTerms.paymentTermsNumber}`))
-    .catch(() => undefined);
+  const termsRequest = warnOnFailure(
+    customerRequest.then((c) => client.get<{ name?: string }>(`/payment-terms/${c.paymentTerms.paymentTermsNumber}`)),
+    "e-conomic: betalingsbetingelsen kunne ikke hentes",
+    undefined,
+  );
   const [customer, terms, invoices, overduePage] = await Promise.all([
     customerRequest,
     termsRequest,

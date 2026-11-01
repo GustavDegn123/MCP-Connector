@@ -33,6 +33,7 @@ function safeUrl(url) {
     const parsed = new URL(url, window.location.href);
     return ["http:", "https:", "mailto:"].includes(parsed.protocol) ? parsed.href : null;
   } catch {
+    // Ikke en gyldig URL i svaret: vises som tekst, ikke som link (forventet udfald, ikke en fejl).
     return null;
   }
 }
@@ -227,7 +228,6 @@ const TOOL_LABELS = {
   list_issues: "Henter issues…",
   list_pull_requests: "Henter pull requests…",
   search_code: "Søger i kode…",
-  create_issue: "Opretter issue…",
   read_webpage: "Læser webside…",
   search_webpage_links: "Finder links…",
   customer_summary: "Henter kundeprofil…",
@@ -323,14 +323,6 @@ const CONFIRMATIONS = {
     body: (d) => d.text || "(tom besked)",
     outcome: (ok) => (ok ? "Du bekræftede beskeden." : "Du annullerede beskeden."),
     note: (ok) => (ok ? "[Brugeren bekræftede Slack-beskeden.]" : "[Brugeren annullerede Slack-beskeden.]"),
-  },
-  confirm_create_github_issue: {
-    title: "Opret dette GitHub-issue?",
-    confirmLabel: "Opret",
-    rows: (d) => [["Repo", d.repo], ["Titel", d.title || "(ingen titel)"], ["Labels", Array.isArray(d.labels) ? d.labels.join(", ") : d.labels]],
-    body: (d) => d.body || null,
-    outcome: (ok) => (ok ? "Du bekræftede oprettelsen." : "Du annullerede oprettelsen."),
-    note: (ok) => (ok ? "[Brugeren bekræftede oprettelsen af GitHub-issuet.]" : "[Brugeren annullerede oprettelsen af GitHub-issuet.]"),
   },
   confirm_upload_file: {
     title: "Gem denne fil i OneDrive?",
@@ -770,7 +762,8 @@ async function copyText(button, text) {
   try {
     await navigator.clipboard.writeText(text);
     showTip(button, "Kopieret");
-  } catch {
+  } catch (err) {
+    console.warn("Kunne ikke kopiere:", err);
     showTip(button, "Kunne ikke kopiere");
   }
 }
@@ -1198,7 +1191,8 @@ async function streamInto(turn, url, body) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-  } catch {
+  } catch (err) {
+    console.warn("Chat-request fejlede:", err);
     return failTurn(turn, "Kunne ikke få forbindelse til serveren. Tjek din internetforbindelse og prøv igen.");
   }
 
@@ -1262,7 +1256,6 @@ async function streamInto(turn, url, body) {
         case "confirm_send_gmail":
         case "confirm_create_google_event":
         case "confirm_create_google_task":
-        case "confirm_create_github_issue":
         case "confirm_create_economic_draft":
         case "confirm_book_economic_invoice":
         case "confirm_create_dinero_invoice":
@@ -1291,7 +1284,8 @@ async function streamInto(turn, url, body) {
           return failTurn(turn, event.message);
       }
     }
-  } catch {
+  } catch (err) {
+    console.warn("Streamingen blev afbrudt:", err);
     return failTurn(turn, "Forbindelsen blev afbrudt. Prøv igen.");
   }
   return failTurn(turn, "Svaret blev afbrudt, før det var færdigt. Prøv igen.");
@@ -1304,7 +1298,7 @@ async function readLateEvents(events) {
       if (done) return;
       if (event.type === "title") onTitle(event);
     }
-  } catch {}
+  } catch (err) { console.warn("Sene stream-events (titel) kunne ikke læses:", err); }
 }
 
 // Lokal kopi af historikken, hvis den gemte version ikke kan hentes.
@@ -1321,7 +1315,7 @@ async function syncConversation(fallback) {
         conversation = (await res.json()).messages;
         return;
       }
-    } catch {}
+    } catch (err) { console.warn("Den gemte samtale kunne ikke hentes; lokal historik bruges:", err); }
   }
   fallback();
 }
@@ -1554,6 +1548,7 @@ async function uploadFile(file) {
     if (!res.ok) throw new Error(data.error || `Upload fejlede (${res.status})`);
     Object.assign(current, { status: "ready", info: data, controller: null });
   } catch (err) {
+    console.warn("Upload fejlede:", err);
     if (attachment !== current || err.name === "AbortError") return;
     Object.assign(current, { status: "error", error: err.message || "Upload fejlede", controller: null });
   }
@@ -1662,6 +1657,7 @@ async function runSearch(query) {
     if (searchController !== controller || search?.query !== query) return;
     search = { query, results: data.results };
   } catch (err) {
+    console.warn("Søgning i samtaler fejlede:", err);
     if (err.name === "AbortError" || searchController !== controller || search?.query !== query) return;
     search = { query, results: [], error: "Søgningen fejlede. Prøv igen." };
   }
@@ -1748,7 +1744,8 @@ async function loadConversations() {
     const res = await fetch("/api/conversations");
     if (!res.ok) throw new Error();
     conversations = (await res.json()).conversations;
-  } catch {
+  } catch (err) {
+    console.warn("Samtaler kunne ikke hentes:", err);
     toast("Kunne ikke hente dine samtaler.", "error");
   }
   renderConversationList();
@@ -1828,6 +1825,7 @@ async function openConversation(id, { navigate = true } = {}) {
     if (!res.ok) throw new Error(res.status === 404 ? "Samtalen findes ikke længere." : "Kunne ikke åbne samtalen.");
     data = await res.json();
   } catch (err) {
+    console.warn("Samtalen kunne ikke åbnes:", err);
     toast(err.message || "Kunne ikke åbne samtalen.", "error");
     if (id === currentId || !currentId) newConversation();
     return;
@@ -1885,7 +1883,8 @@ async function removeConversation(c) {
   try {
     const res = await fetch(`/api/conversations/${encodeURIComponent(c.id)}`, { method: "DELETE" });
     if (!res.ok && res.status !== 404) throw new Error();
-  } catch {
+  } catch (err) {
+    console.warn("Samtalen kunne ikke slettes:", err);
     toast("Kunne ikke slette samtalen.", "error");
     return;
   }
@@ -1928,7 +1927,8 @@ $("title").addEventListener("click", () => {
       const saved = await res.json();
       conversations = conversations.map((c) => (c.id === saved.id ? { ...c, title: saved.title } : c));
       renderConversationList();
-    } catch {
+    } catch (err) {
+      console.warn("Samtalen kunne ikke omdøbes:", err);
       setTitle(previous);
       toast("Kunne ikke omdøbe samtalen.", "error");
     }
@@ -1962,7 +1962,7 @@ renderThemeToggle();
 
 // ---------- Forbindelser ----------
 
-const CONNECTION_KEYS = ["outlook", "slack", "google", "github", "economic", "dinero", "sql"];
+const CONNECTION_KEYS = ["outlook", "slack", "google", "economic", "dinero", "sql"];
 
 // Den kompakte linje i sidebaren: de forbundne systemer med en prik foran (Websider er altid med og udelades).
 function renderConnectionSummary(failed = false) {
@@ -2019,12 +2019,6 @@ function renderConnectorRows(connectors, enabled) {
     set("google", Boolean(google.connected), google.connected ? "Google Workspace" : "Ikke forbundet", !google.connected);
   } else {
     set("google", false, DISABLED, false);
-  }
-  const github = connectors.github || {};
-  if (enabled.includes("github")) {
-    set("github", Boolean(github.connected), github.connected ? github.username || "Forbundet" : "Ikke forbundet", !github.connected);
-  } else {
-    set("github", false, DISABLED, false);
   }
   const economic = connectors.economic || {};
   if (enabled.includes("economic")) {
@@ -2116,7 +2110,7 @@ fetch("/api/me")
     const c = data.connectors;
     // Kun når brugeren intet har forbundet, og organisationen heller intet har sat op. Har orgen systemer slået til,
     // viser startskærmen forslag til dem i stedet, og "+ Forbind flere systemer" ligger i Forbindelser.
-    const nothingConnected = c && !c.outlook && !c.slack?.connected && !c.google?.connected && !c.github?.connected && !c.economic?.connected && !c.dinero?.connected && !c.sql?.personal && !c.sql?.shared;
+    const nothingConnected = c && !c.outlook && !c.slack?.connected && !c.google?.connected && !c.economic?.connected && !c.dinero?.connected && !c.sql?.personal && !c.sql?.shared;
     if (nothingConnected && enabled.length === 0) {
       $("welcome-hint").textContent = "Din organisation har endnu ikke slået nogen forbindelser til – men du kan altid bede mig læse en webside.";
       $("welcome-hint").hidden = false;
@@ -2173,7 +2167,7 @@ async function loadSuggestions() {
       return chip;
     });
     $("chips").replaceChildren(...chips);
-  } catch {}
+  } catch (err) { console.warn("Forslag kunne ikke hentes:", err); }
 }
 
 $("new-chat").addEventListener("click", newConversation);
@@ -2210,7 +2204,7 @@ async function refreshConnectors() {
     const data = await res.json();
     me = data;
     renderConnectors(data.connectors, data.enabledPersonalConnectors || []);
-  } catch {}
+  } catch (err) { console.warn("Forbindelser kunne ikke opdateres:", err); }
 }
 
 const economicDialog = $("economic-dialog");
@@ -2251,6 +2245,7 @@ economicForm.addEventListener("submit", async (event) => {
     toast(`${data.message || "e-conomic er forbundet"}. Du kan nu spørge til kunder, fakturaer og varer.`);
     refreshConnectors();
   } catch (err) {
+    console.warn("e-conomic kunne ikke forbindes:", err);
     economicError.textContent = err.message;
     economicError.hidden = false;
   } finally {
@@ -2275,11 +2270,6 @@ const RESULT_MESSAGES = {
     partial: ["error", "Google er forbundet, men ikke alle tilladelser blev givet. Forbind igen og sæt flueben ved alle for at bruge alle funktioner."],
     cancelled: ["error", "Forbindelsen til Google blev annulleret."],
     error: ["error", "Google-forbindelsen fejlede. Prøv igen via Forbindelser."],
-  },
-  github: {
-    connected: ["success", "GitHub er forbundet. Du kan nu spørge til dine repos, issues og pull requests."],
-    cancelled: ["error", "Forbindelsen til GitHub blev annulleret."],
-    error: ["error", "GitHub-forbindelsen fejlede. Prøv igen via Forbindelser."],
   },
   economic: {
     connected: ["success", "e-conomic er forbundet. Du kan nu spørge til kunder, fakturaer og varer."],

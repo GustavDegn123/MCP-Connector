@@ -1,4 +1,5 @@
 import { getCustomer } from "./customers.js";
+import { toNumber } from "../lib/parse.js";
 import { constructionDb } from "./supabase.js";
 
 // Sager (construction.projects): organisationens byggesager. Serveren bruger service-nøglen, så adgang tjekkes her:
@@ -47,8 +48,6 @@ export interface ProjectFilter {
 
 const COLUMNS = "id, org_id, customer_id, title, address, type, square_meters, status, deadline, notes, created_at, completed_at";
 
-// numeric-kolonner kan komme som streng fra PostgREST.
-const toNumber = (value: unknown): number | null => (value === null || value === undefined ? null : Number(value));
 
 function toProject(row: any): Project {
   return {
@@ -103,15 +102,22 @@ export async function createProject(orgId: string, input: ProjectInput): Promise
   return toProject(data);
 }
 
+// PostgREST returnerer højst 1000 rækker pr. kald, så der hentes i sider.
+const PAGE = 1000;
+
 // Nyeste først.
 export async function getProjects(orgId: string, filter: ProjectFilter = {}): Promise<Project[]> {
-  let query = constructionDb().from("projects").select(COLUMNS).eq("org_id", orgId);
-  if (filter.status) query = query.eq("status", filter.status);
-  if (filter.customerId) query = query.eq("customer_id", filter.customerId);
-  if (filter.type) query = query.eq("type", normalizeProjectType(filter.type));
-  const { data, error } = await query.order("created_at", { ascending: false });
-  if (error) throw new Error(`Kunne ikke hente sager: ${error.message}`);
-  return (data ?? []).map(toProject);
+  const projects: Project[] = [];
+  for (let from = 0; ; from += PAGE) {
+    let query = constructionDb().from("projects").select(COLUMNS).eq("org_id", orgId);
+    if (filter.status) query = query.eq("status", filter.status);
+    if (filter.customerId) query = query.eq("customer_id", filter.customerId);
+    if (filter.type) query = query.eq("type", normalizeProjectType(filter.type));
+    const { data, error } = await query.order("created_at", { ascending: false }).order("id").range(from, from + PAGE - 1);
+    if (error) throw new Error(`Kunne ikke hente sager: ${error.message}`);
+    projects.push(...(data ?? []).map(toProject));
+    if ((data ?? []).length < PAGE) return projects;
+  }
 }
 
 export async function getProject(orgId: string, projectId: string): Promise<Project | null> {

@@ -1,0 +1,127 @@
+/* Sager-modulet (projects.js): oversigt med statusfiltre, søgning og sortérbar tabel, og en detaljevisning pr. sag.
+   Genbruger rapporternes klasser (report-filter, report-table, kpi) fra reports.css og platformens tokens fra common.css og layout.css. */
+
+:root[data-theme="light"] {
+  --deviation-over: #b91c1c;
+  --deviation-over-soft: rgba(185, 28, 28, 0.08);
+  --deviation-near: #a16207;
+  --deviation-near-soft: rgba(161, 98, 7, 0.1);
+  --deviation-under: #15803d;
+  --deviation-under-soft: rgba(21, 128, 61, 0.1);
+}
+:root[data-theme="dark"] {
+  --deviation-over: #f87171;
+  --deviation-over-soft: rgba(248, 113, 113, 0.12);
+  --deviation-near: #facc15;
+  --deviation-near-soft: rgba(250, 204, 21, 0.12);
+  --deviation-under: #4ade80;
+  --deviation-under-soft: rgba(74, 222, 128, 0.12);
+}
+
+.projects { padding: 28px 40px 56px; }
+.projects > * { max-width: 1180px; margin-left: auto; margin-right: auto; }
+
+.projects-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+.projects-head .button { display: inline-flex; flex: none; align-items: center; gap: 6px; }
+.projects-head .button svg { width: 16px; height: 16px; }
+
+.projects-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+.projects-toolbar .report-filters { margin-bottom: 0; }
+.report-filter .filter-count { margin-left: 6px; color: inherit; opacity: 0.7; font-variant-numeric: tabular-nums; }
+.projects-search { position: relative; flex: 0 1 280px; min-width: 200px; }
+.projects-search svg { position: absolute; top: 50%; left: 10px; width: 15px; height: 15px; transform: translateY(-50%); color: var(--faint); pointer-events: none; }
+.projects-search input {
+  width: 100%;
+  height: 34px;
+  padding: 0 12px 0 32px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+/* Sortérbare kolonneoverskrifter */
+.report-table th.sortable { padding: 0; }
+.sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+.num .sort-button { justify-content: flex-end; }
+.sort-button svg { width: 13px; height: 13px; opacity: 0.35; }
+th[aria-sort] .sort-button svg { opacity: 1; }
+
+.projects-table tbody tr { cursor: pointer; }
+.projects-table td.title-cell { white-space: normal; min-width: 220px; }
+.project-link { color: var(--text); font-weight: 500; text-decoration: none; }
+.project-sub { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
+.projects-empty { padding: 28px 16px; border: 1px dashed var(--border); border-radius: 12px; color: var(--muted); font-size: 14px; text-align: center; }
+
+/* Status og afvigelse */
+.status-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.deviation { display: inline-block; padding: 1px 7px; border-radius: 6px; font-weight: 500; }
+.deviation.over { background: var(--deviation-over-soft); color: var(--deviation-over); }
+.deviation.near { background: var(--deviation-near-soft); color: var(--deviation-near); }
+.deviation.under { background: var(--deviation-under-soft); color: var(--deviation-under); }
+.amount-note { display: block; margin-top: 2px; color: var(--faint); font-size: 11.5px; }
+
+/* ---------- Detaljevisning ---------- */
+.project-detail-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+.project-detail-head h2 { margin: 0; color: var(--text); font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
+.project-detail-head .status-pill { margin-top: 8px; }
+/* Tilbage-linket står i venstre side af indholdet (som overskriften), ikke centreret som de øvrige blokke. */
+.projects > .report-back { margin-left: max(0px, calc((100% - 1180px) / 2)); }
+.project-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.project-actions .button, .quote-head .button { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+.project-actions .button svg, .quote-head .button svg { width: 16px; height: 16px; }
+.button.small { min-height: 32px; padding: 0 12px; font-size: 13px; }
+
+.project-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 12px 20px;
+  margin: 0 0 28px;
+  padding: 16px;
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  background: var(--card);
+}
+.project-facts dt { color: var(--muted); font-size: 12px; font-weight: 500; }
+.project-facts dd { margin: 2px 0 0; color: var(--text); font-size: 14px; overflow-wrap: anywhere; }
+
+.project-section { margin-bottom: 28px; }
+.quote-block { margin-bottom: 16px; }
+.quote-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.quote-head h4 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; color: var(--text); font-size: 14px; font-weight: 600; }
+.quote-notes { margin: 8px 2px 0; color: var(--muted); font-size: 13px; }
+.report-table tfoot td { border-top: 1px solid var(--border); border-bottom: 0; font-weight: 600; }
+
+@media (hover: hover) {
+  .projects-table tbody tr:hover { background: var(--hover); }
+  .sort-button:hover { color: var(--text); }
+}
+
+@media (max-width: 767px) {
+  .projects { padding: 20px 16px 40px; }
+  .projects-head { flex-direction: column; }
+  .projects-search { flex-basis: 100%; }
+}

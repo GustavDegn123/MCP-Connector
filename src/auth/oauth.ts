@@ -149,13 +149,12 @@ async function completeAuthorization(res: Response, pendingToken: string, email:
   redirectWith(res, pending.params.redirectUri, { code, state: pending.params.state });
 }
 
-export async function connectionStatus(email: string): Promise<{ outlook: boolean; google: boolean; slack: boolean; github: boolean; economic: boolean; dinero: boolean }> {
+export async function connectionStatus(email: string): Promise<{ outlook: boolean; google: boolean; slack: boolean; economic: boolean; dinero: boolean }> {
   const status = (await getConnectorStatus([email])).get(email);
   return {
     outlook: Boolean(status?.outlook),
     google: Boolean(status?.google.connected),
     slack: Boolean(status?.slack.connected),
-    github: Boolean(status?.github.connected),
     economic: Boolean(status?.economic.connected),
     dinero: Boolean(status?.dinero.connected),
   };
@@ -184,6 +183,7 @@ function isAllowedRedirectUri(value: unknown): value is string {
     const isLocalhost = url.hostname === "localhost" || url.hostname === "127.0.0.1";
     return url.protocol === "https:" || (url.protocol === "http:" && isLocalhost);
   } catch {
+    // Ikke en gyldig URL: redirect_uri'en afvises (forventet udfald ved validering af klientens input, ikke en fejl).
     return false;
   }
 }
@@ -402,7 +402,7 @@ oauthRouter.post("/oauth/verify-code", async (req, res, next) => {
 
     // Browseren navigerer selv videre, så redirecten tilbage til Claude sker top-level og ikke inde i fetch.
     const status = await connectionStatus(user.email);
-    const hasConnection = status.outlook || status.google || status.slack || status.github;
+    const hasConnection = status.outlook || status.google || status.slack;
     res.json({ success: true, redirect: hasConnection ? `/oauth/complete?pending=${token}` : connectPageUrl(token) });
   } catch (err) {
     next(err);

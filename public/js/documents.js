@@ -18,7 +18,6 @@ const DOCUMENT_ICONS = {
   customer: "receipt",
   invoice: "receipt",
   slack: "message-square-text",
-  github: "git-pull-request",
 };
 
 // De systemer search_everywhere søger i, som de vises under søgefeltet (connector-nøgle → tjenester).
@@ -27,7 +26,6 @@ const SEARCHABLE_SOURCES = [
   ["google", ["Gmail", "Google Drive"]],
   ["economic", ["e-conomic"]],
   ["slack", ["Slack"]],
-  ["github", ["GitHub"]],
 ];
 
 const MIN_QUERY = 3;
@@ -93,7 +91,6 @@ function initDocuments(section) {
         google: Boolean(connectors.google?.connected),
         economic: Boolean(connectors.economic?.connected),
         slack: Boolean(connectors.slack?.connected),
-        github: Boolean(connectors.github?.connected),
       };
       const active = SEARCHABLE_SOURCES.filter(([key]) => enabled.includes(key) && connected[key]);
       searchedNames = active.flatMap(([, names]) => names);
@@ -104,7 +101,8 @@ function initDocuments(section) {
         return;
       }
       sourcesEl.replaceChildren(...active.flatMap(([key, names]) => names.map((name) => sourceBadge(key, name))));
-    } catch {
+    } catch (err) {
+      console.warn("Søgbare kilder kunne ikke hentes:", err);
       sourcesEl.replaceChildren();
     }
   }
@@ -234,6 +232,7 @@ function initDocuments(section) {
       if (!res.ok) throw new Error(data.error || "Søgningen fejlede.");
       if (searchController === controller) renderResults(data);
     } catch (err) {
+      console.warn("Dokumentsøgning fejlede:", err);
       if (err.name === "AbortError" || searchController !== controller) return;
       results.replaceChildren(el("p", "doc-message error", `${err.message || "Søgningen fejlede."} Prøv igen.`));
     }

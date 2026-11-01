@@ -4,6 +4,7 @@ import { GraphError, ResponseType } from "@microsoft/microsoft-graph-client";
 import { MAX_READ_BYTES, TEXT_EXTENSIONS, formatGraphTime, formatSize, isTextFile } from "../../lib/format.js";
 import { createGraphClient } from "./auth.js";
 import { defineTool } from "./define.js";
+import { logWarning, warnOnFailure } from "../../lib/log.js";
 
 export const drivePathInput = z.string().max(1024);
 
@@ -65,6 +66,7 @@ export function parentFolder(f: any): string | undefined {
   try {
     return decodeURIComponent(match[1]!) || "/";
   } catch {
+    // Stien er ikke URL-kodet korrekt: den vises, som Graph leverede den.
     return match[1] || "/";
   }
 }
@@ -140,7 +142,7 @@ export async function searchFiles(accessToken: string, { query, top }: z.output<
   const [indexed, byName] = await Promise.all([
     client.api(`/me/drive/root/search(q='${q}')`).top(top).select(SEARCH_SELECT).get().then((res: any) => (res.value ?? []) as any[]),
     // Filnavne-opslaget er et supplement; fejler det, bruges Graphs resultater alene.
-    searchFileNames(client, query).catch(() => [] as any[]),
+    warnOnFailure(searchFileNames(client, query), "OneDrive: filnavne-søgning fejlede; kun den almindelige søgning bruges", [] as any[]),
   ]);
 
   // Navnetræffene først (de matcher søgeordet direkte i filnavnet), derefter Graphs øvrige fund.
@@ -169,7 +171,9 @@ export async function driveFileExists(accessToken: string, path: string): Promis
     await createGraphClient(accessToken).api(driveUrl(path)).select("id").get();
     return true;
   } catch (err) {
-    return err instanceof GraphError && err.statusCode === 404 ? false : undefined;
+    if (err instanceof GraphError && err.statusCode === 404) return false;
+    logWarning("OneDrive: kunne ikke afgøre, om filen findes", err);
+    return undefined;
   }
 }
 

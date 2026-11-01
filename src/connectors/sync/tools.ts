@@ -1,7 +1,19 @@
 import * as z from "zod/v4";
-import { defineOpenTool, type ConnectorTool, type ToolSpec } from "../../tools/types.js";
-import { getLatestSyncJobs, getSyncedContact, getSyncedContacts, getSyncedInvoices, getSyncedInvoicesByIds, type SyncedContact, type SyncedInvoice } from "../../db/sync.js";
-import { getUserByEmail, hasAccess } from "../../db/users.js";
+import type { ConnectorTool, ToolSpec } from "../../tools/types.js";
+import {
+  getLatestSyncJobs,
+  getSyncedContact,
+  getSyncedContacts,
+  getSyncedInvoices,
+  getSyncedInvoicesByIds,
+  INVOICE_STATES,
+  type InvoiceState,
+  invoiceState,
+  type SyncedContact,
+  type SyncedInvoice,
+  today,
+} from "../../db/sync.js";
+import { resolveOrg } from "../../db/users.js";
 import { DEFAULT_TIME_ZONE } from "../../lib/format.js";
 
 // Data fra organisationens regnskabssystemer (Dinero, e-conomic), som sync-jobbene har gemt i sync-schemaet (jobs/sync-all.ts).
@@ -11,8 +23,6 @@ import { DEFAULT_TIME_ZONE } from "../../lib/format.js";
 export const getSyncStatusSchema = z.object({});
 
 const SOURCES = ["dinero", "economic"] as const;
-const INVOICE_STATES = ["paid", "overdue", "sent", "draft"] as const;
-type InvoiceState = (typeof INVOICE_STATES)[number];
 
 const SOURCE_NAMES: Record<string, string> = { dinero: "Dinero", economic: "e-conomic" };
 const ENTITY_NAMES: Record<string, string> = { contacts: "kontakter", invoices: "fakturaer", products: "produkter" };
@@ -52,19 +62,7 @@ function json(value: unknown): string {
 }
 
 const round = (value: number) => Math.round(value * 100) / 100;
-// I dag som YYYY-MM-DD i dansk tid (sv-SE giver ISO-formatet).
-const today = () => new Intl.DateTimeFormat("sv-SE", { timeZone: DEFAULT_TIME_ZONE }).format(new Date());
 const formatTime = (iso: string) => new Intl.DateTimeFormat("da-DK", { dateStyle: "medium", timeStyle: "short", timeZone: DEFAULT_TIME_ZONE }).format(new Date(iso));
-
-// Status på tværs af kilderne: Dinero gemmer fx "Paid", "Booked", "Overdue", "Draft"; e-conomic "paid", "sent", "overdue".
-// En sendt faktura med passeret forfaldsdato er forfalden, også hvis den blev sendt efter seneste sync.
-export function invoiceState(invoice: Pick<SyncedInvoice, "status" | "dueDate">, now = today()): InvoiceState {
-  const status = (invoice.status ?? "").toLowerCase();
-  if (status === "draft") return "draft";
-  if (status === "paid" || status === "overpaid") return "paid";
-  if (status === "overdue") return "overdue";
-  return invoice.dueDate && invoice.dueDate < now ? "overdue" : "sent";
-}
 
 const contactKey = (source: string, externalId: string) => `${source}:${externalId}`;
 
@@ -79,10 +77,7 @@ function contactAddress(c: SyncedContact): string | null {
 // --- Organisationen ---
 
 async function orgIdFor(userId: string): Promise<string> {
-  const user = await getUserByEmail(userId);
-  if (!hasAccess(user)) throw new Error("Brugeren har ikke adgang.");
-  if (!user.orgId) throw new Error("Data fra regnskabssystemet kræver, at brugeren tilhører en organisation.");
-  return user.orgId;
+  return (await resolveOrg(userId, "Data fra regnskabssystemet")).orgId;
 }
 
 function defineSyncedDataTool<S extends z.ZodObject>(tool: ToolSpec<S, string>): ConnectorTool {
@@ -97,12 +92,8 @@ function defineSyncedDataTool<S extends z.ZodObject>(tool: ToolSpec<S, string>):
 
 // --- Sync-status ---
 
-async function getSyncStatus(userId: string): Promise<string> {
-  const user = await getUserByEmail(userId);
-  if (!hasAccess(user)) return "Brugeren har ikke adgang.";
-  if (!user.orgId) return "Sync kræver, at brugeren tilhører en organisation.";
-
-  const jobs = await getLatestSyncJobs(user.orgId);
+async function getSyncStatus(orgId: string): Promise<string> {
+  const jobs = await getLatestSyncJobs(orgId);
   if (!jobs.length) return "Der er endnu ikke synkroniseret data fra eksterne systemer for organisationen.";
 
   const lines = jobs.map((job) => {
@@ -254,13 +245,13 @@ async function getRevenueSummary(orgId: string, { period }: z.output<typeof getR
 }
 
 export const syncTools: ConnectorTool[] = [
-  defineOpenTool({
+  defineSyncedDataTool({
     name: "get_sync_status",
     auditAction: "sync.status",
     description: "Viser hvornår data sidst blev synkroniseret fra eksterne systemer",
     schema: getSyncStatusSchema,
     annotations: { title: "Sync-status", readOnlyHint: true, openWorldHint: false },
-    run: (userId) => getSyncStatus(userId),
+    run: (orgId) => getSyncStatus(orgId),
   }),
   defineSyncedDataTool({
     name: "list_synced_invoices",

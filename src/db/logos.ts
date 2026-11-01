@@ -111,6 +111,7 @@ export async function downloadOrgLogo(orgId: string, logoUrl: string | undefined
     if (url.host !== new URL(requireEnv("SUPABASE_URL")).host || !url.pathname.startsWith(prefix)) return null;
     path = decodeURIComponent(url.pathname.slice(prefix.length));
   } catch {
+    // Ikke en gyldig URL: ikke vores logo, så det hentes ikke (validering af en gemt værdi, ikke en fejl).
     return null;
   }
   if (!path.startsWith(`${orgId}/`) || path.includes("..")) return null;

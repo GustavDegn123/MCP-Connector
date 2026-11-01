@@ -11,7 +11,6 @@ const CONNECTOR_LABELS: Record<PersonalConnector, string> = {
   outlook: "Microsoft 365 (Outlook, Calendar, OneDrive, Teams, SharePoint, Contacts, To Do)",
   google: "Google Workspace (Gmail, Calendar, Drive, Contacts, Tasks)",
   slack: "Slack",
-  github: "GitHub",
   economic: "e-conomic",
   dinero: "Dinero (fakturaer, kontakter, produkter og saldobalance)",
 };
@@ -19,7 +18,7 @@ const CONNECTOR_LABELS: Record<PersonalConnector, string> = {
 export const connectionStatusSchema = z.object({});
 
 export const connectServiceSchema = z.object({
-  service: z.enum(PERSONAL_CONNECTORS).describe("Servicen der skal forbindes: outlook (Microsoft 365), google, slack, github, economic eller dinero"),
+  service: z.enum(PERSONAL_CONNECTORS).describe("Servicen der skal forbindes: outlook (Microsoft 365), google, slack, economic eller dinero"),
 });
 
 async function connectionStatus(userId: string): Promise<string> {
@@ -31,7 +30,6 @@ async function connectionStatus(userId: string): Promise<string> {
     outlook: status.outlook ? "" : null,
     google: status.google.connected ? "" : null,
     slack: status.slack.connected ? (status.slack.teamName ?? "") : null,
-    github: status.github.connected ? (status.github.username ?? "") : null,
     economic: status.economic.connected ? (status.economic.companyName ?? "") : null,
     dinero: status.dinero.connected ? (status.dinero.organizationName ?? "") : null,
   };
@@ -86,7 +84,7 @@ export const connectionTools: ConnectorTool[] = [
   defineUserTool({
     name: "connection_status",
     description:
-      "Viser hvilke services (Microsoft 365, Google, Slack, GitHub, e-conomic, Dinero, SQL) brugeren har forbundet. " +
+      "Viser hvilke services (Microsoft 365, Google, Slack, e-conomic, Dinero, SQL) brugeren har forbundet. " +
       "Brug når brugeren spørger hvad der er forbundet, eller før du foreslår at forbinde noget.",
     schema: connectionStatusSchema,
     annotations: { title: "Forbindelsesstatus", readOnlyHint: true, openWorldHint: false },
@@ -95,7 +93,7 @@ export const connectionTools: ConnectorTool[] = [
   defineUserTool({
     name: "connect_service",
     description:
-      "Giver et personligt link, som brugeren åbner i browseren for at forbinde en service (Microsoft 365, Google, Slack, GitHub, e-conomic eller Dinero). " +
+      "Giver et personligt link, som brugeren åbner i browseren for at forbinde en service (Microsoft 365, Google, Slack, e-conomic eller Dinero). " +
       "Brug når brugeren vil forbinde en service, eller når et andet tool svarer at der ingen forbindelse er. " +
       "Brugeren behøver ikke logge ind i web-appen først.",
     schema: connectServiceSchema,

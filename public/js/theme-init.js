@@ -5,4 +5,4 @@ try {
   localStorage.removeItem("theme"); // tidligere fælles nøgle for alle i browseren
   const key = document.documentElement.dataset.themeKey;
   if (key && localStorage.getItem(key) === "dark") document.documentElement.dataset.theme = "dark";
-} catch {}
+} catch (err) { console.warn("Tema kunne ikke læses:", err); }

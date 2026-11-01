@@ -11,7 +11,6 @@ import { requireEnv, SERVER_URL } from "../lib/env.js";
 import { clearSessionCookie, getSessionUser, setSessionCookie } from "./session.js";
 import { exchangeSlackCode, getSlackAuthUrl, saveSlackToken, SLACK_CALLBACK_PATH, verifySlackState } from "../connectors/slack/auth.js";
 import { exchangeGoogleCode, getGoogleAuthUrl, saveGoogleTokens, verifyGoogleState } from "../connectors/google/auth.js";
-import { exchangeGitHubCode, getGitHubAuthUrl, getGitHubUsername, saveGitHubToken, verifyGitHubState } from "../connectors/github/auth.js";
 import {
   ECONOMIC_STATE_COOKIE,
   ECONOMIC_STATE_TTL_MS,
@@ -105,7 +104,7 @@ function startEconomicConnect(res: Response, userId: string, pending: string | u
 export const authRouter = Router();
 
 // Start-routes for personlige connectors. Hver start sætter eller rydder retur-cookien, så et senere flow fra chatten ikke ender i indstillinger.
-const CONNECT_START_PATHS = new Set(["/microsoft/connect", "/slack/login", "/google/login", "/github/login", "/economic/login", "/dinero/login"]);
+const CONNECT_START_PATHS = new Set(["/microsoft/connect", "/slack/login", "/google/login", "/economic/login", "/dinero/login"]);
 authRouter.use((req, res, next) => {
   if (req.method === "GET" && CONNECT_START_PATHS.has(req.path)) {
     const options = { httpOnly: true, sameSite: "lax" as const, secure: SERVER_URL.startsWith("https://"), path: "/" };
@@ -215,9 +214,6 @@ authRouter.get("/connect-link", async (req, res, next) => {
         return;
       case "slack":
         res.redirect(getSlackAuthUrl(user.email, SERVER_URL, undefined));
-        return;
-      case "github":
-        res.redirect(getGitHubAuthUrl(user.email, SERVER_URL, undefined));
         return;
       case "economic":
         res.redirect(startEconomicConnect(res, user.email, undefined));
@@ -431,69 +427,6 @@ authRouter.get("/google/callback", async (req, res, next) => {
     await saveGoogleTokens(pending.userId, tokens.accessToken, tokens.refreshToken, tokens.expiresAt);
     // Fravalgte tilladelser gør nogle tools ubrugelige; brugeren får besked i stedet for stille fejl senere.
     res.redirect(connectDone(req, pending.pending, "google", tokens.missingScopes.length ? "partial" : "connected"));
-  } catch (err) {
-    next(err);
-  }
-});
-
-// --- Connector: GitHub. Kobles på den indloggede bruger ---
-
-authRouter.get("/github/login", async (req, res, next) => {
-  try {
-    const user = await getSessionUser(req);
-    if (!user) {
-      res.redirect("/login");
-      return;
-    }
-    if (!connectorAllowed(user, "github")) {
-      res.status(403).type("text").send(personalConnectorDisabledMessage("github"));
-      return;
-    }
-    res.redirect(getGitHubAuthUrl(user.email, SERVER_URL, pendingParam(req.query.pending)));
-  } catch (err) {
-    next(err);
-  }
-});
-
-authRouter.get("/github/callback", async (req, res, next) => {
-  try {
-    const { code, state, error } = req.query as Record<string, string | undefined>;
-    const pending = state ? verifyGitHubState(state) : null;
-    if (error) {
-      res.redirect(connectDone(req, pending?.pending, "github", error === "access_denied" ? "cancelled" : "error"));
-      return;
-    }
-    if (!code || !pending) {
-      res.status(400).type("text").send("Ugyldig eller udløbet GitHub-anmodning. Start forfra på /auth/github/login.");
-      return;
-    }
-
-    // Er der en session, skal den tilhøre samme bruger som startede flowet.
-    const sessionUser = await getSessionUser(req);
-    if (sessionUser && sessionUser.email !== pending.userId) {
-      res.status(403).type("text").send("GitHub-forbindelsen blev startet af en anden bruger. Start forfra på /auth/github/login.");
-      return;
-    }
-
-    // Kan være slået fra (eller brugeren deaktiveret), mens brugeren var hos GitHub.
-    const owner = await getUserByEmail(pending.userId);
-    if (!hasAccess(owner) || !connectorAllowed(owner, "github")) {
-      res.status(403).type("text").send(personalConnectorDisabledMessage("github"));
-      return;
-    }
-
-    let accessToken: string;
-    let username: string;
-    try {
-      accessToken = await exchangeGitHubCode(code);
-      username = await getGitHubUsername(accessToken);
-    } catch (err) {
-      console.error("GitHub code exchange fejlede:", err);
-      res.redirect(connectDone(req, pending.pending, "github", "error"));
-      return;
-    }
-    await saveGitHubToken(pending.userId, accessToken, username);
-    res.redirect(connectDone(req, pending.pending, "github", "connected"));
   } catch (err) {
     next(err);
   }

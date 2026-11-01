@@ -1,3 +1,4 @@
+import { toNumber } from "../lib/parse.js";
 import { constructionDb } from "./supabase.js";
 
 // Linjeposter på tilbud (construction.quote_items). Tabellen har ingen org_id, så adgang tjekkes via tilbuddet:
@@ -32,8 +33,6 @@ export type QuoteItemUpdate = Partial<QuoteItemInput>;
 
 export const QUOTE_ITEM_COLUMNS = "id, quote_id, description, trade, estimated_hours, hourly_rate, estimated_materials, actual_hours, actual_materials, created_at";
 
-// numeric-kolonner kan komme som streng fra PostgREST.
-const toNumber = (value: unknown): number | null => (value === null || value === undefined ? null : Number(value));
 
 export function toQuoteItem(row: any): QuoteItem {
   return {

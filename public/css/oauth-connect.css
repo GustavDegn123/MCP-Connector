@@ -39,7 +39,7 @@
   border: 1px solid rgba(15, 23, 42, 0.08);
   border-radius: 10px;
   background: #fff;
-  color: #181717; /* GitHub-logoet bruger currentColor */
+  color: #181717;
 }
 
 .name {

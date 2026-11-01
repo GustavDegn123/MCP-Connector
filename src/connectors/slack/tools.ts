@@ -4,6 +4,7 @@ import type { ConnectorTool, ToolSpec } from "../../tools/types.js";
 import { DEFAULT_TIME_ZONE } from "../../lib/format.js";
 import { personalConnectorBlocked } from "../../db/users.js";
 import { withSlackClient } from "./auth.js";
+import { logWarning, warnOnFailure } from "../../lib/log.js";
 
 export const listChannelsSchema = z.object({
   limit: z.number().int().min(1).max(100).default(20).describe("Antal kanaler (max 100)"),
@@ -102,7 +103,8 @@ export async function readChannelMessages(
           const info = await client.users.info({ user: id });
           const u = info.user;
           names.set(id, u?.profile?.display_name || u?.real_name || u?.name || id);
-        } catch {
+        } catch (err) {
+          logWarning("Slack: brugernavn kunne ikke hentes; id'et vises i stedet", err);
           names.set(id, id);
         }
       }),
@@ -154,7 +156,7 @@ export async function postSlackMessage(userId: string, { channel, text }: z.outp
   return withSlackClient(userId, async (client) => {
     const target = await resolveChannel(client, channel);
     const res = await client.chat.postMessage({ channel: target.id, text });
-    const link = res.ts ? await client.chat.getPermalink({ channel: target.id, message_ts: res.ts }).catch(() => null) : null;
+    const link = res.ts ? await warnOnFailure(client.chat.getPermalink({ channel: target.id, message_ts: res.ts }), "Slack: permalink til beskeden kunne ikke hentes", null) : null;
     return JSON.stringify({ status: `Besked sendt i #${target.name}`, permalink: link?.permalink }, null, 2);
   });
 }

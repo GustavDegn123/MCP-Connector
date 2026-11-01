@@ -108,6 +108,7 @@ function gmailPartText(part: GmailPart): string {
   try {
     return new TextDecoder(charset).decode(bytes);
   } catch {
+    // Ukendt tegnsæt i mailen (TextDecoder kender det ikke): UTF-8 er det bedste bud, ikke en fejl.
     return bytes.toString("utf8");
   }
 }

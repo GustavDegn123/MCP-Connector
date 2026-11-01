@@ -59,7 +59,8 @@ const artifacts = (() => {
     try {
       const value = Number(localStorage.getItem(WIDTH_KEY));
       return value > 0 ? value : null;
-    } catch {
+    } catch (err) {
+      console.warn("Artefakt: gemt panelbredde kunne ikke læses:", err);
       return null;
     }
   }
@@ -77,7 +78,7 @@ const artifacts = (() => {
     if (!open) destroyChart();
     app.classList.toggle("artifact-open", open);
     panel.setAttribute("aria-hidden", String(!open));
-    if (!open && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    if (!open && document.fullscreenElement) document.exitFullscreen().catch((err) => console.warn("Artefakt: fuld skærm kunne ikke lukkes:", err));
   }
 
   function close() {
@@ -96,7 +97,7 @@ const artifacts = (() => {
     const up = () => {
       app.classList.remove("artifact-resizing");
       resizer.removeEventListener("pointermove", move);
-      try { localStorage.setItem(WIDTH_KEY, String(panel.getBoundingClientRect().width)); } catch {}
+      try { localStorage.setItem(WIDTH_KEY, String(panel.getBoundingClientRect().width)); } catch (err) { console.warn("Artefakt: panelbredde kunne ikke gemmes:", err); }
     };
     resizer.addEventListener("pointermove", move);
     resizer.addEventListener("pointerup", up, { once: true });
@@ -106,7 +107,7 @@ const artifacts = (() => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
     const width = setWidth(panel.getBoundingClientRect().width + (event.key === "ArrowLeft" ? 40 : -40));
-    try { localStorage.setItem(WIDTH_KEY, String(width)); } catch {}
+    try { localStorage.setItem(WIDTH_KEY, String(width)); } catch (err) { console.warn("Artefakt: panelbredde kunne ikke gemmes:", err); }
   });
   const reapplyWidth = () => {
     const width = savedWidth();
@@ -122,8 +123,8 @@ const artifacts = (() => {
   $id("artifact-back").addEventListener("click", close);
   $id("artifact-fullscreen").addEventListener("click", () => {
     const stage = body.querySelector(".slide-stage") || body;
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    else stage.requestFullscreen?.().catch(() => {});
+    if (document.fullscreenElement) document.exitFullscreen().catch((err) => console.warn("Artefakt: fuld skærm kunne ikke lukkes:", err));
+    else stage.requestFullscreen?.().catch((err) => console.warn("Artefakt: fuld skærm kunne ikke åbnes:", err));
   });
   versionSelect.addEventListener("change", () => open(versionSelect.value));
 
@@ -244,7 +245,8 @@ const artifacts = (() => {
     let Chart;
     try {
       Chart = await loadChartJs();
-    } catch {
+    } catch (err) {
+      console.warn("Artefakt: grafen kunne ikke vises:", err);
       canvas.replaceWith(el("p", "slide-chart-error", "Grafen kunne ikke vises. Tjek forbindelsen og prøv igen."));
       return;
     }
@@ -542,7 +544,8 @@ const artifacts = (() => {
       const { artifact } = await res.json();
       cache.set(artifact.id, artifact);
       if (token === loadToken) show(artifact);
-    } catch {
+    } catch (err) {
+      console.warn("Artefakt kunne ikke hentes:", err);
       if (token === loadToken) body.replaceChildren(el("p", "artifact-empty", "Artefaktet kunne ikke hentes. Prøv igen."));
     }
   }
@@ -616,7 +619,7 @@ const artifacts = (() => {
       if (token !== listToken) return;
       list = data.artifacts || [];
       renderList();
-    } catch {}
+    } catch (err) { console.warn("Samtalens artefakter kunne ikke hentes:", err); }
   }
 
   return { add, open, card, reset, load, close };

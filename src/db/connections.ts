@@ -7,7 +7,6 @@ const TABLES: Record<PersonalConnector, { table: string; provider?: string }> = 
   outlook: { table: "oauth_tokens", provider: "outlook" },
   slack: { table: "slack_tokens" },
   google: { table: "google_tokens" },
-  github: { table: "github_tokens" },
   economic: { table: "economic_connections" },
   dinero: { table: "dinero_connections" },
 };

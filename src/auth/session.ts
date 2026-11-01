@@ -1,7 +1,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { CookieOptions, Request, RequestHandler, Response } from "express";
 import { requireEnv, SERVER_URL } from "../lib/env.js";
-import { getUserByEmail, hasAccess, type User } from "../db/users.js";
+import { getUserByEmail, hasAccess, OrgAccessError, resolveOrg, type User } from "../db/users.js";
+import { logWarning } from "../lib/log.js";
 
 const COOKIE_NAME = "session";
 // "Husk mig": brugeren logges kun ud efter 30 dage uden besøg (eller ved aktivt logout).
@@ -54,7 +55,9 @@ function readSessionToken(token: string): SessionPayload | null {
     if (typeof payload.userId !== "string" || typeof payload.issuedAt !== "number") return null;
     if (Date.now() - payload.issuedAt > SESSION_TTL_MS) return null;
     return payload;
-  } catch {
+  } catch (err) {
+    // Signaturen passede, men indholdet kunne ikke læses; sessionen afvises. Cookien logges ikke.
+    logWarning("Session-cookie med gyldig signatur kunne ikke læses", err);
     return null;
   }
 }
@@ -122,5 +125,19 @@ function sessionMiddleware(check: (user: User) => boolean, status: number, error
 
 export const requireSession = sessionMiddleware(() => true, 401, "Ikke logget ind");
 export const requireAdmin = sessionMiddleware((user) => user.role === "org_admin" || user.role === "platform_admin", 403, "Kræver administrator-adgang");
-export const requireOrgAdmin = requireAdmin;
 export const requirePlatformAdmin = sessionMiddleware((user) => user.role === "platform_admin", 403, "Kræver platformadministrator-adgang");
+
+// Som requireSession, men kræver også en organisation (resolveOrg); res.locals.orgId sættes. Uden organisation: 403.
+export function requireOrg(what: string): RequestHandler {
+  return (req, res, next) =>
+    requireSession(req, res, async (err?: unknown) => {
+      if (err) return next(err);
+      try {
+        res.locals.orgId = (await resolveOrg(res.locals.user as User, what)).orgId;
+        next();
+      } catch (orgErr) {
+        if (orgErr instanceof OrgAccessError) return void res.status(403).json({ error: orgErr.message });
+        next(orgErr);
+      }
+    });
+}

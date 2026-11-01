@@ -19,6 +19,7 @@ document.getElementById("form").addEventListener("submit", async (event) => {
     if (!res.ok) throw new Error(data.error || "Forbindelsen fejlede. Prøv igen.");
     window.location.href = data.redirect;
   } catch (err) {
+    console.warn("Dinero kunne ikke forbindes:", err);
     showNotice("error", err.message);
     button.disabled = false;
     button.textContent = "Forbind";

@@ -184,6 +184,11 @@ export async function getQuoteWithItems(orgId: string, quoteId: string): Promise
   return { quote, items, totals: quoteTotals(items) };
 }
 
+function toQuoteWithItems(row: any): QuoteWithItems {
+  const items = ((row.quote_items ?? []) as any[]).map(toQuoteItem).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  return { quote: toQuote(row), items, totals: quoteTotals(items) };
+}
+
 // Tilbud med linjer for flere sager i ét opslag (til statistik pr. projekttype).
 export async function getQuotesWithItemsForProjects(orgId: string, projectIds: string[]): Promise<QuoteWithItems[]> {
   if (!projectIds.length) return [];
@@ -193,8 +198,24 @@ export async function getQuotesWithItemsForProjects(orgId: string, projectIds: s
     .eq("org_id", orgId)
     .in("project_id", projectIds);
   if (error) throw new Error(`Kunne ikke hente tilbud: ${error.message}`);
-  return (data ?? []).map((row: any) => {
-    const items = ((row.quote_items ?? []) as any[]).map(toQuoteItem).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-    return { quote: toQuote(row), items, totals: quoteTotals(items) };
-  });
+  return (data ?? []).map(toQuoteWithItems);
+}
+
+const PAGE = 1000;
+
+// Alle organisationens tilbud med linjer (til sagsoversigten), hentet i sider; uden lange id-lister i URL'en.
+export async function getAllQuotesWithItems(orgId: string): Promise<QuoteWithItems[]> {
+  const quotes: QuoteWithItems[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await constructionDb()
+      .from("quotes")
+      .select(`${COLUMNS}, quote_items(${QUOTE_ITEM_COLUMNS})`)
+      .eq("org_id", orgId)
+      .order("created_at", { ascending: true })
+      .order("id")
+      .range(from, from + PAGE - 1);
+    if (error) throw new Error(`Kunne ikke hente tilbud: ${error.message}`);
+    quotes.push(...(data ?? []).map(toQuoteWithItems));
+    if ((data ?? []).length < PAGE) return quotes;
+  }
 }

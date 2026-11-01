@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="/css/chat.css">
   <link rel="stylesheet" href="/css/layout.css">
   <link rel="stylesheet" href="/css/reports.css">
+  <link rel="stylesheet" href="/css/projects.css">
   <link rel="stylesheet" href="/css/actions.css">
   <link rel="stylesheet" href="/css/documents.css">
   <link rel="stylesheet" href="/css/presentations.css">
@@ -34,6 +35,7 @@
 
       <nav class="nav-modules" aria-label="Moduler">
         <a class="nav-item" href="#chat" data-module="chat" title="Chat"><i data-lucide="message-square" aria-hidden="true"></i><span>Chat</span></a>
+        <a class="nav-item" href="#projects" data-module="projects" title="Sager"><i data-lucide="clipboard-list" aria-hidden="true"></i><span>Sager</span></a>
         <a class="nav-item" href="#actions" data-module="actions" title="Handlinger"><i data-lucide="zap" aria-hidden="true"></i><span>Handlinger</span></a>
         <a class="nav-item" href="#reports" data-module="reports" title="Rapporter"><i data-lucide="bar-chart-3" aria-hidden="true"></i><span>Rapporter</span></a>
         <a class="nav-item" href="#presentations" data-module="presentations" title="Præsentationer"><i data-lucide="presentation" aria-hidden="true"></i><span>Præsentationer</span></a>
@@ -91,12 +93,6 @@
             <span data-connector-logo="google" data-size="20"></span>
             <span><strong>Google</strong><small id="google-status">Tjekker…</small></span>
             <a class="connect-link" id="google-connect" href="/auth/google/login" hidden>Forbind</a>
-          </div>
-          <div class="connection">
-            <span class="connection-dot" id="github-dot" aria-hidden="true"></span>
-            <span data-connector-logo="github" data-size="20"></span>
-            <span><strong>GitHub</strong><small id="github-status">Tjekker…</small></span>
-            <a class="connect-link" id="github-connect" href="/auth/github/login" hidden>Forbind</a>
           </div>
           <div class="connection">
             <span class="connection-dot" id="economic-dot" aria-hidden="true"></span>
@@ -226,6 +222,7 @@
     </section>
 
     <!-- Øvrige moduler: indholdet bygges af deres init-funktion (reports.js osv.) første gang modulet vises. -->
+    <section class="module" id="module-projects" data-module="projects" aria-label="Sager" hidden></section>
     <section class="module" id="module-actions" data-module="actions" aria-label="Handlinger" hidden></section>
     <section class="module" id="module-reports" data-module="reports" aria-label="Rapporter" hidden></section>
     <section class="module" id="module-presentations" data-module="presentations" aria-label="Præsentationer" hidden></section>
@@ -257,6 +254,7 @@
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
   <script src="/js/common.js"></script>
   <script src="/js/connectors.js"></script>
+  <script src="/js/projects.js"></script>
   <script src="/js/reports.js"></script>
   <script src="/js/actions.js"></script>
   <script src="/js/documents.js"></script>

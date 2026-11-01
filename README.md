@@ -9,7 +9,7 @@ G&A er en multi-tenant webplatform og MCP-server. Brugerne forbinder deres egne 
 - **Chat** med streaming, tool use, samtalehistorik, bekræftelse af skrivende handlinger og artefakt-panel (præsentationer)
 - **MCP-server** på `/mcp` (stateless Streamable HTTP) med OAuth 2.1-login, så Claude.ai/Desktop kan bruge de samme tools
 - **Multi-tenant**: organisationer, roller (`platform_admin`, `org_admin`, `user`), org-specifik systemprompt, AI-konfiguration (model, max tokens, egen API-nøgle) og tema
-- **Moduler** i web-appen: Chat, Handlinger, Dokumenter (søgning på tværs), Præsentationer, Rapporter (tom indtil en datakilde for sager er på plads), Indstillinger/Admin
+- **Moduler** i web-appen: Chat, Sager (oversigt og detaljer med tilbud, faktiske tal og fakturaer), Handlinger, Rapporter (nøgletal for sager), Præsentationer, Dokumenter (søgning på tværs), Indstillinger/Admin (inkl. sync-status)
 - **Audit-log** over skrivende handlinger
 
 ## Connectors
@@ -21,7 +21,6 @@ G&A er en multi-tenant webplatform og MCP-server. Brugerne forbinder deres egne 
 | `economic/` | Kunder, fakturaer, varer, rykkere, kundeprofil | OAuth (e-conomic app) |
 | `dinero/` | Fakturaer, kontakter, produkter, saldobalance | API-nøgle fra brugerens Dinero |
 | `slack/` | Kanaler, søgning, beskeder | OAuth |
-| `github/` | Repos, issues, pull requests, kodesøgning | OAuth |
 | `sql/` | Kundens egen SQL Server (personlig eller delt i org) | Krypteret forbindelsesstreng |
 | `web/` | Læs websider og links | – |
 | `files/` | Analyse af uploadede filer (CSV, Excel, JSON, tekst) | – |
@@ -37,7 +36,7 @@ Hver connector følger mønstret `auth.ts` (forbindelse/tokens) + `tools.ts` (to
 ```
 src/
 ├── index.ts        Express-app: middleware, static, /health og routere
-├── api/            HTTP-routere (chat, mcp, settings, admin, org, account, artifacts, presentations, audit, search, connections, pages)
+├── api/            HTTP-routere (chat, mcp, projects, quotes, import, sync, settings, admin, org, account, artifacts, presentations, audit, search, connections, pages)
 ├── auth/           OAuth-server til MCP, sessions, magic link, e-mail-OTP, forbindelseslinks
 ├── tools/          Tool-registry, audit, artefakter, hurtighandlinger, forslag
 ├── connectors/     Integrationer (se tabellen ovenfor)
@@ -58,7 +57,7 @@ npm run dev            # tsx src/index.ts på http://localhost:3000
 
 `npm run build` kompilerer til `dist/`, og `npm start` kører den kompilerede kode. `npx tsc --noEmit` typechecker.
 
-Miljøvariablerne er beskrevet i [.env.example](.env.example): Supabase, Anthropic, sessionshemmelighed, krypteringsnøgle og OAuth-klienter til Microsoft, Google, Slack, GitHub, e-conomic og Dinero samt Resend til e-mail.
+Miljøvariablerne er beskrevet i [.env.example](.env.example): Supabase, Anthropic, sessionshemmelighed, krypteringsnøgle og OAuth-klienter til Microsoft, Google, Slack, e-conomic og Dinero samt Resend til e-mail.
 
 ## Database
 

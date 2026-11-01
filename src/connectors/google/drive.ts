@@ -4,6 +4,7 @@ import type { ConnectorTool } from "../../tools/types.js";
 import type { GoogleAuth } from "./auth.js";
 import { MAX_READ_BYTES, formatGraphTime, formatSize, isTextFile } from "../../lib/format.js";
 import { defineGoogleTool } from "./define.js";
+import { logWarning } from "../../lib/log.js";
 
 const driveIdInput = z.string().min(1).max(200).regex(/^[\w-]+$/, "Ugyldigt id");
 
@@ -97,8 +98,9 @@ export async function searchGoogleDrive(auth: GoogleAuth, { query, maxResults }:
       try {
         const { data: parent } = await drive.files.get({ fileId: id, fields: "name", supportsAllDrives: true });
         if (parent.name) parentNames.set(id, parent.name);
-      } catch {
+      } catch (err) {
         // Forælderen kan være delt uden adgang; filen vises uden mappe.
+        logWarning("Google Drive: mappenavn kunne ikke hentes", err);
       }
     }),
   );

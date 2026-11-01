@@ -35,6 +35,7 @@ export function decodeText(buffer: Buffer): string {
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(buffer).replace(/^﻿/, "");
   } catch {
+    // Ikke gyldig UTF-8: forventet for Windows-1252-filer, som så dekodes sådan (ikke en fejl).
     return new TextDecoder("windows-1252").decode(buffer);
   }
 }

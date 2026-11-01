@@ -280,6 +280,20 @@ button.link-button {
 .connection-state.on { color: var(--accent-text); }
 .connection-state.on::before { background: var(--accent); }
 
+/* Datasynkronisering (under Forbindelser): én række pr. regnskabssystem. */
+.sync-card { margin-top: 20px; }
+.sync-list { display: grid; gap: 8px; }
+.sync-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; }
+.sync-info { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.sync-info small { color: var(--muted); font-size: 13px; }
+.sync-info .sync-error { color: var(--danger-text); }
+.sync-state { display: inline-flex; flex: none; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.sync-state::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+.sync-state.completed::before { background: #16a34a; }
+.sync-state.failed { color: var(--danger-text); }
+.sync-state.failed::before { background: var(--danger); }
+.sync-note { margin: 12px 0 0; color: var(--muted); font-size: 13px; }
+
 /* ---------- Valg (tema, tier, toggles) ---------- */
 .choice-group, .toggles { display: grid; gap: 8px; }
 .choice-group legend, .toggles legend { margin-bottom: 6px; color: var(--muted); font-size: 13px; font-weight: 500; }

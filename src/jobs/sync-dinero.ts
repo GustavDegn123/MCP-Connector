@@ -69,7 +69,7 @@ async function syncProducts(orgId: string, client: DineroClient): Promise<number
 // Listen har ikke fakturalinjerne; de kræver ét kald pr. faktura (Dinero tillader 60 kald i minuttet).
 // Derfor hentes detaljerne kun for nye fakturaer, kladder (kan ændres frit) og fakturaer, hvor status, beløb eller datoer
 // har ændret sig siden sidste sync. Uændrede fakturaer beholder deres gemte linjer.
-function needsDetails(item: InvoiceListItem, existing: SyncedInvoiceData | undefined): boolean {
+export function needsDetails(item: InvoiceListItem, existing: SyncedInvoiceData | undefined): boolean {
   if (!existing || existing.lines == null) return true;
   if (item.Status === "Draft") return true;
   return (

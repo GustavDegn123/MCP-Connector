@@ -8,6 +8,7 @@ import { sendGmail, sendGmailSchema } from "../google/gmail.js";
 import { getGoogleTokens, withGoogleClient } from "../google/auth.js";
 import { createEconomicClient, ECONOMIC_NOT_CONNECTED, type EconomicClient, economicError, getEconomicTokens, MAX_PAGE_SIZE } from "./auth.js";
 import { daysOverdue } from "./overview.js";
+import { logWarning, warnOnFailure } from "../../lib/log.js";
 
 export const TONES = ["venlig", "bestemt", "sidste_varsel"] as const;
 
@@ -185,7 +186,7 @@ export async function buildPaymentReminder(client: EconomicClient, args: Payment
       sort: "date",
     }),
     // Firma- og bankoplysninger er pænt at have med, men mailen kan sendes uden.
-    client.get<Self>("/self").catch(() => undefined),
+    warnOnFailure(client.get<Self>("/self"), "e-conomic: firmaoplysninger til rykkeren kunne ikke hentes", undefined),
   ]);
 
   let invoices = overdue.collection.filter((i) => (i.remainder ?? 0) > 0);
@@ -306,6 +307,7 @@ export async function preparePaymentReminder(input: unknown, ctx: ToolContext): 
       details: { from: SENDER_NAMES[sender], customer: reminder.customerName, to: reminder.to, subject: reminder.subject, body: reminder.body },
     };
   } catch (err) {
+    logWarning("Betalingspåmindelse kunne ikke forberedes", err);
     const mapped = economicError(err);
     return { kind: "answer", result: mapped instanceof Error ? mapped.message : String(mapped), isError: true };
   }

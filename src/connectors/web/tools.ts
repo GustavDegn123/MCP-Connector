@@ -53,6 +53,7 @@ export async function searchWebpageLinks(_userId: string, { url, filter }: z.out
     try {
       absolute = new URL(href, page.url);
     } catch {
+      // Ugyldigt href i siden (forventet i rigtige sider): linket springes over.
       return;
     }
     if (absolute.protocol !== "http:" && absolute.protocol !== "https:") return; // mailto:, javascript: osv.

@@ -12,22 +12,19 @@ import { googleContactsTools } from "../google/contacts.js";
 import { searchGoogleEventsBetween } from "../google/calendar.js";
 import { withGoogleClient } from "../google/auth.js";
 import { slackTools } from "../slack/tools.js";
-import { searchIssues } from "../github/tools.js";
-import { withGitHubToken } from "../github/auth.js";
 import { createEconomicClient, escapeFilterValue, getEconomicTokens } from "../economic/auth.js";
 import { type CustomerSummary, formatDkk, formatEconomicDate, loadCustomerSummary } from "../economic/customer-summary.js";
 
 // search_everywhere: søger på tværs af brugerens forbundne systemer og samler resultaterne i ét overblik.
 // Genbruger de eksisterende tools (og deres auth/org-tjek), så ingen API-kald er duplikeret her.
 
-const SYSTEMS = ["economic", "outlook", "google", "slack", "github"] as const;
+const SYSTEMS = ["economic", "outlook", "google", "slack"] as const;
 
 export const SYSTEM_NAMES: Record<SystemKey, string> = {
   economic: "e-conomic",
   outlook: "Microsoft 365",
   google: "Google Workspace",
   slack: "Slack",
-  github: "GitHub",
 };
 
 const TIMEFRAMES = { week: 7, month: 30, "3months": 90, year: 365, all: undefined } as const;
@@ -44,7 +41,6 @@ const ALL_CALENDAR_DAYS = 730;
 const SEARCH_TIMEOUT_MS = 10_000;
 const MAX_ITEMS = 10;
 const MAX_CONTACTS = 5;
-const MAX_GITHUB = 5;
 const MAX_CUSTOMERS = 2;
 const MIN_QUERY_LENGTH = 3;
 
@@ -53,9 +49,9 @@ export type SystemKey = (typeof SYSTEMS)[number];
 export const searchEverywhereSchema = z.object({
   query: z.string().trim().min(1).max(200).describe("Søgeord: kundenavn, person, projektnavn eller emne"),
   timeframe: z.enum(["week", "month", "3months", "year", "all"]).default("3months")
-    .describe("Tidsrum for mails, møder, Slack og GitHub (default 3months)"),
+    .describe("Tidsrum for mails, møder og Slack (default 3months)"),
   systems: z.array(z.enum(SYSTEMS)).min(1).optional()
-    .describe("Begræns til bestemte systemer: economic, outlook, google, slack, github. Udelad for at søge i alle"),
+    .describe("Begræns til bestemte systemer: economic, outlook, google, slack. Udelad for at søge i alle"),
 });
 
 // --- Resultattyper ---
@@ -66,7 +62,6 @@ export interface CalendarEvent { source: string; start?: string; end?: string; a
 export interface DriveFile { source: string; name: string; modified?: string; folder?: boolean; url?: string }
 export interface Contact { source: string; name?: string; email?: string; company?: string }
 export interface SlackMessage { channel?: string; time?: string; text: string; url?: string }
-export interface GitHubItem { type: string; repo?: string; number: number; title: string; state: string; updated?: string; url?: string }
 export interface EconomicResult { summaries: CustomerSummary[]; otherMatches: string[] }
 
 export interface Results {
@@ -76,7 +71,6 @@ export interface Results {
   files: DriveFile[];
   contacts: Contact[];
   slack: SlackMessage[];
-  github: GitHubItem[];
 }
 
 // En delsøgning: hvilket system den hører til, hvad den hedder i fejlbeskeder, og hvordan den lægger sine fund i results.
@@ -268,13 +262,6 @@ function buildSearches(ctx: ToolContext, systems: SystemKey[], query: string, da
     return found.length;
   });
 
-  add("github", "issues og pull requests", async () => {
-    const data = parseToolOutput(await withGitHubToken(ctx.userId, (token) => searchIssues(token, { query, since, limit: MAX_GITHUB })));
-    const found: GitHubItem[] = data?.results ?? [];
-    results.github.push(...found);
-    return found.length;
-  });
-
   return searches;
 }
 
@@ -340,7 +327,7 @@ function formatResults(
 ): string {
   const total =
     (results.economic ? results.economic.summaries.length + results.economic.otherMatches.length : 0) +
-    results.emails.length + results.events.length + results.files.length + results.contacts.length + results.slack.length + results.github.length;
+    results.emails.length + results.events.length + results.files.length + results.contacts.length + results.slack.length;
   const names = searched.map((s) => SYSTEM_NAMES[s]);
   const next = nextMeeting(results.events);
   const lines = [
@@ -379,10 +366,6 @@ function formatResults(
 
   section("SLACK", results.slack.map((m) => `${m.channel ?? "(kanal)"} ${m.time ?? ""}: ${m.text}`));
 
-  section("GITHUB", results.github.map((g) =>
-    `${g.repo ?? ""}#${g.number} (${g.type}, ${g.state === "open" ? "åben" : "lukket"}): ${g.title}${g.updated ? ` – opdateret ${g.updated}` : ""}`,
-  ));
-
   if (status.empty.length) lines.push(`Systemer uden resultater: ${status.empty.map((s) => SYSTEM_NAMES[s]).join(", ")}`);
   if (status.failed.length) lines.push(`Søgninger der fejlede: ${status.failed.join("; ")}`);
   if (status.notConnected.length) lines.push(`Systemer ikke tilsluttet: ${status.notConnected.map((s) => SYSTEM_NAMES[s]).join(", ")}`);
@@ -415,7 +398,6 @@ export async function collectEverywhere(ctx: ToolContext, { query, timeframe, sy
     outlook: Boolean(status?.outlook),
     google: Boolean(status?.google.connected),
     slack: Boolean(status?.slack.connected),
-    github: Boolean(status?.github.connected),
   };
   const available = SYSTEMS.filter((s) => enabled.includes(s) && connected[s]);
   const disabled = SYSTEMS.filter((s) => !enabled.includes(s));
@@ -429,7 +411,7 @@ export async function collectEverywhere(ctx: ToolContext, { query, timeframe, sy
     return { kind: "message", text: `Ingen af de valgte systemer (${systems!.map((s) => SYSTEM_NAMES[s]).join(", ")}) er forbundet. Forbundne systemer: ${available.map((s) => SYSTEM_NAMES[s]).join(", ")}.` };
   }
 
-  const results: Results = { emails: [], events: [], files: [], contacts: [], slack: [], github: [] };
+  const results: Results = { emails: [], events: [], files: [], contacts: [], slack: [] };
   const searches = buildSearches(ctx, searched, query, TIMEFRAMES[timeframe], results);
   const settled = await Promise.allSettled(searches.map((s) => withTimeout(s.run(), SEARCH_TIMEOUT_MS)));
 

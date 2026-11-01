@@ -61,7 +61,8 @@ form.addEventListener("submit", async (event) => {
     } else {
       showNotice("error", data.message || `Noget gik galt (${res.status}). Prøv igen.`);
     }
-  } catch {
+  } catch (err) {
+    console.warn("Login-kode kunne ikke sendes:", err);
     showNotice("error", "Kunne ikke få forbindelse til serveren. Prøv igen.");
   } finally {
     submit.disabled = false;
@@ -95,7 +96,8 @@ codeForm.addEventListener("submit", async (event) => {
     } else {
       codeInput.select();
     }
-  } catch {
+  } catch (err) {
+    console.warn("Login-kode kunne ikke verificeres:", err);
     showNotice("error", "Kunne ikke få forbindelse til serveren. Prøv igen.");
   } finally {
     if (!redirecting) {

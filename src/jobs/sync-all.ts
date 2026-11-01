@@ -4,6 +4,7 @@ import { listOrgIdsWithConnection } from "../db/supabase.js";
 import { syncDinero } from "./sync-dinero.js";
 import { syncEconomic } from "./sync-economic.js";
 import type { ConnectorSyncResult } from "./sync-entities.js";
+import { warnOnFailure } from "../lib/log.js";
 
 // Sync af alle organisationers regnskabssystemer. Primær trigger er POST /api/sync/trigger (api/sync.ts); scheduleren
 // (jobs/scheduler.ts) er fallback. Organisationerne synkroniseres én ad gangen, så kaldene holder sig under API'ernes rate limits,
@@ -41,7 +42,7 @@ function logConnector(label: string, result: ConnectorSyncResult): void {
 // Én organisation: Dinero og e-conomic (hvis forbundet), derefter automatisk kobling af nye fakturaer til sager.
 // Kaster aldrig; fejl står i resultatet.
 export async function syncOrganization(orgId: string, connectors: { dinero: boolean; economic: boolean }): Promise<OrgSyncResult> {
-  const org = await getOrganization(orgId).catch(() => null);
+  const org = await warnOnFailure(getOrganization(orgId), "Sync: organisationens navn kunne ikke hentes", null);
   const result: OrgSyncResult = { orgId, orgName: org?.name ?? null, dinero: null, economic: null, autoLinked: null, warnings: [] };
   const label = org ? `${org.name} (${orgId})` : orgId;
   log(`Started for org ${label}`);

@@ -6,6 +6,7 @@ import { getProject, type Project } from "../db/projects.js";
 import { estimatedLineTotal } from "../db/quote-items.js";
 import { getQuoteWithItems, quotedPrice, type QuoteWithItems } from "../db/quotes.js";
 import { DEFAULT_TIME_ZONE, formatDKK } from "./format.js";
+import { logWarning, warnOnFailure } from "../lib/log.js";
 
 // Tilbud som PDF (A4) til at sende til kunden: header med logo og firmaoplysninger, kunde, sag, linjeposter,
 // totaler med moms og en footer med betingelser og firmaets CVR, bank og kontaktinfo.
@@ -74,7 +75,7 @@ async function loadQuotePdfData(quoteId: string, orgId: string): Promise<QuotePd
     getTheme(orgId),
   ]);
   // Logoet er pynt: mangler det eller fejler hentningen, laves PDF'en uden.
-  const logo = await downloadOrgLogo(orgId, theme.logoUrl).catch(() => null);
+  const logo = await warnOnFailure(downloadOrgLogo(orgId, theme.logoUrl), "Tilbuds-PDF: logoet kunne ikke hentes, PDF'en laves uden", null);
   return {
     quote,
     project,
@@ -122,8 +123,9 @@ export function renderQuotePdf({ quote: quoteWithItems, project, customer, compa
     try {
       doc.image(logo, left, headerTop, { fit: [160, 60] });
       logoBottom = headerTop + 60;
-    } catch {
+    } catch (err) {
       // Et logo, pdfkit ikke kan læse, udelades.
+      logWarning("Tilbuds-PDF: logoet kunne ikke indsættes", err);
     }
   }
   const companyLines = [theme.companyAddress?.trim(), theme.companyCvr?.trim() ? `CVR ${theme.companyCvr.trim()}` : undefined].filter(Boolean) as string[];

@@ -15,6 +15,7 @@ import {
   withEconomicClient,
 } from "./auth.js";
 import type { BookedInvoice, Contact, Customer, DraftInvoice, InvoiceLine, PaymentTerms, Product } from "./api.js";
+import { logWarning, warnOnFailure } from "../../lib/log.js";
 
 const pageFields = {
   pagesize: z.number().int().min(1).max(MAX_PAGE_SIZE).default(DEFAULT_PAGE_SIZE).describe(`Antal pr. side (max ${MAX_PAGE_SIZE})`),
@@ -145,8 +146,8 @@ export async function getCustomer(userId: string, { customerNumber }: z.output<t
     const customer = await client.get<Customer>(`/customers/${customerNumber}`);
     // Betalingsbetingelsens navn og kontaktpersoner er separate ressourcer; kunden vises også, hvis de fejler.
     const [terms, contacts] = await Promise.all([
-      client.get<PaymentTerms>(`/payment-terms/${customer.paymentTerms.paymentTermsNumber}`).catch(() => undefined),
-      client.getPage<Contact>(`/customers/${customerNumber}/contacts`, { pagesize: 50 }).catch(() => undefined),
+      warnOnFailure(client.get<PaymentTerms>(`/payment-terms/${customer.paymentTerms.paymentTermsNumber}`), "e-conomic: ekstra kundeoplysninger kunne ikke hentes", undefined),
+      warnOnFailure(client.getPage<Contact>(`/customers/${customerNumber}/contacts`, { pagesize: 50 }), "e-conomic: ekstra kundeoplysninger kunne ikke hentes", undefined),
     ]);
     return json({
       customerNumber: customer.customerNumber,
@@ -362,7 +363,8 @@ export async function economicCustomerName(userId: string, customerNumber: numbe
     const tokens = await getEconomicTokens(userId);
     if (!tokens) return undefined;
     return (await createEconomicClient(tokens).get<Customer>(`/customers/${customerNumber}`)).name;
-  } catch {
+  } catch (err) {
+    logWarning("e-conomic: kundenavn til bekræftelseskortet kunne ikke hentes", err);
     return undefined;
   }
 }
@@ -377,7 +379,8 @@ export async function economicDraftSummary(
     if (!tokens) return undefined;
     const draft = await createEconomicClient(tokens).get<DraftInvoice>(`/invoices/drafts/${draftInvoiceNumber}`);
     return { customer: draft.recipient?.name, date: draft.date, currency: draft.currency, grossAmount: draft.grossAmount };
-  } catch {
+  } catch (err) {
+    logWarning("e-conomic: fakturakladde til bekræftelseskortet kunne ikke hentes", err);
     return undefined;
   }
 }

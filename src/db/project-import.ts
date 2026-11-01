@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { normalizeCustomerName } from "../lib/parse.js";
 import { constructionDb } from "./supabase.js";
 import { COMPLETED_STATUS } from "./projects.js";
 
@@ -49,8 +50,8 @@ const BATCH = 500;
 const DELETE_BATCH = 200;
 const PAGE = 1000;
 
-// Kunder dedupliceres på navn uden mellemrum i enderne og uden forskel på store og små bogstaver.
-export const customerKey = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
+// Kunder dedupliceres på navn som ved auto-kobling af fakturaer: uden selskabsform, tegnsætning og forskel på store og små bogstaver.
+export const customerKey = (name: string) => normalizeCustomerName(name);
 const addressKey = (address: string) => address.trim().replace(/\s+/g, " ").toLowerCase();
 
 async function allRows(table: "customers" | "projects", columns: string, orgId: string): Promise<any[]> {

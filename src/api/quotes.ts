@@ -1,18 +1,17 @@
 import { Router } from "express";
 import * as z from "zod/v4";
-import { requireSession } from "../auth/session.js";
-import type { User } from "../db/users.js";
+import { requireOrg } from "../auth/session.js";
 import { buildQuotePdf } from "../lib/quote-pdf.js";
 
 // Tilbud som PDF til download. PDF'en laves ved hvert kald ud fra tilbuddets aktuelle indhold, så den aldrig er forældet.
 // Kun tilbud i den indloggede brugers egen organisation findes; andre giver 404 ligesom et ukendt id.
 export const quotesRouter = Router();
 
-quotesRouter.get("/api/quotes/:id/pdf", requireSession, async (req, res, next) => {
+quotesRouter.get("/api/quotes/:id/pdf", requireOrg("Tilbud"), async (req, res, next) => {
   try {
-    const orgId = (res.locals.user as User).orgId;
+    const orgId = res.locals.orgId as string;
     const id = z.uuid().safeParse(req.params.id);
-    if (!orgId || !id.success) return void res.status(404).json({ error: "Tilbuddet findes ikke." });
+    if (!id.success) return void res.status(404).json({ error: "Tilbuddet findes ikke." });
     const pdf = await buildQuotePdf(id.data, orgId);
     if (!pdf) return void res.status(404).json({ error: "Tilbuddet findes ikke." });
     res.set({

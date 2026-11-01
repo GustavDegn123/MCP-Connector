@@ -8,6 +8,7 @@ import { SERVER_URL } from "../../lib/env.js";
 import { getTheme } from "../../db/organizations.js";
 import { deletePresentationsBefore, savePresentation } from "../../db/presentations.js";
 import { getUserByEmail } from "../../db/users.js";
+import { warnOnFailure } from "../../lib/log.js";
 
 // generate_presentation: AI'en beslutter indholdet og sender strukturerede slides; toolet laver kun PowerPoint-filen.
 // Filerne gemmes i Supabase Storage (db/presentations.ts) og serveres af api/presentations.ts, som kræver login og kun giver ejeren adgang.
@@ -393,7 +394,7 @@ export async function generatePresentation(userId: string, input: PresentationIn
   const day = new Intl.DateTimeFormat("sv-SE", { timeZone: DEFAULT_TIME_ZONE }).format(now);
   const fileName = `${day}-${slugify(input.title)}-${randomBytes(4).toString("hex")}.pptx`;
   // Orgens farver og navn fra temaet; uden tema bruges platformens standard.
-  const org: OrgStyle = user.orgId ? await getTheme(user.orgId).catch(() => ({})) : {};
+  const org: OrgStyle = user.orgId ? await warnOnFailure(getTheme(user.orgId), "Præsentation: organisationens tema kunne ikke hentes; standardfarver bruges", {}) : {};
   const { buffer, slideCount, company } = await buildPresentation(input, now, org);
   await savePresentation({ id: user.id, email: user.email, orgId: user.orgId }, { fileName, title: input.title, slideCount, buffer });
   // Oprydning må ikke få værktøjet til at fejle.

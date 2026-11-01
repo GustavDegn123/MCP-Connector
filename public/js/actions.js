@@ -1,10 +1,40 @@
-// Handlinger-modulet: en kø med foreslåede, igangværende og afsluttede handlinger.
-// Foreslåede er faste forslag (SUGGESTED_ACTIONS); "Kør" åbner chatten med en forudfyldt besked, så det rigtige tool kører
-// med bekræftelse og audit-log. Igangværende er mock-data til demoen;
-// afsluttede hentes fra audit-loggen (/api/audit). navigation.js kalder initActions(section) første gang modulet vises.
+// Handlinger-modulet: foreslåede handlinger, igangværende sager og afsluttede handlinger.
+// Foreslåede er faste forslag (SUGGESTED_ACTIONS); knappen åbner chatten med en forudfyldt besked, så det rigtige tool kører
+// med bekræftelse og audit-log. Igangværende er sager med status i gang (/api/projects), afsluttede kommer fra audit-loggen
+// (/api/audit). navigation.js kalder initActions(section) første gang modulet vises; listerne hentes igen ved hvert besøg.
 
 // Foreslåede handlinger til en håndværkervirksomhed. Hver prompt kører i chatten med de systemer, brugeren har forbundet.
 const SUGGESTED_ACTIONS = [
+  {
+    id: "unbilled",
+    title: "Tjek ufaktureret arbejde",
+    description: "Find sager, der er udført eller i gang, men ikke faktureret endnu, med beløb.",
+    icon: "receipt",
+    category: "Fakturering",
+    source: "construction",
+    button: "Tjek",
+    prompt: "Er der noget, jeg mangler at fakturere?",
+  },
+  {
+    id: "revenue",
+    title: "Se omsætningsoverblik",
+    description: "Omsætning, betalte og forfaldne fakturaer og penge til gode fra dit regnskabssystem.",
+    icon: "bar-chart-3",
+    category: "Økonomi",
+    source: null,
+    button: "Vis",
+    prompt: "Vis mit omsætningsoverblik for i år, og hvor mange penge jeg har til gode.",
+  },
+  {
+    id: "import",
+    title: "Importér historiske sager",
+    description: "Upload et Excel-ark med tidligere sager, så tilbud kan bygge på jeres egne priser og timer.",
+    icon: "upload",
+    category: "Sager",
+    source: "construction",
+    button: "Importér",
+    prompt: "Jeg vil importere mine historiske sager fra en Excel-fil.",
+  },
   {
     id: "reminders",
     title: "Tjek forfaldne fakturaer",
@@ -47,26 +77,11 @@ const SUGGESTED_ACTIONS = [
   },
 ];
 
-// Starttidspunkter regnes fra sideindlæsningen, så "startet for 2 min siden" passer under demoen.
-const RUNNING_ACTIONS = [
-  { id: "contact-sync", title: "Synkroniserer kontaktdata fra Outlook → e-conomic", icon: "refresh-cw", progress: 67, startedAt: Date.now() - 2 * 60_000 },
-  { id: "case-summary", title: "Samler timer og materialer til fakturakladde", icon: "clipboard-list", progress: null, startedAt: Date.now() - 45_000 },
-];
-
-// Vises kun, hvis audit-loggen ikke kan hentes eller er tom.
-const EXAMPLE_COMPLETED = [
-  { description: "Sendt rykkermail til Hansen Tømrer & Snedker ApS", toolName: "send_payment_reminder", connector: "economic", createdAt: "2026-10-13T14:32:00+02:00", confirmed: true },
-  { description: "Oprettet udkast til faktura #1042 (badeværelse, Vestergade)", toolName: "create_draft_invoice", connector: "economic", createdAt: "2026-10-13T11:05:00+02:00", confirmed: true },
-  { description: "Booket besigtigelse hos kunde i Viby J", toolName: "create_event", connector: "outlook", createdAt: "2026-10-12T10:20:00+02:00", confirmed: true },
-  { description: "Sendt tilbud på tagrenovering til familien Holm", toolName: "send_message", connector: "outlook", createdAt: "2026-10-11T09:14:00+02:00", confirmed: true },
-  { description: "Oprettet kontakt: Jensen VVS ApS", toolName: "dinero_create_contact", connector: "dinero", createdAt: "2026-10-10T15:02:00+02:00", confirmed: true },
-];
-
 function initActions(section) {
   const el = (tag, className, text) => {
     const node = document.createElement(tag);
     if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
+    if (text !== undefined && text !== null) node.textContent = text;
     return node;
   };
   const icon = (name, className = "") => {
@@ -81,6 +96,7 @@ function initActions(section) {
     else badge.append("Platform");
     return badge;
   };
+  const brandName = () => document.getElementById("brand-name").textContent;
 
   section.classList.add("module-actions");
   section.innerHTML = `
@@ -93,31 +109,24 @@ function initActions(section) {
     <div class="module-scroll actions-page">
       <div class="actions-head">
         <h2 class="actions-title">Handlinger</h2>
-        <p class="actions-subtitle">Opgaver, automatiseringer og agenter</p>
+        <p class="actions-subtitle">Forslag, igangværende sager og udførte handlinger</p>
       </div>
       <div class="action-board">
         <section class="action-col" aria-labelledby="col-suggested"><header><h3 id="col-suggested">Foreslåede</h3><span class="action-count"></span></header><ul class="action-list" data-list="suggested"></ul></section>
         <section class="action-col" aria-labelledby="col-running"><header><h3 id="col-running">Igangværende</h3><span class="action-count"></span></header><ul class="action-list" data-list="running"></ul></section>
-        <section class="action-col" aria-labelledby="col-done"><header><h3 id="col-done">Afsluttede</h3><span class="action-count"></span></header><ul class="action-list" data-list="done"></ul><p class="action-note" hidden></p></section>
+        <section class="action-col" aria-labelledby="col-done"><header><h3 id="col-done">Afsluttede</h3><span class="action-count"></span></header><ul class="action-list" data-list="done"></ul></section>
       </div>
     </div>`;
 
   const list = (name) => section.querySelector(`[data-list="${name}"]`);
-  // null = henter endnu
-  const suggested = SUGGESTED_ACTIONS;
-  const running = RUNNING_ACTIONS.map((a) => ({ ...a }));
-  let completed = [];
 
   function setCount(name, count) {
-    list(name).closest(".action-col").querySelector(".action-count").textContent = String(count);
+    list(name).closest(".action-col").querySelector(".action-count").textContent = count === null ? "" : String(count);
   }
 
-  function relativeTime(ms) {
-    const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
-    if (s < 10) return "lige nu";
-    if (s < 60) return `${s} sek siden`;
-    const m = Math.round(s / 60);
-    return m < 60 ? `${m} min siden` : `${Math.round(m / 60)} t siden`;
+  function showMessage(name, text) {
+    list(name).replaceChildren(el("li", "action-empty", text));
+    setCount(name, null);
   }
 
   // "13. okt kl. 14:32"
@@ -127,11 +136,20 @@ function initActions(section) {
     return `${p.day}. ${p.month.replace(".", "")} kl. ${p.hour}:${p.minute}`;
   }
 
+  async function getJson(url) {
+    const res = await fetch(url);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Kunne ikke hentes (${res.status}).`);
+    return data;
+  }
+
   // ---------- Foreslåede ----------
 
+  // Knappen åbner en ny samtale med beskeden klar i feltet; chatten kører de rigtige tools, beder om bekræftelse
+  // før skrivende handlinger (fx rykkere) og logger dem i audit-loggen, så de dukker op under Afsluttede.
   function renderSuggested() {
     list("suggested").replaceChildren(
-      ...suggested.map((action) => {
+      ...SUGGESTED_ACTIONS.map((action) => {
         const li = el("li", "action-card");
         const tile = el("span", "action-icon");
         tile.append(icon(action.icon));
@@ -142,119 +160,88 @@ function initActions(section) {
         const button = el("button", "button action-run", action.button);
         button.type = "button";
         button.title = "Åbner chatten med beskeden klar til at sende";
-        button.addEventListener("click", () => run(action));
+        button.addEventListener("click", () => draftInChat(action.prompt));
         const foot = el("div", "action-foot");
         foot.append(button);
         li.append(tile, body, foot);
         return li;
       }),
     );
-    if (!suggested.length) list("suggested").append(el("li", "action-empty", "Ingen forslag lige nu."));
-    setCount("suggested", suggested.length);
+    setCount("suggested", SUGGESTED_ACTIONS.length);
     renderIcons();
   }
 
-  // "Kør" åbner en ny samtale med beskeden klar i feltet; chatten kører de rigtige tools, beder om bekræftelse
-  // før skrivende handlinger (fx rykkere) og logger dem i audit-loggen, så de dukker op under Afsluttede.
-  function run(action) {
-    draftInChat(action.prompt);
-  }
+  // ---------- Igangværende: sager med status i gang ----------
 
-  // ---------- Igangværende ----------
-
-  function renderRunning() {
+  async function loadRunning() {
+    showMessage("running", "Henter…");
+    let projects;
+    try {
+      ({ projects } = await getJson("/api/projects?status=i_gang&sort=createdAt&order=asc"));
+    } catch (err) {
+      console.warn("Igangværende sager kunne ikke hentes:", err);
+      return showMessage("running", err.message || "Igangværende sager kunne ikke hentes.");
+    }
+    if (!projects.length) return showMessage("running", "Ingen igangværende handlinger.");
     list("running").replaceChildren(
-      ...running.map((job) => {
-        const li = el("li", "action-card is-running");
-        li.dataset.job = job.id;
+      ...projects.map((p) => {
+        const li = el("li");
+        const card = el("a", "action-card action-link");
+        card.href = `#projects/${p.id}`;
         const tile = el("span", "action-icon");
-        tile.append(icon(job.icon));
+        tile.append(icon("hammer"));
         const body = el("div", "action-body");
-        const status = el("div", "action-status");
-        if (job.progress === null) {
-          status.append(icon("loader-2", "spin"), el("span", "", "Arbejder…"));
-        } else {
-          const bar = el("span", "action-progress");
-          bar.setAttribute("role", "progressbar");
-          bar.setAttribute("aria-valuemin", "0");
-          bar.setAttribute("aria-valuemax", "100");
-          bar.setAttribute("aria-valuenow", String(job.progress));
-          const fill = el("span", "action-progress-fill");
-          fill.style.width = `${job.progress}%`;
-          bar.append(fill);
-          status.append(bar, el("span", "action-percent", `${job.progress} %`));
-        }
-        const started = el("p", "action-started", `Startet ${relativeTime(job.startedAt)}`);
-        started.dataset.startedAt = String(job.startedAt);
-        body.append(el("h4", "action-title", job.title), status, started);
-        li.append(tile, body);
+        const meta = el("div", "action-meta");
+        meta.append(el("span", "action-category", p.customer?.name || "Ingen kunde"), el("span", "", `Oprettet ${ProjectUi.date(p.createdAt)}`));
+        const details = [p.quote ? ProjectUi.dkk(p.quote.amount) : null, p.deadline ? `deadline ${ProjectUi.date(p.deadline)}` : null].filter(Boolean).join(" · ");
+        body.append(el("h4", "action-title", p.title), details ? el("p", "action-desc", details) : "", meta);
+        card.append(tile, body);
+        li.append(card);
         return li;
       }),
     );
-    if (!running.length) list("running").append(el("li", "action-empty", "Ingen handlinger kører lige nu."));
-    setCount("running", running.length);
+    setCount("running", projects.length);
     renderIcons();
   }
 
-  // Procent og "startet for …" holdes opdateret uden at bygge kortene om.
-  setInterval(() => {
-    for (const p of list("running").querySelectorAll(".action-started")) p.textContent = `Startet ${relativeTime(Number(p.dataset.startedAt))}`;
-    for (const job of running) {
-      const percent = list("running").querySelector(`[data-job="${job.id}"] .action-percent`);
-      if (percent && job.progress !== null) percent.textContent = `${job.progress} %`;
+  // ---------- Afsluttede: audit-loggen ----------
+
+  async function loadCompleted() {
+    showMessage("done", "Henter…");
+    let entries;
+    try {
+      ({ entries } = await getJson("/api/audit?limit=20"));
+    } catch (err) {
+      console.warn("Afsluttede handlinger kunne ikke hentes:", err);
+      return showMessage("done", err.message || "Afsluttede handlinger kunne ikke hentes.");
     }
-  }, 1000);
-
-  // ---------- Afsluttede ----------
-
-  function renderCompleted() {
-    const items = completed;
+    if (!Array.isArray(entries) || !entries.length) return showMessage("done", "Ingen afsluttede handlinger endnu.");
     list("done").replaceChildren(
-      ...items.map((entry) => {
+      ...entries.map((entry) => {
         const li = el("li", "action-row");
         const check = el("span", "action-check");
         check.append(icon("check"));
         const body = el("div", "action-body");
         const meta = el("div", "action-meta");
         meta.append(el("time", "action-time", formatDone(entry.createdAt)), sourceBadge(entry.connector));
-        const name = el("p", "action-tool", entry.toolName);
-        body.append(el("h4", "action-title", entry.description), meta);
+        body.append(el("h4", "action-title", entry.description), meta, el("p", "action-tool", entry.toolName));
         const status = el("span", `action-badge ${entry.confirmed ? "confirmed" : "auto"}`, entry.confirmed ? "Godkendt" : "Automatisk");
         status.title = entry.confirmed ? "Godkendt af brugeren før udførelse" : "Udført uden særskilt godkendelse";
-        body.append(name);
         li.append(check, body, status);
         return li;
       }),
     );
-    if (!items.length) list("done").append(el("li", "action-empty", "Henter…"));
-    setCount("done", items.length);
+    setCount("done", entries.length);
     renderIcons();
   }
 
-  async function loadCompleted() {
-    const note = section.querySelector(".action-note");
-    try {
-      const res = await fetch("/api/audit?limit=20");
-      if (!res.ok) throw new Error();
-      const { entries } = await res.json();
-      if (!Array.isArray(entries) || !entries.length) throw new Error("tom");
-      completed = entries;
-      note.hidden = true;
-    } catch {
-      completed = EXAMPLE_COMPLETED;
-      note.textContent = "Viser eksempler – der er ingen registrerede handlinger at vise endnu.";
-      note.hidden = false;
-    }
-    renderCompleted();
-  }
-
+  // navigation.js sender modulechange lige efter init og ved hvert skift hertil.
   document.addEventListener("modulechange", (event) => {
-    if (event.detail.module === "actions") document.title = `Handlinger · ${document.getElementById("brand-name").textContent}`;
+    if (event.detail.module !== "actions") return;
+    document.title = `Handlinger · ${brandName()}`;
+    loadRunning();
+    loadCompleted();
   });
-  document.title = `Handlinger · ${document.getElementById("brand-name").textContent}`;
 
   renderSuggested();
-  renderRunning();
-  renderCompleted();
-  loadCompleted();
 }

@@ -2,6 +2,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { getEconomicConnection, upsertEconomicConnection } from "../../db/supabase.js";
 import { decryptSecret, encryptSecret } from "../../lib/encryption.js";
 import { requireEnv, SERVER_URL } from "../../lib/env.js";
+import { logWarning } from "../../lib/log.js";
 export { encryptSecret } from "../../lib/encryption.js";
 
 export const ECONOMIC_NOT_CONNECTED = "Ingen e-conomic-forbindelse. Forbind e-conomic via Forbindelser i topmenuen, eller brug connect_service for at få et forbindelseslink.";
@@ -67,7 +68,9 @@ export function verifyEconomicState(value: unknown): EconomicState | null {
   try {
     const data = JSON.parse(Buffer.from(payload, "base64url").toString()) as EconomicState;
     return typeof data.userId === "string" && data.exp > Date.now() ? data : null;
-  } catch {
+  } catch (err) {
+    // Signaturen passede, men indholdet kunne ikke læses; tokenet afvises. Indholdet logges ikke.
+    logWarning("e-conomic-state med gyldig signatur kunne ikke læses", err);
     return null;
   }
 }
@@ -165,6 +168,7 @@ function acquireSlot(state: AgreementState): Promise<void> {
       await new Promise((resolve) => setTimeout(resolve, state.recentCalls[0]! + RATE_WINDOW_MS - now));
     }
   });
+  // Fejlen når kalderen via slot; køen selv skal bare fortsætte til næste kald.
   state.queue = slot.catch(() => undefined);
   return slot;
 }
@@ -262,6 +266,7 @@ export async function testEconomicTokens(tokens: EconomicTokens): Promise<{ succ
     const companyName = self.company?.name ?? (self.agreementNumber ? `Aftale ${self.agreementNumber}` : undefined);
     return { success: true, message: `Forbundet til ${companyName ?? "e-conomic"}`, companyName };
   } catch (err) {
+    logWarning("e-conomic-tokens kunne ikke testes", err);
     return { success: false, message: err instanceof Error ? err.message : String(err) };
   }
 }

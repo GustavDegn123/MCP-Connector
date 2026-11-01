@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { WebAPIPlatformError, WebClient } from "@slack/web-api";
 import { requireEnv } from "../../lib/env.js";
 import { getLatestSlackToken, upsertSlackToken } from "../../db/supabase.js";
+import { logWarning } from "../../lib/log.js";
 
 // User scopes (ikke bot scopes): search:read findes kun som user scope.
 export const SLACK_USER_SCOPES = ["channels:history", "channels:read", "chat:write", "search:read", "users:read"];
@@ -38,7 +39,9 @@ export function verifySlackState(value: string): SlackState | null {
   try {
     const data = JSON.parse(Buffer.from(payload, "base64url").toString()) as SlackState;
     return typeof data.userId === "string" && data.exp > Date.now() ? data : null;
-  } catch {
+  } catch (err) {
+    // Signaturen passede, men indholdet kunne ikke læses; tokenet afvises. Indholdet logges ikke.
+    logWarning("Slack-state med gyldig signatur kunne ikke læses", err);
     return null;
   }
 }

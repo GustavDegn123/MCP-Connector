@@ -16,6 +16,7 @@ import {
   fetchProductPage,
   type Invoice,
 } from "./api.js";
+import { logWarning } from "../../lib/log.js";
 
 const pageFields = {
   pageSize: z.number().int().min(1).max(MAX_PAGE_SIZE).default(DEFAULT_PAGE_SIZE).describe(`Antal pr. side (max ${MAX_PAGE_SIZE})`),
@@ -408,7 +409,8 @@ export async function dineroContactName(userId: string, contactGuid: string): Pr
     if (await personalConnectorBlocked(userId, "dinero")) return undefined;
     const client = await getDineroClient(userId);
     return client ? (await fetchContact(client, contactGuid)).Name : undefined;
-  } catch {
+  } catch (err) {
+    logWarning("Dinero: kontaktnavn til bekræftelseskortet kunne ikke hentes", err);
     return undefined;
   }
 }

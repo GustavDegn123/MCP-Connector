@@ -90,6 +90,7 @@ function acquireSlot(state: KeyState): Promise<void> {
       await new Promise((resolve) => setTimeout(resolve, state.recentCalls[0] + RATE_WINDOW_MS - now));
     }
   });
+  // Fejlen når kalderen via slot; køen selv skal bare fortsætte til næste kald.
   state.queue = slot.catch(() => undefined);
   return slot;
 }

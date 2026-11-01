@@ -61,6 +61,7 @@ async function run(button, action) {
   try {
     await action();
   } catch (err) {
+    console.warn("Handlingen fejlede:", err);
     notify(err.message);
   } finally {
     if (button && button.isConnected) button.disabled = false;
@@ -73,7 +74,9 @@ const orgPath = (suffix = "") => `/api/admin/organizations/${encodeURIComponent(
 async function copyToClipboard(input, button) {
   try {
     await navigator.clipboard.writeText(input.value);
-  } catch {
+  } catch (err) {
+    // Clipboard-API'et er ikke tilgængeligt (fx uden https): den gamle kopiermetode bruges i stedet.
+    console.warn("Clipboard-API'et fejlede; bruger execCommand:", err);
     input.select();
     document.execCommand("copy");
   }
@@ -134,7 +137,6 @@ function connectorChips(c, user, onChange) {
     chip("outlook", "Outlook", c?.outlook, c?.outlook ? "Forbundet" : "Ikke forbundet"),
     chip("slack", "Slack", c?.slack?.connected, c?.slack?.connected ? `Forbundet: ${c.slack.teamName || "workspace"}` : "Ikke forbundet"),
     chip("google", "Google", c?.google?.connected, c?.google?.connected ? "Forbundet" : "Ikke forbundet"),
-    chip("github", "GitHub", c?.github?.connected, c?.github?.connected ? `Forbundet: ${c.github.username || "GitHub"}` : "Ikke forbundet"),
     chip("economic", "e-conomic", c?.economic?.connected, c?.economic?.connected ? `Forbundet: ${c.economic.companyName || "e-conomic"}` : "Ikke forbundet"),
     chip("dinero", "Dinero", c?.dinero?.connected, c?.dinero?.connected ? `Forbundet: ${c.dinero.organizationName || "Dinero"}` : "Ikke forbundet"),
     chip(null, sql.shared ? "SQL · delt" : "SQL", sql.shared || sql.personal, sql.shared ? `Delt: ${sql.sharedName || "SQL Server"}` : sql.personal ? "Personlig forbindelse" : "Ingen"),
@@ -276,7 +278,7 @@ function setContextOrg(id) {
   try {
     if (contextOrgId) sessionStorage.setItem(ORG_CONTEXT_KEY, contextOrgId);
     else sessionStorage.removeItem(ORG_CONTEXT_KEY);
-  } catch {}
+  } catch (err) { console.warn("Org-konteksten kunne ikke gemmes:", err); }
   if (isPlatformAdmin()) $("org-context-select").value = contextOrgId || "";
 }
 
@@ -360,8 +362,6 @@ const CONNECTIONS = [
     connected: (c) => Boolean(c.google?.connected), detail: () => "Google Workspace" },
   { key: "slack", name: "Slack", services: "Kanaler, søgning og beskeder", connectUrl: "/auth/slack/login",
     connected: (c) => Boolean(c.slack?.connected), detail: (c) => c.slack.teamName || "Slack" },
-  { key: "github", name: "GitHub", services: "Repositories, issues, pull requests og kodesøgning", connectUrl: "/auth/github/login",
-    connected: (c) => Boolean(c.github?.connected), detail: (c) => c.github.username || "GitHub" },
   { key: "economic", name: "e-conomic", services: "Kunder, fakturaer og varer", connectUrl: null,
     connected: (c) => Boolean(c.economic?.connected), detail: (c) => c.economic.companyName || "e-conomic" },
   { key: "dinero", name: "Dinero", services: "Fakturaer, kontakter, produkter og saldobalance", connectUrl: "/auth/dinero/login",
@@ -455,6 +455,55 @@ function connectButton(def, label, className) {
 async function loadConnections() {
   await refreshMe();
   renderConnections();
+  loadSyncStatus();
+}
+
+// --- Datasynkronisering: seneste automatiske sync pr. regnskabssystem (kun visning; synken startes aldrig herfra) ---
+
+const SYNC_CONNECTOR_NAMES = { dinero: "Dinero", economic: "e-conomic" };
+const SYNC_ENTITY_NAMES = { contacts: "kontakter", invoices: "fakturaer", products: "produkter" };
+const syncTimeFormat = new Intl.DateTimeFormat("da-DK", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+// Én række pr. system: seneste kørsel, antal pr. entity og status (fejlet, hvis bare én entity fejlede).
+function renderSyncStatus(jobs) {
+  const byConnector = new Map();
+  for (const job of jobs) byConnector.set(job.connector, [...(byConnector.get(job.connector) || []), job]);
+  if (!byConnector.size) {
+    $("sync-status").replaceChildren(el("p", { className: "muted", textContent: "Der er ikke synkroniseret data endnu. Forbind Dinero eller e-conomic for at komme i gang." }));
+    return;
+  }
+  const rows = [...byConnector].map(([connector, entityJobs]) => {
+    const failed = entityJobs.filter((j) => j.status === "failed");
+    const running = entityJobs.some((j) => j.status === "running");
+    const latest = entityJobs.map((j) => j.completed_at).filter(Boolean).sort().at(-1);
+    const counts = entityJobs.map((j) => `${j.records_synced} ${SYNC_ENTITY_NAMES[j.entity] || j.entity}`).join(", ");
+    const state = failed.length ? "failed" : running ? "running" : "completed";
+    const stateText = { failed: "Fejlet", running: "Kører", completed: "Gennemført" }[state];
+    const name = SYNC_CONNECTOR_NAMES[connector] || connector;
+    return el(
+      "div",
+      { className: "sync-row" },
+      CONNECTOR_META[connector] ? el("span", { className: "connection-icon" }, connectorIcon(connector, 20)) : "",
+      el(
+        "div",
+        { className: "sync-info" },
+        el("strong", { textContent: name }),
+        el("small", { textContent: `${latest ? `Seneste kørsel ${syncTimeFormat.format(new Date(latest))}` : "Ikke gennemført endnu"} · ${counts}` }),
+        ...failed.map((j) => el("small", { className: "sync-error", textContent: `${SYNC_ENTITY_NAMES[j.entity] || j.entity}: ${j.error || "Ukendt fejl"}` })),
+      ),
+      el("span", { className: `sync-state ${state}`, textContent: stateText }),
+    );
+  });
+  $("sync-status").replaceChildren(...rows);
+}
+
+async function loadSyncStatus() {
+  try {
+    renderSyncStatus(await api("/api/sync/status"));
+  } catch (err) {
+    console.warn("Sync-status kunne ikke hentes:", err);
+    $("sync-status").replaceChildren(el("p", { className: "muted", textContent: err.message || "Sync-status kunne ikke hentes." }));
+  }
 }
 
 // --- e-conomic: OAuth eller manuelle tokens (samme som i chatten) ---
@@ -495,6 +544,7 @@ economicForm.addEventListener("submit", async (event) => {
     notify(`${data.message || "e-conomic er forbundet"}.`, "success");
     await loadConnections();
   } catch (err) {
+    console.warn("e-conomic kunne ikke forbindes:", err);
     economicError.textContent = err.message;
     economicError.hidden = false;
   } finally {
@@ -604,7 +654,7 @@ $("org-settings").addEventListener("submit", (event) => {
   });
 });
 
-const PERSONAL_NAMES = { outlook: "Outlook", slack: "Slack", google: "Google Workspace", github: "GitHub", economic: "e-conomic", dinero: "Dinero" };
+const PERSONAL_NAMES = { outlook: "Outlook", slack: "Slack", google: "Google Workspace", economic: "e-conomic", dinero: "Dinero" };
 $("personal-connectors").addEventListener("change", (event) => {
   const boxes = [...$("personal-connectors").querySelectorAll("input")];
   const changed = event.target;
@@ -1059,7 +1109,7 @@ $("usage-period").addEventListener("change", () => loadUsage().catch((err) => no
 async function loadOrganizations() {
   const [{ organizations }, usage] = await Promise.all([
     api("/api/admin/organizations"),
-    api("/api/admin/usage/summary").then((data) => data.summary).catch(() => null),
+    api("/api/admin/usage/summary").then((data) => data.summary).catch((err) => { console.warn("Forbrugsoversigt kunne ikke hentes:", err); return null; }),
   ]);
   const active = organizations.filter((o) => o.active).length;
   const usageByOrg = new Map((usage?.organizations || []).map((u) => [u.orgId, u]));
@@ -1203,6 +1253,7 @@ async function loadPlatformStats() {
   try {
     await refreshMe();
   } catch (err) {
+    console.warn("Indstillinger kunne ikke hentes:", err);
     notify(err.message);
     return;
   }
@@ -1228,10 +1279,11 @@ async function loadPlatformStats() {
   if (isPlatformAdmin()) {
     $("org-context").hidden = false;
     let saved = null;
-    try { saved = sessionStorage.getItem(ORG_CONTEXT_KEY); } catch {}
+    try { saved = sessionStorage.getItem(ORG_CONTEXT_KEY); } catch (err) { console.warn("Gemt org-kontekst kunne ikke læses:", err); }
     try {
       setContextOrg(await loadOrgContextOptions(saved || me.organization?.id));
     } catch (err) {
+      console.warn("Org-konteksten kunne ikke skiftes:", err);
       notify(err.message);
     }
   } else if (me.role === "org_admin") {

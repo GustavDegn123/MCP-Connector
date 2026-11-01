@@ -34,7 +34,8 @@ form.addEventListener("submit", async (event) => {
     } else {
       showNotice("error", data.message || `Noget gik galt (${res.status}). Prøv igen.`);
     }
-  } catch {
+  } catch (err) {
+    console.warn("Login-request fejlede:", err);
     showNotice("error", "Kunne ikke få forbindelse til serveren. Prøv igen.");
   } finally {
     submit.disabled = false;

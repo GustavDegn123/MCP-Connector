@@ -6,6 +6,7 @@ import { defineGoogleTool } from "./define.js";
 import { formatGraphTime } from "../../lib/format.js";
 import { personalConnectorBlocked } from "../../db/users.js";
 import { preview } from "./calendar.js";
+import { logWarning } from "../../lib/log.js";
 
 export const listGoogleTaskListsSchema = z.object({});
 
@@ -68,7 +69,8 @@ export async function googleTaskListTitle(userId: string, taskListId: string): P
     const auth = createGoogleClient(await refreshGoogleTokenIfNeeded(userId));
     const { data } = await google.tasks({ version: "v1", auth }).tasklists.get({ tasklist: taskListId });
     return data.title ?? undefined;
-  } catch {
+  } catch (err) {
+    logWarning("Google Tasks: listenavn til bekræftelseskortet kunne ikke hentes", err);
     return undefined;
   }
 }

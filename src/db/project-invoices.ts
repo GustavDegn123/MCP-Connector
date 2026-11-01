@@ -1,3 +1,4 @@
+import { normalizeCustomerName } from "../lib/parse.js";
 import { getCustomers } from "./customers.js";
 import { IMPORTED_QUOTE_NOTE } from "./project-import.js";
 import { getProject, getProjects, type Project } from "./projects.js";
@@ -49,15 +50,6 @@ const DAY_MS = 86_400_000;
 
 function toLink(row: any): ProjectInvoiceLink {
   return { id: row.id, projectId: row.project_id, invoiceId: row.invoice_id, linkedBy: row.linked_by ?? "manual", createdAt: row.created_at };
-}
-
-// Kundenavne sammenlignes uden selskabsform og tegnsætning: "Fjord Rådgivning A/S" og " fjord rådgivning" matcher.
-export function normalizeCustomerName(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/(^|[\s,.])(a\/s|aps|i\/s)(?=$|[\s,.])/g, "$1")
-    .replace(/[\s,.]+/g, " ")
-    .trim();
 }
 
 async function getLinks(orgId: string, filter: { projectId?: string } = {}): Promise<ProjectInvoiceLink[]> {

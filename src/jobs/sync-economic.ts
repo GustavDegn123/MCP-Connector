@@ -1,7 +1,6 @@
 import { economicError, type EconomicClient } from "../connectors/economic/auth.js";
 import { type BookedInvoice, type Customer, fetchBookedInvoice, getAllPages, getOrgEconomicClient, type Product } from "../connectors/economic/api.js";
-import { getSyncedInvoices, type SyncedInvoiceData, upsertContacts, upsertInvoices, upsertProducts } from "../db/sync.js";
-import { DEFAULT_TIME_ZONE } from "../lib/format.js";
+import { getSyncedInvoices, type SyncedInvoiceData, today, upsertContacts, upsertInvoices, upsertProducts } from "../db/sync.js";
 import { type ConnectorSyncResult, emptyResult, partialError, runEntity } from "./sync-entities.js";
 
 // Synkroniserer én organisations e-conomic-data til sync-schemaet: kunder (som kontakter), produkter og bogførte fakturaer,
@@ -15,9 +14,6 @@ function errorText(err: unknown): string {
   const translated = economicError(err);
   return translated instanceof Error ? translated.message : String(translated);
 }
-
-// I dag som YYYY-MM-DD i dansk tid (sv-SE giver ISO-formatet).
-const today = () => new Intl.DateTimeFormat("sv-SE", { timeZone: DEFAULT_TIME_ZONE }).format(new Date());
 
 // --- Kontakter (e-conomic-kunder) ---
 

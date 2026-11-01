@@ -29,7 +29,6 @@ export interface ConnectorStatus {
   outlook: boolean;
   slack: { connected: boolean; teamName: string | null };
   google: { connected: boolean };
-  github: { connected: boolean; username: string | null };
   economic: { connected: boolean; companyName: string | null };
   dinero: { connected: boolean; organizationName: string | null };
   sql: { personal: boolean; shared: boolean; sharedName: string | null };
@@ -67,6 +66,29 @@ export function hasAccess(user: User | null | undefined): user is User {
   return Boolean(user?.active && (!user.organization || user.organization.active));
 }
 
+// Brugeren mangler adgang eller en organisation; routes svarer 403, tools giver beskeden videre til AI'en.
+export class OrgAccessError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "OrgAccessError";
+  }
+}
+
+export interface OrgContext {
+  orgId: string;
+  org: NonNullable<User["organization"]>;
+  user: User;
+}
+
+// Brugeren og dens organisation til alt, der hører til en organisation (sager, tilbud, synkede data). Tager brugerens id (email)
+// eller en allerede hentet bruger (fx res.locals.user), så routes ikke slår brugeren op igen. what bruges i fejlbeskeden.
+export async function resolveOrg(userIdOrUser: string | User, what = "Funktionen"): Promise<OrgContext> {
+  const user = typeof userIdOrUser === "string" ? await getUserByEmail(userIdOrUser) : userIdOrUser;
+  if (!hasAccess(user)) throw new OrgAccessError("Brugeren har ikke adgang.");
+  if (!user.orgId || !user.organization) throw new OrgAccessError(`${what} kræver, at brugeren tilhører en organisation.`);
+  return { orgId: user.orgId, org: user.organization, user };
+}
+
 // Brugere uden organisation (fx en platform admin uden org) må alle personlige connectors.
 // I en organisation gælder enabled_personal_connectors for alle, også platform admin, så en slået-fra connector stopper for alle.
 export function enabledPersonalConnectors(user: User): PersonalConnector[] {
@@ -78,7 +100,6 @@ const DISABLED_MESSAGES: Record<PersonalConnector, string> = {
   outlook: "Din organisation har ikke aktiveret Outlook-integration.",
   slack: "Din organisation har ikke aktiveret Slack-integration.",
   google: "Din organisation har ikke aktiveret Google Workspace-integration.",
-  github: "Din organisation har ikke aktiveret GitHub-integration.",
   economic: "Din organisation har ikke aktiveret e-conomic-integration.",
   dinero: "Din organisation har ikke aktiveret Dinero-integration.",
 };
@@ -189,21 +210,20 @@ export async function getConnectorStatus(emails: string[]): Promise<Map<string, 
   const status = new Map<string, ConnectorStatus>(
     emails.map((email) => [
       email,
-      { outlook: false, slack: { connected: false, teamName: null }, google: { connected: false }, github: { connected: false, username: null }, economic: { connected: false, companyName: null }, dinero: { connected: false, organizationName: null }, sql: { personal: false, shared: false, sharedName: null } },
+      { outlook: false, slack: { connected: false, teamName: null }, google: { connected: false }, economic: { connected: false, companyName: null }, dinero: { connected: false, organizationName: null }, sql: { personal: false, shared: false, sharedName: null } },
     ]),
   );
   if (emails.length === 0) return status;
 
-  const [outlook, slack, google, github, economic, dinero, sql] = await Promise.all([
+  const [outlook, slack, google, economic, dinero, sql] = await Promise.all([
     supabase().from("oauth_tokens").select("user_id").eq("provider", "outlook").in("user_id", emails),
     supabase().from("slack_tokens").select("user_id, team_name, updated_at").in("user_id", emails).order("updated_at", { ascending: true }),
     supabase().from("google_tokens").select("user_id").in("user_id", emails),
-    supabase().from("github_tokens").select("user_id, username").in("user_id", emails),
     supabase().from("economic_connections").select("user_id, company_name").in("user_id", emails),
     supabase().from("dinero_connections").select("user_id, organization_name").in("user_id", emails),
     supabase().from("sql_connections").select("user_id").in("user_id", emails),
   ]);
-  for (const result of [outlook, slack, google, github, economic, dinero, sql]) {
+  for (const result of [outlook, slack, google, economic, dinero, sql]) {
     if (result.error) throw new Error(`Kunne ikke hente forbindelser: ${result.error.message}`);
   }
 
@@ -211,7 +231,6 @@ export async function getConnectorStatus(emails: string[]): Promise<Map<string, 
   // Sorteret stigende, så den senest forbundne Slack-workspace vinder (samme som getLatestSlackToken).
   for (const row of slack.data ?? []) status.get(row.user_id)!.slack = { connected: true, teamName: row.team_name };
   for (const row of google.data ?? []) status.get(row.user_id)!.google = { connected: true };
-  for (const row of github.data ?? []) status.get(row.user_id)!.github = { connected: true, username: row.username };
   for (const row of economic.data ?? []) status.get(row.user_id)!.economic = { connected: true, companyName: row.company_name };
   for (const row of dinero.data ?? []) status.get(row.user_id)!.dinero = { connected: true, organizationName: row.organization_name };
   for (const row of sql.data ?? []) status.get(row.user_id)!.sql.personal = true;

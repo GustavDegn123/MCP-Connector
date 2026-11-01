@@ -20,6 +20,7 @@ function parse(output: string): Record<string, any> | null {
     const value: unknown = JSON.parse(output);
     return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, any>) : null;
   } catch {
+    // Tool-svaret var ikke JSON (fx ren tekst): ingen hurtighandlinger.
     return null;
   }
 }

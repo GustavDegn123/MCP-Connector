@@ -1,12 +1,12 @@
-import { basename, extname } from "node:path";
-import { Router, type Request, type Response } from "express";
+import { extname } from "node:path";
+import { Router } from "express";
 import multer from "multer";
 import * as z from "zod/v4";
-import { requireSession } from "../auth/session.js";
+import { requireOrg } from "../auth/session.js";
 import { buildImportPreview, IMPORT_EXTENSIONS, IMPORT_FIELDS, MAX_IMPORT_ROWS, readImportSheet, type MappingOverrides } from "../connectors/construction/import.js";
 import { logAudit } from "../db/audit.js";
 import { importContext, importProjects } from "../db/project-import.js";
-import type { User } from "../db/users.js";
+import { originalName, runUpload } from "../lib/upload.js";
 
 // Import af historiske sager fra Excel/CSV til organisationens construction-tabeller.
 // POST /api/import/projects returnerer et preview (intet gemmes); POST /api/import/projects/confirm gemmer de sager, previewet gav.
@@ -18,12 +18,6 @@ const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 class ImportUploadError extends Error {}
 
-// Multer læser filnavne som latin1; browsere sender UTF-8 (samme som /api/upload i chat.ts).
-function originalName(file: Express.Multer.File): string {
-  const name = Buffer.from(file.originalname, "latin1").toString("utf8");
-  return basename(name.includes("�") ? file.originalname : name);
-}
-
 const uploadMiddleware = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 },
@@ -33,22 +27,15 @@ const uploadMiddleware = multer({
   },
 }).single("file");
 
-function runUpload(req: Request, res: Response): Promise<void> {
-  return new Promise((resolve, reject) => uploadMiddleware(req, res, (err: unknown) => (err ? reject(err) : resolve())));
-}
-
-// Sager og tilbud hører til en organisation; brugere uden org (fx platform admin) kan ikke importere.
-function orgIdOf(res: Response): string | null {
-  return (res.locals.user as User).orgId ?? null;
-}
+// Sager og tilbud hører til en organisation; brugere uden org (fx platform admin) kan ikke importere (requireOrg svarer 403).
+const requireImportOrg = requireOrg("Import");
 
 const mappingSchema = z.partialRecord(z.enum(IMPORT_FIELDS), z.string().max(200).nullable());
 
-importRouter.post("/api/import/projects", requireSession, async (req, res) => {
-  const orgId = orgIdOf(res);
-  if (!orgId) return void res.status(403).json({ error: "Import kræver, at du tilhører en organisation." });
+importRouter.post("/api/import/projects", requireImportOrg, async (req, res) => {
+  const orgId = res.locals.orgId as string;
   try {
-    await runUpload(req, res);
+    await runUpload(uploadMiddleware, req, res);
   } catch (err) {
     const message =
       err instanceof multer.MulterError && err.code === "LIMIT_FILE_SIZE" ? "Filen er for stor (max 10 MB)."
@@ -91,9 +78,10 @@ importRouter.post("/api/import/projects", requireSession, async (req, res) => {
 });
 
 // Samme form som previewets projects. Tal og datoer valideres igen, da de kommer fra klienten.
+// (Ikke det samme som chat-toolets confirmImportSchema, der kun har fileId og mapping.)
 const nullableText = (max: number) => z.string().trim().max(max).nullable();
 const amount = z.number().min(0).max(1_000_000_000).nullable();
-export const confirmImportSchema = z.object({
+const confirmBodySchema = z.object({
   projects: z
     .array(
       z.object({
@@ -123,10 +111,9 @@ export const confirmImportSchema = z.object({
     .max(MAX_IMPORT_ROWS),
 });
 
-importRouter.post("/api/import/projects/confirm", requireSession, async (req, res) => {
-  const orgId = orgIdOf(res);
-  if (!orgId) return void res.status(403).json({ error: "Import kræver, at du tilhører en organisation." });
-  const parsed = confirmImportSchema.safeParse(req.body);
+importRouter.post("/api/import/projects/confirm", requireImportOrg, async (req, res) => {
+  const orgId = res.locals.orgId as string;
+  const parsed = confirmBodySchema.safeParse(req.body);
   if (!parsed.success) return void res.status(400).json({ error: z.prettifyError(parsed.error) });
 
   try {

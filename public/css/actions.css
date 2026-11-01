@@ -4,12 +4,10 @@
 :root[data-theme="light"] {
   --action-done: #16a34a;
   --action-done-soft: rgba(22, 163, 74, 0.1);
-  --progress-track: #ececea;
 }
 :root[data-theme="dark"] {
   --action-done: #4ade80;
   --action-done-soft: rgba(74, 222, 128, 0.12);
-  --progress-track: rgba(255, 255, 255, 0.1);
 }
 
 .module-actions { position: relative; }
@@ -50,7 +48,6 @@
   font-size: 13px;
   text-align: center;
 }
-.action-note { margin: 10px 2px 0; color: var(--faint); font-size: 12px; }
 
 /* Kort: foreslåede og igangværende */
 .action-card {
@@ -95,12 +92,8 @@
 .action-foot { grid-column: 2; display: flex; justify-content: flex-end; margin-top: 8px; }
 .action-run { min-height: 32px; padding: 0 14px; border-radius: 8px; font-size: 13px; }
 
-.action-status { display: flex; align-items: center; gap: 10px; margin-top: 10px; color: var(--muted); font-size: 12.5px; }
-.action-status svg { width: 14px; height: 14px; }
-.action-progress { flex: 1; height: 6px; overflow: hidden; border-radius: 999px; background: var(--progress-track); }
-.action-progress-fill { display: block; height: 100%; border-radius: inherit; background: var(--text); transition: width 0.2s linear; }
-.action-percent { min-width: 36px; color: var(--text); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; }
-.action-started { margin: 6px 0 0; color: var(--faint); font-size: 12px; }
+/* Igangværende: hele kortet linker til sagen i Sager-modulet. */
+.action-link { color: inherit; text-decoration: none; transition: border-color 0.15s; }
 
 /* Afsluttede: kompakte rækker */
 .action-row {
@@ -147,4 +140,8 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .action-card, .action-row { animation: none; }
+}
+
+@media (hover: hover) {
+  .action-link:hover { border-color: var(--chip-border-hover); }
 }

@@ -18,7 +18,7 @@ function setColorScheme(scheme) {
   document.documentElement.dataset.theme = scheme === "dark" ? "dark" : "light";
   // Kun for den indloggede bruger (se theme-init.js); uden nøgle gemmes valget ikke.
   const key = document.documentElement.dataset.themeKey;
-  try { if (key) localStorage.setItem(key, getColorScheme()); } catch {}
+  try { if (key) localStorage.setItem(key, getColorScheme()); } catch (err) { console.warn("Tema-valget kunne ikke gemmes:", err); }
   document.dispatchEvent(new CustomEvent("colorschemechange"));
 }
 

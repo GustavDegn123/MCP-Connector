@@ -1,28 +1,20 @@
-// Rapporter-modulet: liste over auto-genererede rapporter og en rapportvisning.
-// Der er endnu ingen datakilde til rapporterne (sager, tilbud og fakturering kommer senere), så listen er tom.
-// navigation.js kalder initReports(section) første gang modulet vises; en åben rapport ligger i hashen (#reports/<id>), så browserens tilbage-knap virker.
+// Rapporter-modulet: nøgletal for organisationens sager og en tabel over de seneste afsluttede sager med faktisk afvigelse.
+// Data fra /api/projects, /api/projects/unbilled og /api/projects/stats; formatering og afvigelsesfarver fra ProjectUi (projects.js).
+// navigation.js kalder initReports(section) første gang modulet vises; tallene hentes igen, hver gang modulet åbnes.
 
-const REPORT_TYPES = { cases: "Sager", quotes: "Tilbud", finance: "Økonomi" };
-const REPORT_ICONS = { cases: "clipboard-list", quotes: "file-text", finance: "bar-chart-3" };
-
-function formatReportDate(iso) {
-  return new Intl.DateTimeFormat("da-DK", { day: "numeric", month: "short", year: "numeric" }).format(new Date(`${iso}T12:00:00`)).replace(/([a-zæøå])\./, "$1");
-}
+// Projekttypen, hvis m²-pris vises som nøgletal.
+const REPORT_STATS_TYPE = "fraflytning";
+const LATEST_COMPLETED = 10;
 
 function initReports(section) {
   const el = (tag, className, text) => {
     const node = document.createElement(tag);
     if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
+    if (text !== undefined && text !== null) node.textContent = text;
     return node;
   };
-  const icon = (name, className = "") => {
-    const i = el("i", className);
-    i.dataset.lucide = name;
-    i.setAttribute("aria-hidden", "true");
-    return i;
-  };
   const brandName = () => document.getElementById("brand-name").textContent;
+  const { dkk, percent, date, deviationClass } = ProjectUi;
 
   section.innerHTML = `
     <header class="topbar module-topbar">
@@ -33,201 +25,135 @@ function initReports(section) {
     </header>
     <div class="module-scroll reports" id="reports-scroll"></div>`;
   const scroll = section.querySelector("#reports-scroll");
-  let filter = "all";
-  // Rapporter fra en kommende datakilde; tom indtil da.
-  const reports = [];
 
-  // ---------- Liste ----------
-
-  function renderList() {
-    const head = el("div", "reports-head");
-    head.append(el("h2", "reports-title", "Rapporter"), el("p", "reports-subtitle", "Automatisk genererede rapporter på tværs af dine sager"));
-
-    const chips = el("div", "report-filters");
-    chips.setAttribute("role", "group");
-    chips.setAttribute("aria-label", "Filtrér rapporter");
-    // Kun filtre for de typer, der findes rapporter af.
-    const types = Object.entries(REPORT_TYPES).filter(([key]) => reports.some((r) => r.type === key));
-    for (const [key, label] of [["all", "Alle"], ...types]) {
-      const chip = el("button", "report-filter", label);
-      chip.type = "button";
-      chip.setAttribute("aria-pressed", String(key === filter));
-      chip.addEventListener("click", () => {
-        filter = key;
-        renderList();
-      });
-      chips.append(chip);
-    }
-
-    const grid = el("ul", "report-grid");
-    const visible = reports.filter((r) => filter === "all" || r.type === filter);
-    for (const report of visible) grid.append(card(report));
-
-    const empty = el("p", "reports-empty", reports.length ? "Ingen rapporter af denne type endnu." : "Rapporter for sager, tilbud og fakturering kommer snart.");
-    empty.hidden = visible.length > 0;
-    if (!reports.length) chips.hidden = true;
-    scroll.replaceChildren(head, chips, grid, empty);
-    renderIcons();
+  function head() {
+    const wrap = el("div", "reports-head");
+    wrap.append(el("h2", "reports-title", "Rapporter"), el("p", "reports-subtitle", "Nøgletal på tværs af dine sager"));
+    return wrap;
   }
 
-  function card(report) {
-    const ready = report.status === "ready";
-    const li = el("li");
-    const button = el(ready ? "a" : "div", `report-card${ready ? "" : " is-generating"}`);
-    if (ready) button.href = `#reports/${report.id}`;
-    else button.setAttribute("aria-disabled", "true");
-
-    const top = el("div", "report-card-top");
-    const iconTile = el("span", "report-card-icon");
-    iconTile.append(icon(REPORT_ICONS[report.type]));
-    top.append(iconTile, el("span", "report-badge", REPORT_TYPES[report.type]));
-
-    const status = el("span", `report-status ${ready ? "ready" : "generating"}`);
-    if (ready) status.append(el("span", "report-status-dot"), "Klar");
-    else status.append(icon("loader-2", "spin"), "Genereres");
-
-    const foot = el("div", "report-card-foot");
-    foot.append(el("span", "report-date", `Genereret ${formatReportDate(report.date)}`), status);
-
-    button.append(top, el("h3", "report-card-title", report.title), foot);
-    li.append(button);
-    return li;
-  }
-
-  // ---------- Rapportvisning ----------
-
-  function kpiCard({ label, value, unit, note }) {
-    const card = el("div", "kpi");
-    const figure = el("p", "kpi-value");
-    figure.append(value, el("span", "kpi-unit", unit === "%" || unit === "x" ? unit : ` ${unit}`));
+  // href gør kortet til et link (fx til Sager-modulet).
+  function kpi({ label, value, unit, note, href }) {
+    const card = el(href ? "a" : "div", "kpi");
+    if (href) card.href = href;
+    const figure = el("p", "kpi-value", value);
+    if (unit) figure.append(el("span", "kpi-unit", ` ${unit}`));
     card.append(el("p", "kpi-label", label), figure, el("p", "kpi-note", note));
     return card;
   }
 
-  function table({ title, columns, numeric, rows }) {
-    const wrap = el("section", "report-section");
-    wrap.append(el("h3", "report-h", title));
-    const scrollWrap = el("div", "report-table-wrap");
-    const t = el("table", "report-table");
-    const thead = el("thead");
+  function latestTable(projects) {
+    const section = el("section", "report-section");
+    section.append(el("h3", "report-h", `Seneste ${LATEST_COMPLETED} afsluttede sager`));
+    if (!projects.length) {
+      section.append(el("p", "reports-empty", "Der er ingen afsluttede sager endnu."));
+      return section;
+    }
+    const wrap = el("div", "report-table-wrap");
+    const table = el("table", "report-table");
     const headRow = el("tr");
-    columns.forEach((c, i) => headRow.append(el("th", numeric[i] ? "num" : "", c)));
+    [["Sag"], ["Kunde"], ["Afsluttet"], ["Tilbud", 1], ["Faktisk kostpris", 1], ["Afvigelse", 1]].forEach(([label, numeric]) => headRow.append(el("th", numeric ? "num" : "", label)));
+    const thead = el("thead");
     thead.append(headRow);
     const tbody = el("tbody");
-    for (const row of rows) {
+    for (const p of projects) {
       const tr = el("tr");
-      row.forEach((cell, i) => tr.append(el("td", numeric[i] ? "num" : "", cell)));
+      const title = el("td");
+      const link = el("a", "project-link", p.title);
+      link.href = `#projects/${p.id}`;
+      title.append(link);
+      const deviation = el("td", "num");
+      const cls = deviationClass(p.actuals?.deviationPct);
+      deviation.append(cls ? el("span", `deviation ${cls}`, percent(p.actuals.deviationPct)) : el("span", "", "–"));
+      tr.append(
+        title,
+        el("td", "", p.customer?.name || "–"),
+        el("td", "", date(p.completedAt)),
+        el("td", "num", p.quote ? dkk(p.quote.amount) : "–"),
+        el("td", "num", p.actuals ? dkk(p.actuals.actualCost) : "–"),
+        deviation,
+      );
       tbody.append(tr);
     }
-    t.append(thead, tbody);
-    scrollWrap.append(t);
-    wrap.append(scrollWrap);
-    return wrap;
-  }
-
-  // Søjlediagram i HTML/CSS (teksten har fast størrelse uanset bredde). Én serie, så ingen legende;
-  // værdien står på seneste kvartal, de øvrige vises ved hover eller fokus.
-  function chart({ title, unit, points }) {
-    const fmt = (v) => v.toLocaleString("da-DK", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-    const wrap = el("section", "report-section");
-    wrap.append(el("h3", "report-h", `${title} (${unit})`));
-    const max = Math.ceil(Math.max(...points.map(([, v]) => v)) / 2) * 2 || 1;
-
-    const figure = el("figure", "report-chart");
-    figure.setAttribute("role", "img");
-    figure.setAttribute("aria-label", `${title}: ${points.map(([l, v]) => `${l} ${fmt(v)} ${unit}`).join(", ")}`);
-    const plot = el("div", "chart-plot");
-    for (const t of [max, max / 2, 0]) {
-      const line = el("div", `chart-gridline${t === 0 ? " base" : ""}`);
-      line.style.bottom = `${(t / max) * 100}%`;
-      line.append(el("span", "chart-tick", fmt(t).replace(",0", "")));
-      plot.append(line);
+    table.append(thead, tbody);
+    wrap.append(table);
+    section.append(wrap);
+    if (projects.some((p) => p.actuals)) {
+      section.append(el("p", "reports-note", "Afvigelsen sammenligner faktisk kostpris med det estimerede for de linjer, der har faktiske tal."));
     }
-    const tip = el("div", "chart-tip");
-    tip.hidden = true;
-    points.forEach(([label, v], i) => {
-      const col = el("div", `chart-col${i === points.length - 1 ? " is-latest" : ""}`);
-      col.tabIndex = 0;
-      col.setAttribute("aria-label", `${label}: ${fmt(v)} ${unit}`);
-      const bar = el("div", "chart-bar");
-      bar.style.height = `${(v / max) * 100}%`;
-      if (i === points.length - 1) bar.append(el("span", "chart-value", fmt(v)));
-      col.append(bar);
-      const show = () => {
-        tip.replaceChildren(el("strong", "", `${fmt(v)} ${unit}`), el("span", "", label));
-        tip.style.left = `${col.offsetLeft + col.offsetWidth / 2}px`;
-        tip.style.bottom = `${(v / max) * 100}%`;
-        tip.hidden = false;
-      };
-      col.addEventListener("pointerenter", show);
-      col.addEventListener("focus", show);
-      col.addEventListener("pointerleave", () => (tip.hidden = true));
-      col.addEventListener("blur", () => (tip.hidden = true));
-      plot.append(col);
-    });
-    plot.append(tip);
-    const labels = el("div", "chart-labels");
-    for (const [label] of points) labels.append(el("span", "", label));
-    figure.append(plot, labels);
-    wrap.append(figure);
-    return wrap;
+    return section;
   }
 
-  function renderReport(report) {
-    const back = el("a", "report-back");
-    back.href = "#reports";
-    back.append(icon("arrow-left"), "Tilbage til rapporter");
+  function onboarding() {
+    const box = el("div", "reports-onboarding");
+    const button = el("button", "button", "Importér historiske sager i chatten");
+    button.type = "button";
+    button.addEventListener("click", () => draftInChat("Jeg vil importere mine historiske sager fra en Excel-fil."));
+    box.append(el("p", "", "Importér dine historiske sager for at se rapporter her."), button);
+    return box;
+  }
 
-    const paper = el("article", "report-paper");
+  async function getJson(url) {
+    const res = await fetch(url);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Data kunne ikke hentes (${res.status}).`);
+    return data;
+  }
 
-    // Header: orgens logo på mørk bund (logoerne er lavet til mørk baggrund, som sidebaren).
-    const header = el("header", "report-header");
-    const brand = el("div", "report-brand");
-    const logoUrl = window.__ORG_THEME__?.logoUrl?.trim();
-    if (logoUrl) brand.append(Object.assign(document.createElement("img"), { src: logoUrl, alt: "" }));
-    brand.append(el("span", "", companyName()));
-    const meta = el("div", "report-header-meta");
-    meta.append(el("span", "report-badge on-dark", REPORT_TYPES[report.type]), el("span", "", `Genereret ${formatReportDate(report.date)}`));
-    const headTop = el("div", "report-header-top");
-    headTop.append(brand, meta);
-    header.append(headTop, el("h2", "report-title", report.title), el("p", "report-period", report.period));
+  async function load() {
+    scroll.replaceChildren(head(), el("p", "reports-empty", "Henter nøgletal…"));
+    let projects, unbilled, stats;
+    try {
+      [{ projects }, unbilled, stats] = await Promise.all([
+        getJson("/api/projects"),
+        getJson("/api/projects/unbilled"),
+        getJson(`/api/projects/stats?type=${encodeURIComponent(REPORT_STATS_TYPE)}`),
+      ]);
+    } catch (err) {
+      console.warn("Nøgletal kunne ikke hentes:", err);
+      scroll.replaceChildren(head(), el("p", "reports-empty", err.message || "Nøgletallene kunne ikke hentes."));
+      return;
+    }
+    if (!projects.length) {
+      scroll.replaceChildren(head(), onboarding());
+      renderIcons();
+      return;
+    }
 
-    const summary = el("section", "report-section");
-    summary.append(el("h3", "report-h", "Executive Summary"));
-    for (const p of report.summary) summary.append(el("p", "report-text", p));
-
+    const active = projects.filter((p) => p.statusGroup === "ny" || p.statusGroup === "i_gang");
+    const activeValue = active.reduce((sum, p) => sum + (p.quote?.amount ?? 0), 0);
+    const perM2 = stats.averages?.quotedPricePerSquareMeter;
     const kpis = el("section", "report-section");
     kpis.append(el("h3", "report-h", "Nøgletal"));
-    const kpiGrid = el("div", "kpi-grid");
-    for (const k of report.kpis) kpiGrid.append(kpiCard(k));
-    kpis.append(kpiGrid);
+    const grid = el("div", "kpi-grid");
+    grid.append(
+      kpi({ label: "Aktive sager", value: String(active.length), note: "Nye, med tilbud og i gang", href: "#projects" }),
+      kpi({ label: "Tilbudsværdi på aktive sager", value: dkk(activeValue), note: "Ekskl. moms" }),
+      kpi({
+        label: "Ufaktureret arbejde",
+        value: dkk(unbilled.total),
+        note: unbilled.count === 1 ? "1 sag uden faktura" : `${unbilled.count} sager uden faktura`,
+      }),
+      kpi({
+        label: `Pris pr. m², ${REPORT_STATS_TYPE}`,
+        value: perM2?.value != null ? dkk(perM2.value) : "–",
+        note: perM2?.basedOnProjects ? `Gennemsnit af ${perM2.basedOnProjects} afsluttede sager` : "Ingen afsluttede sager af typen endnu",
+      }),
+    );
+    kpis.append(grid);
 
-    const footer = el("footer", "report-footer");
-    footer.append(el("span", "", `Genereret automatisk af ${brandName()}`), el("span", "", formatReportDate(report.date)));
-
-    const body = el("div", "report-body");
-    body.append(summary, kpis, chart(report.chart), table(report.table));
-    paper.append(header, body, footer);
-    scroll.replaceChildren(back, paper);
+    const completed = projects
+      .filter((p) => p.status === "afsluttet")
+      .sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? ""))
+      .slice(0, LATEST_COMPLETED);
+    scroll.replaceChildren(head(), kpis, latestTable(completed));
     renderIcons();
   }
 
-  // ---------- Routing inden for modulet ----------
-
-  function route() {
-    const [module, id] = window.location.hash.replace(/^#/, "").split("/");
-    if (module !== "reports") return;
-    const report = id && reports.find((r) => r.id === decodeURIComponent(id) && r.status === "ready");
-    if (report) {
-      renderReport(report);
-      document.title = `${report.title} · ${brandName()}`;
-    } else {
-      renderList();
-      document.title = `Rapporter · ${brandName()}`;
-    }
-    scroll.scrollTop = 0;
-  }
-
-  window.addEventListener("hashchange", route);
-  route();
+  // navigation.js sender modulechange lige efter init og ved hvert skift hertil.
+  document.addEventListener("modulechange", (event) => {
+    if (event.detail.module !== "reports") return;
+    document.title = `Rapporter · ${brandName()}`;
+    load();
+  });
 }

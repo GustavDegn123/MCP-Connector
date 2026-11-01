@@ -43,6 +43,7 @@ export async function savePresentationArtifact(sink: ArtifactSink, input: unknow
   try {
     result = JSON.parse(output);
   } catch {
+    // Tool-svaret var ikke JSON (fx en fejltekst): der er intet artefakt at gemme.
     return null;
   }
   const { title, slides, theme, companyName } = parsed.data;

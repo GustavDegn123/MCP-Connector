@@ -95,7 +95,8 @@ async function loadSuggestions() {
         return button;
       }),
     );
-  } catch {
+  } catch (err) {
+    console.warn("Forslag kunne ikke hentes:", err);
     document.getElementById("done-lead").textContent = "Stil dit første spørgsmål i chatten.";
     list.replaceChildren();
   }
@@ -105,7 +106,7 @@ async function loadSuggestions() {
 async function finish(target = "/chat") {
   try {
     await fetch("/api/me/onboarding", { method: "POST" });
-  } catch {}
+  } catch (err) { console.warn("Velkomstguiden kunne ikke markeres som gennemført:", err); }
   window.location.href = target;
 }
 
@@ -125,7 +126,8 @@ async function start() {
     const res = await fetch("/api/me");
     if (res.status === 401) return void (window.location.href = "/login");
     me = await res.json();
-  } catch {
+  } catch (err) {
+    console.warn("Brugeren kunne ikke hentes:", err);
     me = null;
   }
   if (me) {

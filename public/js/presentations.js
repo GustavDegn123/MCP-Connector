@@ -189,7 +189,8 @@ function initPresentations(section) {
       if (!Array.isArray(presentations) || !presentations.length) return renderEmpty();
       content.replaceChildren(grid(presentations.map(fromApi)));
       renderIcons();
-    } catch {
+    } catch (err) {
+      console.warn("Præsentationer kunne ikke hentes:", err);
       renderEmpty();
     }
   }

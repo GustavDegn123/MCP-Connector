@@ -3,6 +3,7 @@ import type { ConnectorTool } from "../../tools/types.js";
 import { DEFAULT_TIME_ZONE, htmlToText } from "../../lib/format.js";
 import { createGraphClient } from "./auth.js";
 import { defineTool } from "./define.js";
+import { logWarning } from "../../lib/log.js";
 
 export const listTaskListsSchema = z.object({});
 
@@ -90,7 +91,8 @@ export async function taskListName(accessToken: string, listId: string): Promise
   try {
     const l = await createGraphClient(accessToken).api(`/me/todo/lists/${encodeURIComponent(listId)}`).select("displayName").get();
     return l.displayName;
-  } catch {
+  } catch (err) {
+    logWarning("Microsoft To Do: navn til bekræftelseskortet kunne ikke hentes", err);
     return undefined;
   }
 }
@@ -99,7 +101,8 @@ export async function taskTitle(accessToken: string, listId: string, taskId: str
   try {
     const t = await createGraphClient(accessToken).api(taskUrl(listId, taskId)).select("title").get();
     return t.title;
-  } catch {
+  } catch (err) {
+    logWarning("Microsoft To Do: navn til bekræftelseskortet kunne ikke hentes", err);
     return undefined;
   }
 }

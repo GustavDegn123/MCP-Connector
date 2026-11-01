@@ -13,6 +13,17 @@ jobs:
     concurrency: deploy-group    # optional: ensure only one action runs at a time
     steps:
       - uses: actions/checkout@v4
+      # Typecheck og tests før deploy: fejler et af dem, stopper workflowet, og intet deployes.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Typecheck
+        run: |
+          npm ci
+          npx tsc --noEmit
+      - name: Tests
+        run: npm test
       - uses: superfly/flyctl-actions/setup-flyctl@master
       - run: flyctl deploy --remote-only
         env:

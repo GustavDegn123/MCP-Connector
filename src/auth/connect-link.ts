@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { requireEnv, SERVER_URL } from "../lib/env.js";
 import { isPersonalConnector, type PersonalConnector } from "../db/organizations.js";
+import { logWarning } from "../lib/log.js";
 
 // Forbindelseslinks til brugere uden session i browseren (fx fra Claude.ai/Desktop via MCP).
 // Linket må kun starte provider-flowet for netop den bruger og connector; det logger ikke ind i appen.
@@ -42,7 +43,9 @@ export function verifyConnectLink(value: unknown): ConnectLink | null {
     const data = JSON.parse(Buffer.from(payload, "base64url").toString()) as ConnectLink;
     if (typeof data.userId !== "string" || !isPersonalConnector(data.connector) || !(data.exp > Date.now())) return null;
     return data;
-  } catch {
+  } catch (err) {
+    // Signaturen passede, men indholdet kunne ikke læses; tokenet afvises. Indholdet logges ikke.
+    logWarning("Forbindelseslink med gyldig signatur kunne ikke læses", err);
     return null;
   }
 }

@@ -119,6 +119,12 @@
             <p>Forbind dine egne konti, så assistenten kan arbejde med dine data. Du kan afbryde når som helst.</p>
           </header>
           <div class="connection-list" id="connection-list"></div>
+          <div class="card sync-card">
+            <h2>Datasynkronisering</h2>
+            <p class="hint">Fakturaer, kunder og produkter fra organisationens regnskabssystem.</p>
+            <div class="sync-list" id="sync-status"><p class="muted">Henter…</p></div>
+            <p class="sync-note">Data synkroniseres automatisk 3 gange dagligt kl. 6, 12 og 18.</p>
+          </div>
         </section>
 
         <!-- ===== Udseende ===== -->
@@ -408,7 +414,6 @@
                 <label class="toggle"><input type="checkbox" value="outlook"><span data-connector-logo="outlook" data-size="24"></span><span><strong>Outlook</strong><small>Mail og kalender</small></span></label>
                 <label class="toggle"><input type="checkbox" value="slack"><span data-connector-logo="slack" data-size="24"></span><span><strong>Slack</strong><small>Kanaler, søgning og beskeder</small></span></label>
                 <label class="toggle"><input type="checkbox" value="google"><span data-connector-logo="google" data-size="24"></span><span><strong>Google Workspace</strong><small>Gmail, kalender, Drive, kontakter og opgaver</small></span></label>
-                <label class="toggle"><input type="checkbox" value="github"><span data-connector-logo="github" data-size="24"></span><span><strong>GitHub</strong><small>Repositories, issues, pull requests og kodesøgning</small></span></label>
                 <label class="toggle"><input type="checkbox" value="economic"><span data-connector-logo="economic" data-size="24"></span><span><strong>e-conomic</strong><small>Kunder, fakturaer og varer; kan oprette og bogføre fakturaer efter bekræftelse</small></span></label>
                 <label class="toggle"><input type="checkbox" value="dinero"><span data-connector-logo="dinero" data-size="24"></span><span><strong>Dinero</strong><small>Fakturaer, kontakter, produkter og saldobalance; kan oprette fakturakladder og kontakter efter bekræftelse. Brugerne forbinder med en API-nøgle fra deres egen Dinero</small></span></label>
               </div>

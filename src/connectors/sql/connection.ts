@@ -4,6 +4,7 @@ import { getActiveOrgConnector } from "../../db/organizations.js";
 import { getUserByEmail } from "../../db/users.js";
 export { encryptSecret } from "../../lib/encryption.js";
 import { decryptSecret } from "../../lib/encryption.js";
+import { logWarning, warnOnFailure } from "../../lib/log.js";
 
 export const MAX_ROWS = 100;
 export const NOT_CONFIGURED = "Ingen SQL Server-forbindelse konfigureret for din organisation. Kontakt din administrator.";
@@ -57,7 +58,7 @@ async function withPool<T>(config: SqlConnectionConfig, fn: (pool: sql.Connectio
   try {
     return await fn(pool);
   } finally {
-    await pool.close().catch(() => {});
+    await warnOnFailure(pool.close(), "SQL Server: oprydning fejlede", undefined);
   }
 }
 
@@ -73,6 +74,7 @@ export async function testConnectionConfig(config: SqlConnectionConfig): Promise
     await withPool(config, (pool) => pool.request().query("SELECT 1 AS test"));
     return { success: true, message: `Forbundet til ${config.database} på ${config.host}` };
   } catch (err) {
+    logWarning("SQL Server-forbindelsen kunne ikke testes", err);
     return { success: false, message: err instanceof Error ? err.message : String(err) };
   }
 }
@@ -156,7 +158,7 @@ export async function executeReadOnlyQuery(userId: string, query: string): Promi
       if (truncated) result.recordset.splice(MAX_ROWS);
       return formatTable(result, { truncated });
     } finally {
-      await transaction.rollback().catch(() => {});
+      await warnOnFailure(transaction.rollback(), "SQL Server: oprydning fejlede", undefined);
     }
   });
 }

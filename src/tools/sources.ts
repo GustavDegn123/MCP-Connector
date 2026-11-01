@@ -5,7 +5,6 @@ export const SOURCE_LABELS: Record<string, string> = {
   google: "Google Workspace",
   sql: "SQL Server",
   slack: "Slack",
-  github: "GitHub",
   economic: "e-conomic",
   dinero: "Dinero",
   construction: "Sager og tilbud",

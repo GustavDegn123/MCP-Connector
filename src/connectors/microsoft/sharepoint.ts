@@ -4,6 +4,7 @@ import { WORK_ACCOUNTS, createGraphClient } from "./auth.js";
 import { cleanDrivePath, drivePathInput, driveUrl, parentFolder, readDriveFile, toFileSummary } from "./onedrive.js";
 import { defineTool, workAccountRequired } from "./define.js";
 import { formatGraphTime } from "../../lib/format.js";
+import { logWarning, warnOnFailure } from "../../lib/log.js";
 
 const siteId = z.string().min(1).max(500).describe("Site-id fra list_sharepoint_sites");
 
@@ -117,8 +118,9 @@ export async function searchSharepoint(accessToken: string, { query, siteId, top
       try {
         const site = await client.api(siteUrl(id)).select("displayName").get();
         if (site.displayName) siteNames.set(id, site.displayName);
-      } catch {
+      } catch (err) {
         // Site-navnet er kun pynt; resultatet vises uden.
+        logWarning("SharePoint: site-navn kunne ikke hentes", err);
       }
     }),
   );
@@ -178,7 +180,7 @@ export async function readSharepointList(
   const [itemsRes, columnsRes] = await Promise.all([
     client.api(`${list}/items`).expand("fields").top(top).get(),
     // Kolonnernes visningsnavne; felterne hedder internt fx "field_1" eller "Kunde_x0020_navn".
-    client.api(`${list}/columns`).select("name,displayName").get().catch(() => ({ value: [] })),
+    warnOnFailure(client.api(`${list}/columns`).select("name,displayName").get(), "SharePoint: kolonnenavne kunne ikke hentes; interne navne vises", { value: [] }),
   ]);
   const displayNames = new Map<string, string>((columnsRes.value ?? []).map((c: any) => [c.name, c.displayName]));
 

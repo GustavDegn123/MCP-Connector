@@ -4,6 +4,7 @@ import type { ConnectorTool } from "../../tools/types.js";
 import type { GoogleAuth } from "./auth.js";
 import { defineGoogleTool } from "./define.js";
 import { nonEmpty } from "../../lib/format.js";
+import { warnOnFailure } from "../../lib/log.js";
 
 export const listGoogleContactsSchema = z.object({
   query: z.string().min(1).max(200).optional().describe("Søg på navn, email eller telefon"),
@@ -30,7 +31,7 @@ export async function listGoogleContacts(auth: GoogleAuth, { query, maxResults }
   let persons: any[];
   if (query) {
     // Google anbefaler et tomt "opvarmnings"-kald, så søgecachen er opdateret.
-    await people.people.searchContacts({ query: "", readMask: PERSON_FIELDS }).catch(() => undefined);
+    await warnOnFailure(people.people.searchContacts({ query: "", readMask: PERSON_FIELDS }), "Google Contacts: opvarmning af søgeindekset fejlede", undefined);
     const { data } = await people.people.searchContacts({ query, readMask: PERSON_FIELDS, pageSize: Math.min(maxResults, 30) });
     persons = (data.results ?? []).map((r) => r.person);
   } else {

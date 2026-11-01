@@ -1,20 +1,18 @@
 import { readFile } from "node:fs/promises";
 import * as z from "zod/v4";
 import type { ConnectorTool, ToolSpec } from "../../tools/types.js";
-import { getUserByEmail, hasAccess } from "../../db/users.js";
+import { resolveOrg } from "../../db/users.js";
 import { createCustomer, getCustomer, getCustomers } from "../../db/customers.js";
-import { COMPLETED_STATUS, createProject, getProject, getProjects, normalizeProjectType, PROJECT_STATUSES, type Project, updateProject } from "../../db/projects.js";
+import { createProject, getProject, getProjects, normalizeProjectType, PROJECT_STATUSES, type Project, updateProject } from "../../db/projects.js";
 import {
   createQuote,
   deleteQuote,
   getQuote,
   getQuotes,
-  getQuotesWithItemsForProjects,
   getQuoteWithItems,
   QUOTE_STATUSES,
   quotedPrice,
   type QuoteWithItems,
-  representativeQuote,
   updateQuoteStatus,
 } from "../../db/quotes.js";
 import {
@@ -30,6 +28,7 @@ import {
   updateQuoteItemFields,
 } from "../../db/quote-items.js";
 import { importContext, importProjects } from "../../db/project-import.js";
+import { getProjectTypeStats } from "../../db/project-stats.js";
 import {
   autoLinkInvoices,
   getInvoiceWithCustomer,
@@ -44,6 +43,7 @@ import { buildImportPreview, IMPORT_FIELDS, type ImportPreview, mappingText, rea
 import { SERVER_URL } from "../../lib/env.js";
 import { formatDKK } from "../../lib/format.js";
 import { buildQuotePdf } from "../../lib/quote-pdf.js";
+import { warnOnFailure } from "../../lib/log.js";
 
 // Sager, kunder og tilbud i platformens egen database (customers, projects, quotes, quote_items).
 // Alle data hører til brugerens organisation; db-laget filtrerer på org_id. Alle beløb i DKK, alle tidsmål i timer.
@@ -181,10 +181,9 @@ function json(value: unknown): string {
 }
 
 const round = (value: number, decimals = 2) => Math.round(value * 10 ** decimals) / 10 ** decimals;
-const average = (values: number[]) => (values.length ? round(values.reduce((sum, v) => sum + v, 0) / values.length) : null);
 
 // Afvigelse i procent af estimatet; null uden faktisk tal eller med estimat på 0.
-function deviation(estimated: number, actual: number | null) {
+export function deviation(estimated: number, actual: number | null) {
   if (actual === null) return { estimated: round(estimated), actual: null, difference: null, deviationPct: null };
   return {
     estimated: round(estimated),
@@ -464,72 +463,8 @@ async function autoLinkInvoicesTool(orgId: string): Promise<string> {
   });
 }
 
-// Gennemsnit over afsluttede sager af typen. Faktiske tal tæller kun for sager, hvor der er registreret faktiske timer
-// eller materialer; antallet af sager bag hvert gennemsnit står ved siden af, så det er tydeligt, hvor solidt tallet er.
-async function getProjectTypeStats(orgId: string, { type }: z.output<typeof getProjectTypeStatsSchema>): Promise<string> {
-  const normalized = normalizeProjectType(type);
-  const projects = await getProjects(orgId, { status: COMPLETED_STATUS, type: normalized });
-  if (!projects.length) {
-    const knownTypes = [...new Set((await getProjects(orgId, { status: COMPLETED_STATUS })).map((p) => p.type).filter((t): t is string => Boolean(t)))].sort();
-    return json({
-      type: normalized,
-      completedProjects: 0,
-      note: "Der er ingen afsluttede sager af denne type endnu, så der er ingen historik at basere priser på.",
-      knownTypes,
-    });
-  }
-
-  const quotesByProject = new Map<string, QuoteWithItems[]>();
-  for (const q of await getQuotesWithItemsForProjects(orgId, projects.map((p) => p.id))) {
-    quotesByProject.set(q.quote.projectId, [...(quotesByProject.get(q.quote.projectId) ?? []), q]);
-  }
-
-  const rows = projects.flatMap((project) => {
-    const quote = representativeQuote(quotesByProject.get(project.id) ?? []);
-    if (!quote) return [];
-    const withActuals = quote.items.filter((item) => actualLineTotal(item) !== null);
-    const actual = withActuals.length
-      ? {
-          hours: withActuals.reduce((sum, i) => sum + (i.actualHours ?? 0), 0),
-          materials: withActuals.reduce((sum, i) => sum + (i.actualMaterials ?? 0), 0),
-          cost: withActuals.reduce((sum, i) => sum + (actualLineTotal(i) ?? 0), 0),
-        }
-      : null;
-    return [{ project, quote, actual }];
-  });
-
-  const m2 = (row: (typeof rows)[number]) => row.project.squareMeters ?? 0;
-  const withArea = rows.filter((r) => m2(r) > 0);
-  const withActual = rows.filter((r) => r.actual !== null);
-  const withAreaAndActual = withActual.filter((r) => m2(r) > 0);
-
-  return json({
-    type: normalized,
-    currency: "DKK",
-    completedProjects: projects.length,
-    projectsWithQuote: rows.length,
-    averages: {
-      quotedPricePerSquareMeter: { value: average(withArea.map((r) => quotedPrice(r.quote) / m2(r))), basedOnProjects: withArea.length },
-      actualCostPerSquareMeter: { value: average(withAreaAndActual.map((r) => r.actual!.cost / m2(r))), basedOnProjects: withAreaAndActual.length },
-      quotedTotal: { value: average(rows.map((r) => quotedPrice(r.quote))), basedOnProjects: rows.length },
-      estimatedHours: { value: average(rows.map((r) => r.quote.totals.estimatedHours)), basedOnProjects: rows.length },
-      actualHours: { value: average(withActual.map((r) => r.actual!.hours)), basedOnProjects: withActual.length },
-      estimatedMaterials: { value: average(rows.map((r) => r.quote.totals.estimatedMaterials)), basedOnProjects: rows.length },
-      actualMaterials: { value: average(withActual.map((r) => r.actual!.materials)), basedOnProjects: withActual.length },
-      squareMeters: { value: average(withArea.map(m2)), basedOnProjects: withArea.length },
-      hoursPerSquareMeter: { value: average(withAreaAndActual.map((r) => r.actual!.hours / m2(r))), basedOnProjects: withAreaAndActual.length },
-    },
-    projects: rows.slice(0, 20).map(({ project, quote, actual }) => ({
-      id: project.id,
-      title: project.title,
-      squareMeters: project.squareMeters,
-      completedAt: project.completedAt,
-      quotedTotal: round(quotedPrice(quote)),
-      estimatedHours: round(quote.totals.estimatedHours),
-      actualHours: actual ? round(actual.hours) : null,
-      actualCost: actual ? round(actual.cost) : null,
-    })),
-  });
+async function getProjectTypeStatsTool(orgId: string, { type }: z.output<typeof getProjectTypeStatsSchema>): Promise<string> {
+  return json(await getProjectTypeStats(orgId, type));
 }
 
 // --- Import af historiske sager fra en uploadet fil (kun chat; filen er brugerens egen, se files/analysis.ts) ---
@@ -595,10 +530,9 @@ async function confirmImport({ orgId, userId }: OrgUser, { fileId, mapping }: z.
 
 // Til bekræftelseskortet: samme preview som tool'et gemmer; fejler det (fx udløbet fil), svares AI'en direkte uden kort.
 export async function confirmImportDetails(userId: string, input: z.output<typeof confirmImportSchema>) {
-  const user = await getUserByEmail(userId);
-  if (!hasAccess(user) || !user.orgId) throw new Error("Import kræver, at brugeren tilhører en organisation.");
+  const { orgId } = await resolveOrg(userId, "Import");
   const { fileName, preview } = await loadImportPreview(userId, input.fileId, input.mapping);
-  const context = await importContext(user.orgId, preview.projects);
+  const context = await importContext(orgId, preview.projects);
   return {
     fileName,
     projects: preview.projectCount,
@@ -613,17 +547,15 @@ export async function confirmImportDetails(userId: string, input: z.output<typeo
   };
 }
 
-// Sager og tilbud er organisationens egne data: kræver en aktiv bruger i en organisation.
+// Sager og tilbud er organisationens egne data: kræver en aktiv bruger i en organisation (resolveOrg).
 interface OrgUser {
   orgId: string;
   userId: string;
 }
 
 async function resolveOrgUser(userId: string): Promise<OrgUser> {
-  const user = await getUserByEmail(userId);
-  if (!hasAccess(user)) throw new Error("Brugeren har ikke adgang.");
-  if (!user.orgId) throw new Error("Sager og tilbud kræver, at brugeren tilhører en organisation.");
-  return { orgId: user.orgId, userId: user.email };
+  const { orgId, user } = await resolveOrg(userId, "Sager og tilbud");
+  return { orgId, userId: user.email };
 }
 
 function defineConstructionTool<S extends z.ZodObject>(tool: ToolSpec<S, string>): ConnectorTool {
@@ -779,7 +711,7 @@ export const constructionTools: ConnectorTool[] = [
       "baseret på organisationens afsluttede sager. Hvert gennemsnit oplyser, hvor mange sager det bygger på. Brug den, før du foreslår priser i et nyt tilbud.",
     schema: getProjectTypeStatsSchema,
     annotations: { readOnlyHint: true, openWorldHint: false },
-    run: getProjectTypeStats,
+    run: getProjectTypeStatsTool,
   }),
   defineConstructionTool({
     name: "update_quote_status",
@@ -842,15 +774,20 @@ export const constructionTools: ConnectorTool[] = [
 // --- Til bekræftelsesboksen i chatten: navne og nuværende værdier i stedet for id'er. Opslag, der fejler, giver bare færre detaljer;
 // selve handlingen tjekker organisationen igen, når den køres. ---
 
+// undefined, hvis brugeren ikke kan slås op; kortet vises så bare med id'er, og handlingen afvises, når den køres.
 async function orgIdFor(userId: string): Promise<string | undefined> {
-  const user = await getUserByEmail(userId).catch(() => null);
-  return hasAccess(user) ? (user.orgId ?? undefined) : undefined;
+  try {
+    return (await resolveOrg(userId, "Sager og tilbud")).orgId;
+  } catch (err) {
+    console.warn(`Bekræftelseskort uden opslag for ${userId}:`, err instanceof Error ? err.message : err);
+    return undefined;
+  }
 }
 
 export async function createProjectConfirmDetails(userId: string, input: z.output<typeof createProjectSchema>) {
   const { title, address, type, squareMeters, customerId, deadline, notes } = input;
   const orgId = await orgIdFor(userId);
-  const customer = orgId && customerId ? await getCustomer(orgId, customerId).catch(() => null) : null;
+  const customer = orgId && customerId ? await warnOnFailure(getCustomer(orgId, customerId), "Bekræftelseskort: opslag fejlede", null) : null;
   return {
     title,
     address,
@@ -869,7 +806,7 @@ export function createProjectCustomerConfirmDetails(input: z.output<typeof creat
 
 export async function createQuoteConfirmDetails(userId: string, input: z.output<typeof createQuoteSchema>) {
   const orgId = await orgIdFor(userId);
-  const project = orgId ? await getProject(orgId, input.projectId).catch(() => null) : null;
+  const project = orgId ? await warnOnFailure(getProject(orgId, input.projectId), "Bekræftelseskort: opslag fejlede", null) : null;
   const lines = input.items.map((item) => ({ ...item, lineTotal: round(item.estimatedHours * item.hourlyRate + item.estimatedMaterials) }));
   return {
     project: project?.title ?? input.projectId,
@@ -885,7 +822,7 @@ export async function createQuoteConfirmDetails(userId: string, input: z.output<
 export async function updateProjectConfirmDetails(userId: string, input: z.output<typeof updateProjectSchema>) {
   const { projectId, status, notes, deadline } = input;
   const orgId = await orgIdFor(userId);
-  const project = orgId ? await getProject(orgId, projectId).catch(() => null) : null;
+  const project = orgId ? await warnOnFailure(getProject(orgId, projectId), "Bekræftelseskort: opslag fejlede", null) : null;
   return {
     project: project?.title ?? projectId,
     status: status !== undefined ? { from: project ? project.status : undefined, to: status } : undefined,
@@ -897,9 +834,9 @@ export async function updateProjectConfirmDetails(userId: string, input: z.outpu
 export async function recordActualsConfirmDetails(userId: string, input: z.output<typeof recordActualsSchema>) {
   const { quoteItemId, actualHours, actualMaterials } = input;
   const orgId = await orgIdFor(userId);
-  const item = orgId ? await getQuoteItem(orgId, quoteItemId).catch(() => null) : null;
-  const quote = orgId && item ? await getQuote(orgId, item.quoteId).catch(() => null) : null;
-  const project = orgId && quote ? await getProject(orgId, quote.projectId).catch(() => null) : null;
+  const item = orgId ? await warnOnFailure(getQuoteItem(orgId, quoteItemId), "Bekræftelseskort: opslag fejlede", null) : null;
+  const quote = orgId && item ? await warnOnFailure(getQuote(orgId, item.quoteId), "Bekræftelseskort: opslag fejlede", null) : null;
+  const project = orgId && quote ? await warnOnFailure(getProject(orgId, quote.projectId), "Bekræftelseskort: opslag fejlede", null) : null;
   return {
     item: item?.description ?? quoteItemId,
     trade: item?.trade ?? undefined,
@@ -912,8 +849,8 @@ export async function recordActualsConfirmDetails(userId: string, input: z.outpu
 
 // Sag, version og tilbudspris til kortene for tilbud og linjeposter; felter, der ikke kan slås op, udelades.
 async function quoteContext(orgId: string | undefined, quoteId: string) {
-  const quote = orgId ? await getQuoteWithItems(orgId, quoteId).catch(() => null) : null;
-  const project = orgId && quote ? await getProject(orgId, quote.quote.projectId).catch(() => null) : null;
+  const quote = orgId ? await warnOnFailure(getQuoteWithItems(orgId, quoteId), "Bekræftelseskort: opslag fejlede", null) : null;
+  const project = orgId && quote ? await warnOnFailure(getProject(orgId, quote.quote.projectId), "Bekræftelseskort: opslag fejlede", null) : null;
   return { quote, project };
 }
 
@@ -932,7 +869,7 @@ export async function updateQuoteStatusConfirmDetails(userId: string, input: z.o
 // from/to for hvert felt, der ændres, og linjetotalen før og efter.
 export async function updateQuoteItemConfirmDetails(userId: string, input: z.output<typeof updateQuoteItemSchema>) {
   const orgId = await orgIdFor(userId);
-  const item = orgId ? await getQuoteItem(orgId, input.quoteItemId).catch(() => null) : null;
+  const item = orgId ? await warnOnFailure(getQuoteItem(orgId, input.quoteItemId), "Bekræftelseskort: opslag fejlede", null) : null;
   const { quote, project } = item ? await quoteContext(orgId, item.quoteId) : { quote: null, project: null };
   const trade = input.trade === "" ? null : input.trade;
   const change = <T>(to: T | undefined, from: T | null | undefined) => (to === undefined ? undefined : { from: item ? from : undefined, to });
@@ -984,9 +921,9 @@ export async function deleteQuoteItemConfirmDetails(userId: string, input: z.out
 export async function linkInvoiceConfirmDetails(userId: string, input: z.output<typeof linkInvoiceToProjectSchema>) {
   const orgId = await orgIdFor(userId);
   const [project, invoice] = orgId
-    ? await Promise.all([getProject(orgId, input.projectId).catch(() => null), getInvoiceWithCustomer(orgId, input.invoiceId).catch(() => null)])
+    ? await Promise.all([warnOnFailure(getProject(orgId, input.projectId), "Bekræftelseskort: opslag fejlede", null), warnOnFailure(getInvoiceWithCustomer(orgId, input.invoiceId), "Bekræftelseskort: opslag fejlede", null)])
     : [null, null];
-  const projectCustomer = orgId && project?.customerId ? await getCustomer(orgId, project.customerId).catch(() => null) : null;
+  const projectCustomer = orgId && project?.customerId ? await warnOnFailure(getCustomer(orgId, project.customerId), "Bekræftelseskort: opslag fejlede", null) : null;
   return {
     project: project?.title ?? input.projectId,
     address: project?.address ?? undefined,

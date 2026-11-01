@@ -1,3 +1,5 @@
+import { DEFAULT_TIME_ZONE } from "../lib/format.js";
+import { toNumber } from "../lib/parse.js";
 import { syncDb } from "./supabase.js";
 
 // Synkroniserede data fra eksterne systemer (sync-schemaet): kontakter, fakturaer og produkter pr. organisation og kilde,
@@ -75,6 +77,22 @@ export interface SyncedInvoice extends SyncedInvoiceData {
   syncedAt: string;
 }
 
+// Fakturastatus på tværs af kilderne: Dinero gemmer fx "Paid", "Booked", "Overdue", "Draft"; e-conomic "paid", "sent", "overdue".
+export const INVOICE_STATES = ["paid", "overdue", "sent", "draft"] as const;
+export type InvoiceState = (typeof INVOICE_STATES)[number];
+
+// I dag som YYYY-MM-DD i dansk tid (sv-SE giver ISO-formatet).
+export const today = () => new Intl.DateTimeFormat("sv-SE", { timeZone: DEFAULT_TIME_ZONE }).format(new Date());
+
+// En sendt faktura med passeret forfaldsdato er forfalden, også hvis den forfaldt efter seneste sync.
+export function invoiceState(invoice: { status?: string | null; dueDate?: string | null }, now = today()): InvoiceState {
+  const status = (invoice.status ?? "").toLowerCase();
+  if (status === "draft") return "draft";
+  if (status === "paid" || status === "overpaid") return "paid";
+  if (status === "overdue") return "overdue";
+  return invoice.dueDate && invoice.dueDate < now ? "overdue" : "sent";
+}
+
 const JOB_COLUMNS = "id, org_id, connector, entity, status, started_at, completed_at, records_synced, error, created_at";
 const CONTACT_COLUMNS = "id, org_id, source, external_id, name, contact_person, email, phone, address, city, zip, raw_data, synced_at";
 const INVOICE_COLUMNS =
@@ -84,7 +102,6 @@ const CONFLICT = "org_id,source,external_id";
 const UPSERT_BATCH = 200;
 const PAGE = 1000;
 
-const toNumber = (value: unknown): number | null => (value === null || value === undefined ? null : Number(value));
 
 function toJob(row: any): SyncJob {
   return {

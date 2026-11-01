@@ -5,6 +5,7 @@
 // Chatten ligger i siden fra start; de øvrige moduler bygger selv deres indhold (og fanetitel) første gang de vises.
 const MODULES = {
   chat: { label: "Chat" },
+  projects: { label: "Sager", init: (section) => initProjects(section) },
   actions: { label: "Handlinger", init: (section) => initActions(section) },
   reports: { label: "Rapporter", init: (section) => initReports(section) },
   presentations: { label: "Præsentationer", init: (section) => initPresentations(section) },
@@ -14,7 +15,7 @@ const DEFAULT_MODULE = "chat";
 
 // Lucide-ikoner (<i data-lucide="…">) skiftes til SVG. Fejler CDN'et, står labels stadig alene.
 function renderIcons() {
-  try { window.lucide?.createIcons({ icons: window.lucide.icons }); } catch {}
+  try { window.lucide?.createIcons({ icons: window.lucide.icons }); } catch (err) { console.warn("Ikoner kunne ikke vises:", err); }
 }
 
 const platformNav = (() => {
@@ -81,7 +82,7 @@ function setSidebarOpen(open) {
     const collapse = document.getElementById("collapse");
     collapse.setAttribute("aria-label", open ? "Skjul sidepanel" : "Vis sidepanel");
     collapse.title = open ? "Skjul sidepanel" : "Vis sidepanel";
-    try { localStorage.setItem("sidebar", open ? "open" : "collapsed"); } catch {}
+    try { localStorage.setItem("sidebar", open ? "open" : "collapsed"); } catch (err) { console.warn("Sidebarens tilstand kunne ikke gemmes:", err); }
   }
   for (const button of document.querySelectorAll("[data-nav-toggle]")) button.setAttribute("aria-expanded", String(open));
 }
@@ -107,7 +108,7 @@ navMobileQuery.addEventListener("change", () => {
 });
 try {
   if (localStorage.getItem("sidebar") === "collapsed" && !navMobileQuery.matches) setSidebarOpen(false);
-} catch {}
+} catch (err) { console.warn("Sidebarens tilstand kunne ikke læses:", err); }
 
 renderIcons();
 platformNav.start();

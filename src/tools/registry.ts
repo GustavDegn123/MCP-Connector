@@ -16,7 +16,6 @@ import { googleContactsTools } from "../connectors/google/contacts.js";
 import { googleTasksTools } from "../connectors/google/tasks.js";
 import { sqlTools } from "../connectors/sql/tools.js";
 import { slackTools } from "../connectors/slack/tools.js";
-import { githubTools } from "../connectors/github/tools.js";
 import { economicTools } from "../connectors/economic/tools.js";
 import { dineroTools } from "../connectors/dinero/tools.js";
 import { constructionTools } from "../connectors/construction/tools.js";
@@ -40,7 +39,6 @@ const toolGroups: [connector: string, tools: ConnectorTool[]][] = [
   ["google", [...gmailTools, ...googleCalendarTools, ...driveTools, ...googleContactsTools, ...googleTasksTools]],
   ["sql", sqlTools],
   ["slack", slackTools],
-  ["github", githubTools],
   ["economic", economicTools],
   ["dinero", dineroTools],
   ["construction", constructionTools],

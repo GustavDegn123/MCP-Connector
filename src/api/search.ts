@@ -15,7 +15,7 @@ const searchRequestSchema = z.object({
   timeframe: searchEverywhereSchema.shape.timeframe,
 });
 
-type Kind = "customer" | "mail" | "event" | "file" | "contact" | "slack" | "github";
+type Kind = "customer" | "mail" | "event" | "file" | "contact" | "slack";
 
 interface SearchItem {
   kind: Kind;
@@ -67,9 +67,6 @@ function toItems(results: Results): SearchItem[] {
   for (const m of results.slack) {
     items.push({ kind: "slack", title: m.channel ? `#${m.channel.replace(/^#/, "")}` : "Slack-besked", source: "Slack", connector: "slack", snippet: m.text, date: m.time, url: httpsOnly(m.url) });
   }
-  for (const g of results.github) {
-    items.push({ kind: "github", title: g.title, source: "GitHub", connector: "github", snippet: `${g.repo ?? ""}#${g.number} · ${g.state === "open" ? "åben" : "lukket"}`, date: g.updated, url: httpsOnly(g.url) });
-  }
   return items;
 }
 
@@ -84,6 +81,7 @@ searchRouter.post("/api/search", requireSession, async (req, res, next) => {
       userId,
       accessToken: () => {
         accessToken ??= refreshTokenIfNeeded(userId);
+        // Fejlen når kalderen via det returnerede promise; her nulstilles kun cachen, så næste søgning prøver igen.
         accessToken.catch(() => (accessToken = undefined));
         return accessToken;
       },

@@ -1,6 +1,7 @@
 import { logAudit, sanitizeForAudit } from "../db/audit.js";
 import { getUserByEmail } from "../db/users.js";
 import type { ConnectorTool, ToolContext } from "./types.js";
+import { warnOnFailure } from "../lib/log.js";
 
 const MAX_OUTPUT_CHARS = 10 * 1024;
 
@@ -17,6 +18,7 @@ function outputForAudit(output: string): Record<string, unknown> {
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return sanitizeForAudit(parsed as Record<string, unknown>);
     return { value: sanitizeForAudit(parsed) };
   } catch {
+    // Svaret er almindelig tekst, ikke JSON: gemmes som tekst (forventet for mange tools).
     return { text: output };
   }
 }
@@ -29,7 +31,6 @@ export const ACTION_LABELS: Record<string, string> = {
   "task.create": "Opgave oprettet",
   "task.complete": "Opgave fuldført",
   "message.post": "Besked sendt",
-  "issue.create": "Issue oprettet",
   "invoice.create": "Fakturakladde oprettet",
   "invoice.book": "Faktura bogført",
   "contact.create": "Kontakt oprettet",
@@ -94,7 +95,7 @@ export async function auditToolCall(tool: ConnectorTool, ctx: ToolContext, input
   try {
     const action = tool.auditAction ?? tool.name;
     const sanitizedInput = input && typeof input === "object" && !Array.isArray(input) ? sanitizeForAudit(input as Record<string, unknown>) : { value: sanitizeForAudit(input) };
-    const user = await getUserByEmail(ctx.userId).catch(() => null);
+    const user = await warnOnFailure(getUserByEmail(ctx.userId), "Audit: brugerens organisation kunne ikke slås op", null);
     await logAudit({
       org_id: user?.orgId ?? null,
       user_id: ctx.userId,
