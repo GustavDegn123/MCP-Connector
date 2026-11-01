@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import * as z from "zod/v4";
 import type { ConnectorTool, ToolSpec } from "../../tools/types.js";
 import { getUserByEmail, hasAccess } from "../../db/users.js";
@@ -5,6 +6,12 @@ import { createCustomer, getCustomer, getCustomers } from "../../db/customers.js
 import { COMPLETED_STATUS, createProject, getProject, getProjects, normalizeProjectType, PROJECT_STATUSES, type Project, updateProject } from "../../db/projects.js";
 import { createQuote, deleteQuote, getQuote, getQuotes, getQuotesWithItemsForProjects, getQuoteWithItems, type QuoteWithItems } from "../../db/quotes.js";
 import { actualLineTotal, createQuoteItems, estimatedLineTotal, getQuoteItem, type QuoteItem, updateQuoteItem } from "../../db/quote-items.js";
+import { importContext, importProjects } from "../../db/project-import.js";
+import { getUpload } from "../files/analysis.js";
+import { buildImportPreview, IMPORT_FIELDS, type ImportPreview, mappingText, readImportSheet } from "./import.js";
+import { SERVER_URL } from "../../lib/env.js";
+import { formatDKK } from "../../lib/format.js";
+import { buildQuotePdf } from "../../lib/quote-pdf.js";
 
 // Sager, kunder og tilbud i platformens egen database (customers, projects, quotes, quote_items).
 // Alle data hører til brugerens organisation; db-laget filtrerer på org_id. Alle beløb i DKK, alle tidsmål i timer.
@@ -74,6 +81,8 @@ export const getQuoteSchema = z.object({ quoteId: id("Tilbud") });
 
 export const compareQuoteToActualsSchema = z.object({ quoteId: id("Tilbud") });
 
+export const generateQuotePdfSchema = z.object({ quoteId: id("Tilbud") });
+
 export const recordActualsSchema = z
   .object({
     quoteItemId: id("Linjepost").describe("Linjepostens id fra get_quote eller get_project"),
@@ -81,6 +90,24 @@ export const recordActualsSchema = z
     actualMaterials: dkk.optional().describe("Faktiske materialer i DKK i alt (erstatter tidligere registrering)"),
   })
   .refine((input) => input.actualHours !== undefined || input.actualMaterials !== undefined, { message: "Angiv actualHours, actualMaterials eller begge." });
+
+const mappingField = z
+  .partialRecord(z.enum(IMPORT_FIELDS), z.string().trim().max(200).nullable())
+  .optional()
+  .describe(
+    "Rettelser til den automatiske kolonnemapping: felt → kolonnebogstav ('D') eller overskrift ('Materialer'); null fjerner et felt. " +
+      `Felter: ${IMPORT_FIELDS.join(", ")}. Fx {"materials":"D"} når brugeren siger, at kolonne D er materialer.`,
+  );
+
+export const previewImportSchema = z.object({
+  fileId: z.string().min(1).max(100).describe("fileId for Excel- eller CSV-filen, brugeren har uploadet i chatten"),
+  mapping: mappingField,
+});
+
+export const confirmImportSchema = z.object({
+  fileId: z.string().min(1).max(100).describe("Samme fileId som i preview_import"),
+  mapping: mappingField.describe("Samme mapping-rettelser som i det preview, brugeren godkendte"),
+});
 
 export const getProjectTypeStatsSchema = z.object({
   type: text(100).describe("Projekttypen, fx 'fraflytning'"),
@@ -151,6 +178,7 @@ function quoteJson({ quote, items, totals }: QuoteWithItems) {
       labor: round(totals.estimatedLabor),
       materials: round(totals.estimatedMaterials),
       total: round(totals.estimatedTotal),
+      quotedPrice: quote.totalAmount === null ? round(totals.estimatedTotal) : round(quote.totalAmount),
     },
   };
 }
@@ -273,6 +301,28 @@ async function recordActuals(orgId: string, { quoteItemId, actualHours, actualMa
   });
 }
 
+// Tilbudsprisen: tilbuddets total_amount, som normalt er linjernes sum (quote-items.ts), men for importerede sager
+// er den pris, kunden betalte, også når timeprisen ikke passer helt med den.
+const quotedPrice = (q: QuoteWithItems) => q.quote.totalAmount ?? q.totals.estimatedTotal;
+
+// PDF'en laves her for at sikre, at tilbuddet findes i orgen og kan renderes; linket henter en frisk PDF (api/quotes.ts),
+// så den altid svarer til tilbuddets aktuelle indhold. Linket kræver, at brugeren er logget ind i web-appen.
+async function generateQuotePdfTool(orgId: string, { quoteId }: z.output<typeof generateQuotePdfSchema>): Promise<string> {
+  const pdf = await buildQuotePdf(quoteId, orgId);
+  if (!pdf) throw new Error("Tilbuddet findes ikke.");
+  const quote = await getQuoteWithItems(orgId, quoteId);
+  const net = quote?.totals.estimatedTotal ?? 0;
+  return json({
+    generated: true,
+    quoteNumber: pdf.number,
+    fileName: pdf.fileName,
+    downloadUrl: `${SERVER_URL}/api/quotes/${quoteId}/pdf`,
+    totalExclVat: formatDKK(net),
+    totalInclVat: formatDKK(net * 1.25),
+    note: "Giv brugeren linket som et markdown-link. Mangler firmaoplysninger (adresse, CVR, bank) i PDF'en, kan en admin tilføje dem under Indstillinger → Tema og branding.",
+  });
+}
+
 // Det tilbud, der repræsenterer sagen: det seneste accepterede, ellers den højeste version.
 function representativeQuote(quotes: QuoteWithItems[]): QuoteWithItems | undefined {
   const byVersion = [...quotes].sort((a, b) => b.quote.version - a.quote.version);
@@ -324,9 +374,9 @@ async function getProjectTypeStats(orgId: string, { type }: z.output<typeof getP
     completedProjects: projects.length,
     projectsWithQuote: rows.length,
     averages: {
-      quotedPricePerSquareMeter: { value: average(withArea.map((r) => r.quote.totals.estimatedTotal / m2(r))), basedOnProjects: withArea.length },
+      quotedPricePerSquareMeter: { value: average(withArea.map((r) => quotedPrice(r.quote) / m2(r))), basedOnProjects: withArea.length },
       actualCostPerSquareMeter: { value: average(withAreaAndActual.map((r) => r.actual!.cost / m2(r))), basedOnProjects: withAreaAndActual.length },
-      quotedTotal: { value: average(rows.map((r) => r.quote.totals.estimatedTotal)), basedOnProjects: rows.length },
+      quotedTotal: { value: average(rows.map((r) => quotedPrice(r.quote))), basedOnProjects: rows.length },
       estimatedHours: { value: average(rows.map((r) => r.quote.totals.estimatedHours)), basedOnProjects: rows.length },
       actualHours: { value: average(withActual.map((r) => r.actual!.hours)), basedOnProjects: withActual.length },
       estimatedMaterials: { value: average(rows.map((r) => r.quote.totals.estimatedMaterials)), basedOnProjects: rows.length },
@@ -339,7 +389,7 @@ async function getProjectTypeStats(orgId: string, { type }: z.output<typeof getP
       title: project.title,
       squareMeters: project.squareMeters,
       completedAt: project.completedAt,
-      quotedTotal: round(quote.totals.estimatedTotal),
+      quotedTotal: round(quotedPrice(quote)),
       estimatedHours: round(quote.totals.estimatedHours),
       actualHours: actual ? round(actual.hours) : null,
       actualCost: actual ? round(actual.cost) : null,
@@ -347,16 +397,118 @@ async function getProjectTypeStats(orgId: string, { type }: z.output<typeof getP
   });
 }
 
+// --- Import af historiske sager fra en uploadet fil (kun chat; filen er brugerens egen, se files/analysis.ts) ---
+
+// Filen parses igen ved hvert kald, så confirm_import gemmer præcis det, preview_import viste for samme mapping.
+async function loadImportPreview(userId: string, fileId: string, mapping: z.output<typeof previewImportSchema>["mapping"]): Promise<{ fileName: string; preview: ImportPreview }> {
+  const file = getUpload(fileId, userId);
+  if (!file) throw new Error("Filen findes ikke længere (uploadede filer gemmes i 1 time). Bed brugeren om at uploade den igen.");
+  const preview = buildImportPreview(readImportSheet(await readFile(file.path), file.name), mapping);
+  return { fileName: file.name, preview };
+}
+
+function sampleJson(preview: ImportPreview) {
+  return preview.sample.map((p) => ({
+    title: p.title,
+    address: p.address,
+    type: p.type,
+    squareMeters: p.squareMeters,
+    customer: p.customerName,
+    startDate: p.startDate,
+    completedDate: p.completedDate,
+    total: p.total,
+    items: p.items.map((i) => ({ description: i.description, trade: i.trade, hours: i.hours, hourlyRate: i.hourlyRate, materials: i.materials })),
+    rows: p.sourceRows,
+  }));
+}
+
+async function previewImport({ orgId, userId }: OrgUser, { fileId, mapping }: z.output<typeof previewImportSchema>): Promise<string> {
+  const { fileName, preview } = await loadImportPreview(userId, fileId, mapping);
+  const context = await importContext(orgId, preview.projects);
+  return json({
+    fileName,
+    sheet: preview.sheet,
+    rows: preview.totalRows,
+    projects: preview.projectCount,
+    lineItems: preview.lineItemCount,
+    customers: { inFile: preview.customerCount, new: context.newCustomers, existing: context.existingCustomers },
+    mapping: mappingText(preview),
+    unmappedColumns: preview.unmappedColumns.map((c) => `${c.column}=${c.header}`),
+    skippedRows: preview.skippedRowCount ? { count: preview.skippedRowCount, examples: preview.skippedRows } : undefined,
+    possibleDuplicates: context.existingAddresses || undefined,
+    warnings: preview.warnings.length ? preview.warnings : undefined,
+    currency: "DKK",
+    sample: sampleJson(preview),
+    importedAs: "Alle sager importeres som afsluttede med ét accepteret tilbud; faktiske timer og materialer sættes lig de estimerede.",
+  });
+}
+
+async function confirmImport({ orgId, userId }: OrgUser, { fileId, mapping }: z.output<typeof confirmImportSchema>): Promise<string> {
+  const { fileName, preview } = await loadImportPreview(userId, fileId, mapping);
+  if (!preview.projects.length) throw new Error("Filen indeholder ingen sager at importere.");
+  const result = await importProjects(orgId, preview.projects);
+  return json({
+    imported: true,
+    fileName,
+    projects: result.projects,
+    customersCreated: result.customersCreated,
+    customersReused: result.customersReused,
+    lineItems: result.lineItems,
+    skippedRows: preview.skippedRowCount || undefined,
+  });
+}
+
+// Til bekræftelseskortet: samme preview som tool'et gemmer; fejler det (fx udløbet fil), svares AI'en direkte uden kort.
+export async function confirmImportDetails(userId: string, input: z.output<typeof confirmImportSchema>) {
+  const user = await getUserByEmail(userId);
+  if (!hasAccess(user) || !user.orgId) throw new Error("Import kræver, at brugeren tilhører en organisation.");
+  const { fileName, preview } = await loadImportPreview(userId, input.fileId, input.mapping);
+  const context = await importContext(user.orgId, preview.projects);
+  return {
+    fileName,
+    projects: preview.projectCount,
+    lineItems: preview.lineItemCount,
+    newCustomers: context.newCustomers,
+    existingCustomers: context.existingCustomers,
+    possibleDuplicates: context.existingAddresses,
+    skippedRows: preview.skippedRowCount,
+    mapping: mappingText(preview),
+    sample: preview.sample.slice(0, 3).map((p) => ({ title: p.title, type: p.type, squareMeters: p.squareMeters, total: p.total })),
+    warnings: preview.warnings,
+  };
+}
+
 // Sager og tilbud er organisationens egne data: kræver en aktiv bruger i en organisation.
+interface OrgUser {
+  orgId: string;
+  userId: string;
+}
+
+async function resolveOrgUser(userId: string): Promise<OrgUser> {
+  const user = await getUserByEmail(userId);
+  if (!hasAccess(user)) throw new Error("Brugeren har ikke adgang.");
+  if (!user.orgId) throw new Error("Sager og tilbud kræver, at brugeren tilhører en organisation.");
+  return { orgId: user.orgId, userId: user.email };
+}
+
 function defineConstructionTool<S extends z.ZodObject>(tool: ToolSpec<S, string>): ConnectorTool {
   return {
     ...tool,
     run: async (ctx, input) => {
       const args = tool.schema.parse(input);
-      const user = await getUserByEmail(ctx.userId);
-      if (!hasAccess(user)) throw new Error("Brugeren har ikke adgang.");
-      if (!user.orgId) throw new Error("Sager og tilbud kræver, at brugeren tilhører en organisation.");
-      return tool.run(user.orgId, args);
+      return tool.run((await resolveOrgUser(ctx.userId)).orgId, args);
+    },
+  };
+}
+
+// Import-tools skal også bruge brugerens id (uploadede filer kan kun slås op af ejeren) og findes kun i chatten.
+function defineImportTool<S extends z.ZodObject>(tool: ToolSpec<S, OrgUser>): ConnectorTool {
+  return {
+    ...tool,
+    chatOnly: true,
+    run: async (ctx, input) => {
+      const args = tool.schema.parse(input);
+      return tool.run(await resolveOrgUser(ctx.userId), args);
     },
   };
 }
@@ -452,6 +604,37 @@ export const constructionTools: ConnectorTool[] = [
     schema: recordActualsSchema,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     run: recordActuals,
+  }),
+  defineConstructionTool({
+    name: "generate_quote_pdf",
+    auditAction: "quote.pdf",
+    description:
+      "Genererer en professionel PDF af et tilbud klar til at sende til kunden: firmalogo og -oplysninger, kunde, sag, linjeposter, " +
+      "totaler ekskl. og inkl. moms og betingelser. Returnerer et download-link.",
+    schema: generateQuotePdfSchema,
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    run: generateQuotePdfTool,
+  }),
+  defineImportTool({
+    name: "preview_import",
+    auditAction: "import.preview",
+    description:
+      "Læser en uploadet Excel- eller CSV-fil med historiske sager og viser, hvordan den vil blive importeret: kolonnemapping, antal rækker, sager, kunder og linjeposter, " +
+      "advarsler og de første 5 sager. Gemmer intet. Rækker med samme sagsnavn (eller adresse) bliver linjeposter på samme sag. " +
+      "Retter brugeren mappingen, så kald den igen med mapping.",
+    schema: previewImportSchema,
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    run: previewImport,
+  }),
+  defineImportTool({
+    name: "confirm_import",
+    auditAction: "import.projects",
+    description:
+      "Importerer sagerne fra en uploadet fil med samme mapping som det preview, brugeren har godkendt: opretter kunder (uden dubletter på navn), " +
+      "afsluttede sager, ét accepteret tilbud pr. sag og linjeposter med faktiske tal lig de estimerede. Brug kun efter preview_import og brugerens ja.",
+    schema: confirmImportSchema,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    run: confirmImport,
   }),
   defineConstructionTool({
     name: "get_project_type_stats",

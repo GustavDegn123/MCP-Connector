@@ -244,6 +244,15 @@
                   </div>
                   <label class="field">Velkomstbesked<textarea name="welcomeMessage" maxlength="1000" placeholder="Hvad kan jeg hjælpe med?"></textarea></label>
                   <label class="field">Chat placeholder<input name="chatPlaceholder" maxlength="200" autocomplete="off" placeholder="Spørg mig om noget..."></label>
+                  <h3 class="subhead">Firmaoplysninger til tilbud</h3>
+                  <p class="hint">Vises i header og footer på tilbud som PDF. Tomme felter udelades.</p>
+                  <label class="field">Adresse<input name="companyAddress" maxlength="300" autocomplete="off" placeholder="Industrivej 1, 8000 Aarhus C"></label>
+                  <label class="field">CVR-nummer<input name="companyCvr" maxlength="20" autocomplete="off" inputmode="numeric" placeholder="12345678"></label>
+                  <label class="field">Email<input name="companyEmail" type="email" maxlength="320" autocomplete="off" placeholder="kontakt@firma.dk"></label>
+                  <label class="field">Telefon<input name="companyPhone" maxlength="50" autocomplete="off" placeholder="12 34 56 78"></label>
+                  <label class="field">Bank<input name="companyBank" maxlength="200" autocomplete="off" placeholder="Reg. 1234 · Konto 1234567890"></label>
+                  <label class="field">Tilbud gyldigt i (dage)<input name="quoteValidityDays" type="number" min="1" max="365" step="1" placeholder="30"></label>
+                  <label class="field">Betalingsbetingelser<textarea name="quotePaymentTerms" maxlength="500" placeholder="Betaling netto 8 dage efter fakturadato."></textarea></label>
                   <div class="actions spread">
                     <span class="char-count" id="theme-count" aria-live="polite">0 / 5000</span>
                     <button type="submit" class="secondary">Gem tema</button>

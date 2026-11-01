@@ -1,3 +1,4 @@
+import { requireEnv } from "../lib/env.js";
 import { supabase } from "./supabase.js";
 
 // Org-logoer ligger i den offentlige Supabase Storage-bucket "logos" som {orgId}/logo.{ext};
@@ -96,4 +97,27 @@ export async function getAvatarUrl(userId: string): Promise<string | null> {
   const { publicUrl } = supabase().storage.from(BUCKET).getPublicUrl(`${avatarFolder(userId)}/${file.name}`).data;
   const version = file.updated_at ? Date.parse(file.updated_at) : 0;
   return version ? `${publicUrl}?v=${version}` : publicUrl;
+}
+
+// Organisationens eget logo som PNG eller JPEG (til tilbuds-PDF'en), eller null. Hentes via Storage-API'et ud fra stien
+// i logoUrl og kun fra orgens egen mappe i logos-bucketen, så en URL i temaet aldrig får serveren til at hente andre adresser.
+// SVG og WebP giver null, da PDF'en kun kan indlejre PNG og JPEG.
+export async function downloadOrgLogo(orgId: string, logoUrl: string | undefined): Promise<{ data: Buffer; type: "image/png" | "image/jpeg" } | null> {
+  if (!logoUrl) return null;
+  let path: string;
+  try {
+    const url = new URL(logoUrl);
+    const prefix = `/storage/v1/object/public/${BUCKET}/`;
+    if (url.host !== new URL(requireEnv("SUPABASE_URL")).host || !url.pathname.startsWith(prefix)) return null;
+    path = decodeURIComponent(url.pathname.slice(prefix.length));
+  } catch {
+    return null;
+  }
+  if (!path.startsWith(`${orgId}/`) || path.includes("..")) return null;
+  const { data, error } = await supabase().storage.from(BUCKET).download(path);
+  if (error || !data || data.size > MAX_LOGO_BYTES) return null;
+  const buffer = Buffer.from(await data.arrayBuffer());
+  if (logoContentMatches("image/png", buffer)) return { data: buffer, type: "image/png" };
+  if (logoContentMatches("image/jpeg", buffer)) return { data: buffer, type: "image/jpeg" };
+  return null;
 }

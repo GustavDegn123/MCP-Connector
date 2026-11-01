@@ -48,6 +48,8 @@ import {
 } from "../connectors/economic/tools.js";
 import { createContactSchema, createInvoiceSchema, dineroContactName } from "../connectors/dinero/tools.js";
 import {
+  confirmImportDetails,
+  confirmImportSchema,
   createProjectConfirmDetails,
   createProjectCustomerConfirmDetails,
   createProjectCustomerSchema,
@@ -300,6 +302,22 @@ const CONFIRM_TOOLS = {
     cancelled: "Brugeren annullerede oprettelsen af tilbuddet.",
     notes: ["[Brugeren bekræftede oprettelsen af tilbuddet.]", "[Brugeren annullerede oprettelsen af tilbuddet.]"],
   },
+  confirm_import: {
+    event: "confirm_import_projects",
+    details: (input: unknown) => input,
+    // Previewet laves igen, så kortet viser præcis det, der gemmes; er filen udløbet, får AI'en fejlen i stedet for et kort.
+    prepare: async (input: unknown, ctx: ToolContext): Promise<PreparedConfirm> => {
+      const parsed = confirmImportSchema.safeParse(input);
+      if (!parsed.success) return { kind: "answer", result: z.prettifyError(parsed.error), isError: true };
+      try {
+        return { kind: "confirm", input: parsed.data, details: await confirmImportDetails(ctx.userId, parsed.data) };
+      } catch (err) {
+        return { kind: "answer", result: err instanceof Error ? err.message : String(err), isError: true };
+      }
+    },
+    cancelled: "Brugeren annullerede importen. Intet er gemt.",
+    notes: ["[Brugeren bekræftede importen af sagerne.]", "[Brugeren annullerede importen af sagerne.]"],
+  },
   record_actuals: {
     event: "confirm_record_actuals",
     details: async (input: unknown, ctx: ToolContext) => {
@@ -358,16 +376,23 @@ function systemPrompt(): string {
     "Brug Google-tools (Gmail, google_*) når brugeren nævner Gmail eller Google, og Microsoft-tools når brugeren nævner Outlook, Teams eller OneDrive. " +
     "Er det uklart, så prøv den ene; svarer den, at der ingen forbindelse er, så brug den anden. " +
     "Når du kalder send_message, send_gmail, create_event, create_google_event, post_slack_message, upload_file, create_task, create_google_task, complete_task, create_issue, create_draft_invoice, book_invoice, dinero_create_invoice, dinero_create_contact, send_payment_reminder, " +
-    "create_project, update_project, create_project_customer, create_quote eller record_actuals, " +
+    "create_project, update_project, create_project_customer, create_quote, record_actuals eller confirm_import, " +
     "bliver brugeren bedt om at bekræfte, før handlingen udføres. " +
     "Du har også organisationens egne sager, kunder og tilbud (list_projects, get_project, create_project, update_project, list_project_customers, create_project_customer, " +
-    "create_quote, get_quote, record_actuals, compare_quote_to_actuals, get_project_type_stats). Du kan oprette sager, lave tilbud baseret på historik, registrere faktiske timer og materialer og sammenligne estimater med faktiske tal. " +
-    "Når brugeren laver et nyt tilbud, så kald altid get_project_type_stats for projekttypen først, og foreslå timer og priser ud fra organisationens afsluttede sager; " +
-    "sig hvor mange sager tallene bygger på, og sig det tydeligt, hvis der ingen historik er. Alle beløb er i DKK og alle tidsmål i timer. " +
+    "create_quote, get_quote, generate_quote_pdf, record_actuals, compare_quote_to_actuals, get_project_type_stats). Du kan oprette sager, lave tilbud baseret på historik, registrere faktiske timer og materialer og sammenligne estimater med faktiske tal. " +
+    "Når brugeren beder om at lave et tilbud, gør følgende: 1) Brug get_project_type_stats til at foreslå en realistisk pris baseret på historik. " +
+    "2) Opret tilbuddet med create_quote. 3) Spørg om brugeren vil have det som PDF. 4) Generér PDF med generate_quote_pdf og giv download-link. " +
+    "Nævn altid hvad estimatet er baseret på (antal historiske sager), og sig det tydeligt, hvis der ingen historik er. Alle beløb er i DKK og alle tidsmål i timer. " +
+    "Giv download-linket fra generate_quote_pdf som et markdown-link, fx [Download tilbud 3F2A9C1B-1 (PDF)](link). " +
     "Kunderegistret til sager er organisationens eget og adskilt fra e-conomic og Dinero. " +
     "Opfind eller estimer aldrig priser, timer, mængder eller beløb uden grundlag i data; mangler et tal, så sig det. " +
     "Brugere kan uploade filer (CSV, Excel, JSON, tekst). Når en fil er uploadet, kan du analysere dens indhold, finde mønstre, " +
     "besvare spørgsmål om dataen, og opsummere den. " +
+    "Når brugeren uploader en Excel-fil, brug preview_import til at vise en mapping og spørg om bekræftelse inden import. Vis altid de første par rækker så brugeren kan validere. " +
+    "Ligner filen historiske sager (adresser, typer, m², timer, materialer eller priser), så kald preview_import med det samme. Vis antal rækker og sager, " +
+    "kolonnemappingen som fx 'A=Adresse, B=Type, C=m², D=Total', advarslerne og de første 3 sager i en tabel, og spørg: 'Ser mappingen rigtig ud? Skal jeg importere?' " +
+    "Retter brugeren mappingen (fx 'kolonne D er materialer, ikke total'), så kald preview_import igen med mapping-rettelsen og vis det nye preview. " +
+    "Siger brugeren ja, så kald confirm_import med samme fileId og samme mapping. Kald aldrig confirm_import uden et preview, brugeren har godkendt. " +
     MAIL_AND_EVENT_FORMAT +
     "Når brugeren beder om en præsentation, forbered først data ved at søge i relevante systemer (fx search_everywhere eller customer_summary), og brug derefter generate_presentation. " +
     "Alle tal i slides og grafer skal komme fra tool-svarene; tilføj aldrig tal, budgetter eller prognoser, som ikke står i dem. " +

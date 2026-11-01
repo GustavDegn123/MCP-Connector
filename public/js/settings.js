@@ -645,10 +645,14 @@ $("org-prompt").addEventListener("submit", (event) => {
 
 // --- Tema og logo ---
 
+// Firmaoplysningerne (company*, quote*) bruges på tilbud som PDF, ikke i chatten.
+const COMPANY_FIELDS = ["companyAddress", "companyCvr", "companyEmail", "companyPhone", "companyBank", "quoteValidityDays", "quotePaymentTerms"];
+const THEME_FORM_FIELDS = ["companyName", "logoUrl", "faviconUrl", "primaryColor", "accentColor", "headerBg", "headerText", "welcomeMessage", "chatPlaceholder", ...COMPANY_FIELDS];
+
 function themeFromForm({ includeEmpty = false } = {}) {
   const f = $("org-theme").elements;
   const out = {};
-  for (const name of ["companyName", "logoUrl", "faviconUrl", "primaryColor", "accentColor", "headerBg", "headerText", "welcomeMessage", "chatPlaceholder"]) {
+  for (const name of THEME_FORM_FIELDS) {
     const value = f[name].value.trim();
     if (includeEmpty || value) out[name] = value;
   }
@@ -666,6 +670,7 @@ function fillThemeForm(theme) {
   f.headerText.value = theme.headerText || DEFAULT_THEME.headerText;
   f.welcomeMessage.value = theme.welcomeMessage || "";
   f.chatPlaceholder.value = theme.chatPlaceholder || "";
+  for (const name of COMPANY_FIELDS) f[name].value = theme[name] || "";
   updateThemePreview();
 }
 

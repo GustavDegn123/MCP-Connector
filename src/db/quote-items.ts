@@ -2,7 +2,8 @@ import { constructionDb } from "./supabase.js";
 
 // Linjeposter på tilbud (construction.quote_items). Tabellen har ingen org_id, så adgang tjekkes via tilbuddet:
 // hvert opslag kræver, at quotes.org_id er brugerens organisation. Alle beløb i DKK, alle tidsmål i timer.
-// Tilbuddets total_amount holdes i sync med linjerne her, så den altid er summen af de estimerede linjetotaler.
+// Tilbuddets total_amount genberegnes her, når linjernes estimater ændres, så den er summen af de estimerede linjetotaler
+// (importerede tilbud kan have en anden tilbudspris, der bevares, indtil estimaterne ændres).
 
 export interface QuoteItem {
   id: string;
@@ -135,7 +136,9 @@ export async function updateQuoteItem(orgId: string, itemId: string, update: Quo
   if (!Object.keys(row).length) return current;
   const { data, error } = await constructionDb().from("quote_items").update(row).eq("id", itemId).select(QUOTE_ITEM_COLUMNS).single();
   if (error) throw new Error(`Kunne ikke opdatere linjepost: ${error.message}`);
-  await syncQuoteTotal(orgId, current.quoteId);
+  // Faktiske tal påvirker ikke tilbudsprisen; kun ændrede estimater genberegner den (og overskriver fx en importeret tilbudspris).
+  const estimatesChanged = ["estimated_hours", "hourly_rate", "estimated_materials"].some((column) => column in row);
+  if (estimatesChanged) await syncQuoteTotal(orgId, current.quoteId);
   return toQuoteItem(data);
 }
 

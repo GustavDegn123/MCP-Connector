@@ -10,10 +10,12 @@ import { artifactsRouter } from "./api/artifacts.js";
 import { auditRouter } from "./api/audit.js";
 import { chatRouter } from "./api/chat.js";
 import { connectionsRouter } from "./api/connections.js";
+import { importRouter } from "./api/import.js";
 import { MCP_URL, mcpRouter } from "./api/mcp.js";
 import { orgRouter } from "./api/org.js";
 import { pagesRouter } from "./api/pages.js";
 import { presentationsRouter } from "./api/presentations.js";
+import { quotesRouter } from "./api/quotes.js";
 import { searchRouter } from "./api/search.js";
 import { settingsRouter } from "./api/settings.js";
 import { syncRouter } from "./api/sync.js";
@@ -62,6 +64,8 @@ app.use(auditRouter);
 app.use(searchRouter);
 app.use(connectionsRouter);
 app.use(syncRouter);
+app.use(importRouter);
+app.use(quotesRouter);
 app.use(mcpRouter);
 
 // Automatisk sync af eksterne systemer (jobs/scheduler.ts); kun i produktion, eller lokalt med ENABLE_SYNC=true.

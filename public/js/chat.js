@@ -243,6 +243,9 @@ const TOOL_LABELS = {
   get_project_type_stats: "Henter historik for projekttypen…",
   record_actuals: "Registrerer faktiske tal…",
   get_sync_status: "Tjekker sync-status…",
+  preview_import: "Læser filen og mapper kolonner…",
+  confirm_import: "Importerer sager…",
+  generate_quote_pdf: "Laver tilbuds-PDF…",
   search_everywhere: "Søger på tværs af dine systemer…",
   generate_presentation: "Laver præsentation…",
 };
@@ -472,6 +475,32 @@ const CONFIRMATIONS = {
         : null,
     outcome: (ok) => (ok ? "Du bekræftede oprettelsen af tilbuddet." : "Du annullerede oprettelsen."),
     note: (ok) => (ok ? "[Brugeren bekræftede oprettelsen af tilbuddet.]" : "[Brugeren annullerede oprettelsen af tilbuddet.]"),
+  },
+  confirm_import_projects: {
+    title: "Importér disse sager?",
+    confirmLabel: "Importér",
+    rows: (d) => [
+      ["Fil", d.fileName],
+      ["Sager", typeof d.projects === "number" ? `${d.projects} (importeres som afsluttede)` : ""],
+      ["Linjeposter", typeof d.lineItems === "number" ? String(d.lineItems) : ""],
+      ["Kunder", typeof d.newCustomers === "number" ? `${d.newCustomers} nye, ${d.existingCustomers || 0} findes allerede` : ""],
+      ["Kolonner", d.mapping],
+      ["Sprunget over", d.skippedRows ? `${d.skippedRows} rækker uden adresse` : ""],
+      ["Bemærk", d.possibleDuplicates ? `${d.possibleDuplicates} adresser findes allerede på sager; de importeres igen` : ""],
+    ],
+    body: (d) =>
+      [
+        ...(Array.isArray(d.sample)
+          ? d.sample.map(
+              (p) =>
+                `${p.title}${p.type ? ` · ${p.type}` : ""}${typeof p.squareMeters === "number" ? ` · ${new Intl.NumberFormat("da-DK").format(p.squareMeters)} m²` : ""}` +
+                `${typeof p.total === "number" ? ` · ${formatDkk(p.total)}` : ""}`,
+            )
+          : []),
+        ...(Array.isArray(d.warnings) && d.warnings.length ? ["", ...d.warnings] : []),
+      ].join("\n") || null,
+    outcome: (ok) => (ok ? "Du bekræftede importen." : "Du annullerede importen."),
+    note: (ok) => (ok ? "[Brugeren bekræftede importen af sagerne.]" : "[Brugeren annullerede importen af sagerne.]"),
   },
   confirm_record_actuals: {
     title: "Registrér faktiske tal?",
@@ -1150,6 +1179,7 @@ async function streamInto(turn, url, body) {
         case "confirm_create_project_customer":
         case "confirm_create_quote":
         case "confirm_record_actuals":
+        case "confirm_import_projects":
           turn.closeBubble();
           showConfirmation(turn, event);
           return "confirm";

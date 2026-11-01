@@ -31,7 +31,7 @@ export const ALLOWED_EXTENSIONS = [".csv", ".xlsx", ".xls", ".json", ".txt", ".m
 // --- Tekst og CSV ---
 
 // Danske CSV-eksporter fra Excel er ofte Windows-1252; UTF-8 prøves først.
-function decodeText(buffer: Buffer): string {
+export function decodeText(buffer: Buffer): string {
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(buffer).replace(/^﻿/, "");
   } catch {
@@ -40,7 +40,7 @@ function decodeText(buffer: Buffer): string {
 }
 
 // Dansk Excel bruger semikolon; det tegn der optræder flest gange uden for anførselstegn i første linje vinder.
-function detectDelimiter(text: string): string {
+export function detectDelimiter(text: string): string {
   const firstLine = text.split(/\r?\n/).find((line) => line.trim()) ?? "";
   let best = ",";
   let bestCount = 0;
@@ -57,7 +57,7 @@ function detectDelimiter(text: string): string {
 }
 
 // RFC 4180: felter i anførselstegn kan indeholde skilletegn, linjeskift og "" for et anførselstegn.
-function parseCsv(text: string, delimiter: string): string[][] {
+export function parseCsv(text: string, delimiter: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";

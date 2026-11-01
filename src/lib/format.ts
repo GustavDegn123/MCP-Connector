@@ -34,3 +34,9 @@ export function htmlToText(html: string): string {
   const $ = cheerio.load(html.replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|h[1-6])>/gi, "\n"));
   return $.root().text().replace(/\n{3,}/g, "\n\n").trim();
 }
+
+// Danske beløb: punktum som tusindtalsseparator, komma som decimaltegn, fx "14.000,00 kr.".
+const dkkFormat = new Intl.NumberFormat("da-DK", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export function formatDKK(amount: number): string {
+  return `${dkkFormat.format(amount)} kr.`;
+}

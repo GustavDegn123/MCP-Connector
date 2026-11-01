@@ -47,6 +47,9 @@ export const ACTION_LABELS: Record<string, string> = {
   "quote.compare": "Tilbud sammenlignet med faktiske tal",
   "quote_item.actuals": "Registrerede faktiske tal",
   "sync.status": "Tjekkede sync-status",
+  "import.preview": "Import af sager forhåndsvist",
+  "import.projects": "Sager importeret",
+  "quote.pdf": "Genererede tilbuds-PDF",
 };
 
 export const actionLabel = (action: string) => ACTION_LABELS[action] ?? action;

@@ -41,7 +41,11 @@ export type OrganizationTheme = Partial<Record<(typeof THEME_FIELDS)[number], st
 
 const ORG_COLUMNS = "id, name, slug, plan, active, created_by, created_at, enabled_personal_connectors";
 // faviconUrl: ikon i browserfanen; uden det bruges logoUrl.
-const THEME_FIELDS = ["companyName", "logoUrl", "faviconUrl", "primaryColor", "accentColor", "headerBg", "headerText", "welcomeMessage", "chatPlaceholder"] as const;
+// company*-felterne og quote*-felterne er firmaoplysninger og betingelser til tilbuds-PDF'en (lib/quote-pdf.ts).
+const THEME_FIELDS = [
+  "companyName", "logoUrl", "faviconUrl", "primaryColor", "accentColor", "headerBg", "headerText", "welcomeMessage", "chatPlaceholder",
+  "companyAddress", "companyCvr", "companyEmail", "companyPhone", "companyBank", "quoteValidityDays", "quotePaymentTerms",
+] as const;
 const THEME_FIELD_SET = new Set<string>(THEME_FIELDS);
 const MAX_THEME_CHARS = 5000;
 
