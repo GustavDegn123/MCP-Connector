@@ -462,7 +462,11 @@ export async function upsertDineroConnection(row: DineroConnectionRow): Promise<
   if (error) throw new Error(`Kunne ikke gemme Dinero-forbindelse: ${error.message}`);
 }
 
-// --- Dinero pr. organisation (til sync-jobbet) ---
+// --- Regnskabssystemer pr. organisation (til sync-jobbene) ---
+
+// Connectors, hvis data synkroniseres til sync-schemaet.
+export type SyncConnector = "dinero" | "economic";
+const CONNECTION_TABLES: Record<SyncConnector, string> = { dinero: "dinero_connections", economic: "economic_connections" };
 
 // Brugere tæller med, medmindre de er deaktiveret (active er nullable; null = aktiv, som i db/users.ts).
 async function activeOrgUserEmails(orgId: string): Promise<string[]> {
@@ -471,11 +475,11 @@ async function activeOrgUserEmails(orgId: string): Promise<string[]> {
   return (data ?? []).map((row) => row.email as string);
 }
 
-// Organisationen er aktiv og har slået Dinero til (samme regel som for brugernes egne Dinero-tools).
-async function orgAllowsDinero(orgId: string): Promise<boolean> {
+// Organisationen er aktiv og har slået connectoren til (samme regel som for brugernes egne tools).
+async function orgAllowsConnector(orgId: string, connector: SyncConnector): Promise<boolean> {
   const { data, error } = await supabase().from("organizations").select("active, enabled_personal_connectors").eq("id", orgId).maybeSingle();
   if (error) throw new Error(`Kunne ikke hente organisation: ${error.message}`);
-  return Boolean(data && data.active !== false && ((data.enabled_personal_connectors ?? []) as string[]).includes("dinero"));
+  return Boolean(data && data.active !== false && ((data.enabled_personal_connectors ?? []) as string[]).includes(connector));
 }
 
 // Organisationens Dinero-forbindelse: den senest opdaterede blandt organisationens aktive brugeres forbindelser.
@@ -483,7 +487,7 @@ async function orgAllowsDinero(orgId: string): Promise<boolean> {
 // Nøglen kan kun hentes via en bruger i netop denne organisation. otherDineroOrganizations > 0 betyder,
 // at brugerne har forbundet forskellige Dinero-organisationer; kun den nyeste synkroniseres.
 export async function getOrgDineroConnection(orgId: string): Promise<(DineroConnectionRow & { otherDineroOrganizations: number }) | null> {
-  if (!(await orgAllowsDinero(orgId))) return null;
+  if (!(await orgAllowsConnector(orgId, "dinero"))) return null;
   const emails = await activeOrgUserEmails(orgId);
   if (!emails.length) return null;
   const { data, error } = await supabase()
@@ -503,10 +507,10 @@ export async function getOrgDineroConnection(orgId: string): Promise<(DineroConn
   };
 }
 
-// Organisationer, der har mindst én aktiv bruger med en Dinero-forbindelse, og som har Dinero slået til.
-export async function listOrgIdsWithDineroConnection(): Promise<string[]> {
-  const { data: connections, error } = await supabase().from("dinero_connections").select("user_id");
-  if (error) throw new Error(`Kunne ikke hente Dinero-forbindelser: ${error.message}`);
+// Organisationer, der har mindst én aktiv bruger med en forbindelse til connectoren, og som har connectoren slået til.
+export async function listOrgIdsWithConnection(connector: SyncConnector): Promise<string[]> {
+  const { data: connections, error } = await supabase().from(CONNECTION_TABLES[connector]).select("user_id");
+  if (error) throw new Error(`Kunne ikke hente ${connector}-forbindelser: ${error.message}`);
   const emails = [...new Set((connections ?? []).map((row) => row.user_id as string))];
   if (!emails.length) return [];
   const { data: users, error: usersError } = await supabase()
@@ -523,10 +527,34 @@ export async function listOrgIdsWithDineroConnection(): Promise<string[]> {
     .select("id")
     .in("id", orgIds)
     .eq("active", true)
-    .contains("enabled_personal_connectors", ["dinero"])
+    .contains("enabled_personal_connectors", [connector])
     .order("created_at", { ascending: true });
   if (orgsError) throw new Error(`Kunne ikke hente organisationer: ${orgsError.message}`);
   return (orgs ?? []).map((row) => row.id as string);
+}
+
+// Organisationens e-conomic-forbindelse efter samme regel som getOrgDineroConnection: den senest opdaterede blandt
+// organisationens aktive brugeres forbindelser, kun med e-conomic slået til. otherAgreements > 0 betyder, at brugerne
+// har forbundet forskellige e-conomic-aftaler (målt på firmanavn); kun den nyeste synkroniseres.
+export async function getOrgEconomicConnection(orgId: string): Promise<(EconomicConnectionRow & { otherAgreements: number }) | null> {
+  if (!(await orgAllowsConnector(orgId, "economic"))) return null;
+  const emails = await activeOrgUserEmails(orgId);
+  if (!emails.length) return null;
+  const { data, error } = await supabase()
+    .from("economic_connections")
+    .select("user_id, app_secret_token, agreement_grant_token, company_name")
+    .in("user_id", emails)
+    .order("updated_at", { ascending: false });
+  if (error) throw new Error(`Kunne ikke hente e-conomic-forbindelse: ${error.message}`);
+  const [latest, ...rest] = data ?? [];
+  if (!latest) return null;
+  return {
+    userId: latest.user_id,
+    appSecretToken: latest.app_secret_token,
+    agreementGrantToken: latest.agreement_grant_token,
+    companyName: latest.company_name,
+    otherAgreements: new Set(rest.map((row) => row.company_name).filter((name) => name !== latest.company_name)).size,
+  };
 }
 
 // --- Slack user tokens (slack_tokens) ---

@@ -14,6 +14,7 @@ import {
   MAX_PAGE_SIZE,
   withEconomicClient,
 } from "./auth.js";
+import type { BookedInvoice, Contact, Customer, DraftInvoice, InvoiceLine, PaymentTerms, Product } from "./api.js";
 
 const pageFields = {
   pagesize: z.number().int().min(1).max(MAX_PAGE_SIZE).default(DEFAULT_PAGE_SIZE).describe(`Antal pr. side (max ${MAX_PAGE_SIZE})`),
@@ -66,96 +67,6 @@ export const createDraftInvoiceSchema = z.object({
 export const bookInvoiceSchema = z.object({
   draftInvoiceNumber: z.number().int().min(1).describe("Nummeret på fakturakladden der skal bogføres"),
 });
-
-// --- e-conomic-typer (kun de felter vi bruger; booleans udelades af API'et, når de er false) ---
-
-interface Ref {
-  self?: string;
-}
-
-interface Customer extends Ref {
-  customerNumber: number;
-  name: string;
-  email?: string;
-  telephoneAndFaxNumber?: string;
-  mobilePhone?: string;
-  website?: string;
-  address?: string;
-  zip?: string;
-  city?: string;
-  country?: string;
-  currency: string;
-  balance?: number;
-  dueAmount?: number;
-  creditLimit?: number;
-  vatNumber?: string;
-  corporateIdentificationNumber?: string;
-  ean?: string;
-  barred?: boolean;
-  lastUpdated?: string;
-  paymentTerms: { paymentTermsNumber: number };
-  vatZone: { vatZoneNumber: number };
-  layout?: { layoutNumber: number };
-  customerGroup?: { customerGroupNumber: number };
-}
-
-interface PaymentTerms {
-  paymentTermsNumber: number;
-  name?: string;
-  daysOfCredit?: number;
-  paymentTermsType?: string;
-}
-
-interface Contact {
-  customerContactNumber: number;
-  name?: string;
-  email?: string;
-  phone?: string;
-}
-
-interface InvoiceLine {
-  lineNumber?: number;
-  description?: string;
-  quantity?: number;
-  unitNetPrice?: number;
-  discountPercentage?: number;
-  vatRate?: number;
-  totalNetAmount?: number;
-  product?: { productNumber: string };
-  unit?: { name?: string };
-}
-
-interface Invoice extends Ref {
-  date: string;
-  dueDate?: string;
-  currency: string;
-  netAmount: number;
-  vatAmount?: number;
-  grossAmount: number;
-  remainder?: number;
-  remainderInBaseCurrency?: number;
-  paymentTerms?: PaymentTerms;
-  customer: { customerNumber: number };
-  recipient?: { name?: string; address?: string; zip?: string; city?: string; country?: string; ean?: string };
-  notes?: { heading?: string; textLine1?: string; textLine2?: string };
-  lines?: InvoiceLine[];
-}
-
-interface BookedInvoice extends Invoice {
-  bookedInvoiceNumber: number;
-  pdf?: { download?: string };
-}
-
-interface DraftInvoice extends Invoice {
-  draftInvoiceNumber: number;
-}
-
-interface Product extends Ref {
-  productNumber: string;
-  name: string;
-  salesPrice?: number;
-  barred?: boolean;
-}
 
 // --- Formatering ---
 

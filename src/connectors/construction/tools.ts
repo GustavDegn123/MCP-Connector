@@ -372,14 +372,18 @@ async function generateQuotePdfTool(orgId: string, { quoteId }: z.output<typeof 
   // Samme total som PDF'en: tilbuddets total_amount (for importerede tilbud den pris, kunden betalte).
   const quote = await getQuoteWithItems(orgId, quoteId);
   const net = quote ? quotedPrice(quote) : 0;
+  // Filnavnet sendes ikke med: modellen har brugt det som link. markdownLink er det færdige link, der skal gengives uændret.
+  const downloadUrl = `${SERVER_URL}/api/quotes/${quoteId}/pdf`;
   return json({
     generated: true,
     quoteNumber: pdf.number,
-    fileName: pdf.fileName,
-    downloadUrl: `${SERVER_URL}/api/quotes/${quoteId}/pdf`,
+    downloadUrl,
+    markdownLink: `[Download tilbud ${pdf.number} (PDF)](${downloadUrl})`,
     totalExclVat: formatDKK(net),
     totalInclVat: formatDKK(net * 1.25),
-    note: "Giv brugeren linket som et markdown-link. Mangler firmaoplysninger (adresse, CVR, bank) i PDF'en, kan en admin tilføje dem under Indstillinger → Tema og branding.",
+    note:
+      "Giv brugeren markdownLink præcis som det står; byg aldrig selv et link. " +
+      "Mangler firmaoplysninger (adresse, CVR, bank) i PDF'en, kan de tilføjes under Indstillinger → Tema og branding.",
   });
 }
 
@@ -454,7 +458,9 @@ async function autoLinkInvoicesTool(orgId: string): Promise<string> {
   return json({
     linked,
     ambiguousCustomers: ambiguousCustomers.length ? ambiguousCustomers : undefined,
-    note: ambiguousCustomers.length ? "Kunderne under ambiguousCustomers har flere ufakturerede sager; deres fakturaer skal kobles manuelt med link_invoice_to_project." : undefined,
+    note: ambiguousCustomers.length
+      ? "Kunderne under ambiguousCustomers har flere ufakturerede sager, og beløbet matchede ingen af dem entydigt; deres fakturaer skal kobles manuelt med link_invoice_to_project."
+      : undefined,
   });
 }
 
@@ -825,8 +831,8 @@ export const constructionTools: ConnectorTool[] = [
     name: "auto_link_invoices",
     auditAction: "project_invoice.autolink",
     description:
-      "Kobler automatisk synkroniserede fakturaer til ufakturerede sager, når kundenavnet matcher, og kunden kun har én sådan sag. " +
-      "Kunder med flere ufakturerede sager springes over og skal kobles manuelt.",
+      "Kobler automatisk synkroniserede fakturaer til ufakturerede sager, når kundenavnet matcher, og fakturaen er dateret efter sagens oprettelse. " +
+      "Har kunden flere mulige sager, kobles kun den, hvis tilbudspris inkl. moms svarer til fakturabeløbet; ellers springes kunden over og skal kobles manuelt.",
     schema: autoLinkInvoicesSchema,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     run: (orgId) => autoLinkInvoicesTool(orgId),

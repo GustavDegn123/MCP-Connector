@@ -10,35 +10,15 @@ import {
   type Invoice,
   type InvoiceListItem,
 } from "../connectors/dinero/api.js";
-import {
-  createSyncJob,
-  getSyncedInvoices,
-  type SyncedInvoiceData,
-  type SyncEntity,
-  updateSyncJob,
-  upsertContacts,
-  upsertInvoices,
-  upsertProducts,
-} from "../db/sync.js";
-import { autoLinkInvoices } from "../db/project-invoices.js";
+import { getSyncedInvoices, type SyncedInvoiceData, upsertContacts, upsertInvoices, upsertProducts } from "../db/sync.js";
+import { type ConnectorSyncResult, emptyResult, partialError, runEntity } from "./sync-entities.js";
 
 // Synkroniserer én organisations Dinero-data til sync-schemaet: kontakter, produkter og fakturaer, i den rækkefølge.
 // Hver entity får sit eget sync-job, så det fremgår præcis, hvad der fejlede; en fejlet entity stopper ikke de næste.
-// Kører kun fra scheduleren (jobs/scheduler.ts); brugeren starter aldrig en sync selv.
+// Køres af sync-orkestreringen (jobs/sync-all.ts) fra scheduleren eller POST /api/sync/trigger; brugeren starter aldrig en sync selv.
 
 const CONNECTOR = "dinero";
 const SOURCE = "dinero";
-
-export interface DineroSyncResult {
-  orgId: string;
-  // null: organisationen har ingen brugbar Dinero-forbindelse, så intet er forsøgt.
-  dineroOrganization: string | null;
-  synced: Partial<Record<SyncEntity, number>>;
-  failed: { entity: SyncEntity; error: string }[];
-  warnings: string[];
-  // Nye koblinger mellem fakturaer og sager efter synken; null hvis koblingen ikke blev kørt eller fejlede.
-  autoLinked: number | null;
-}
 
 // Fejlbesked til sync_jobs.error: Dinero-fejl oversættes som i tools, så de er til at handle på.
 function errorText(err: unknown): string {
@@ -139,56 +119,24 @@ async function syncInvoices(orgId: string, client: DineroClient): Promise<{ sync
   }
 
   const synced = await upsertInvoices(orgId, SOURCE, records);
-  if (!failed.length) return { synced };
-  const shown = failed.slice(0, 5).join("; ");
-  return { synced, error: `${failed.length} fakturaer kunne ikke hentes: ${shown}${failed.length > 5 ? " …" : ""}` };
+  return { synced, error: partialError("fakturaer", failed) };
 }
 
 // --- Jobbet ---
 
-// Ét sync-job pr. entity: running → completed eller failed. Kaster aldrig; fejlen står i jobbet og i resultatet.
-async function runEntity(orgId: string, entity: SyncEntity, result: DineroSyncResult, sync: () => Promise<{ synced: number; error?: string }>): Promise<void> {
-  let jobId: string | undefined;
-  try {
-    jobId = await createSyncJob(orgId, CONNECTOR, entity);
-    const { synced, error } = await sync();
-    result.synced[entity] = synced;
-    await updateSyncJob(jobId, { status: error ? "failed" : "completed", records_synced: synced, error: error ?? null, completed_at: new Date().toISOString() });
-    if (error) result.failed.push({ entity, error });
-  } catch (err) {
-    const error = errorText(err);
-    result.failed.push({ entity, error });
-    if (jobId) {
-      await updateSyncJob(jobId, { status: "failed", error, completed_at: new Date().toISOString() }).catch((updateErr) =>
-        console.error(`[Sync] Kunne ikke markere sync-job ${jobId} som fejlet:`, updateErr),
-      );
-    }
-  }
-}
-
-export async function syncDinero(orgId: string): Promise<DineroSyncResult> {
-  const result: DineroSyncResult = { orgId, dineroOrganization: null, synced: {}, failed: [], warnings: [], autoLinked: null };
+export async function syncDinero(orgId: string): Promise<ConnectorSyncResult> {
+  const result = emptyResult(orgId, CONNECTOR);
   // Forbindelsen findes kun via organisationens egne aktive brugere og kun med Dinero slået til (getOrgDineroConnection).
   const connection = await getOrgDineroClient(orgId);
   if (!connection) return result;
-  result.dineroOrganization = connection.organizationName ?? "Dinero";
+  result.account = connection.organizationName ?? "Dinero";
   if (connection.otherDineroOrganizations > 0) {
-    result.warnings.push(`Brugerne har forbundet ${connection.otherDineroOrganizations + 1} forskellige Dinero-organisationer; kun den senest forbundne (${result.dineroOrganization}) synkroniseres.`);
+    result.warnings.push(`Brugerne har forbundet ${connection.otherDineroOrganizations + 1} forskellige Dinero-organisationer; kun den senest forbundne (${result.account}) synkroniseres.`);
   }
 
   const { client } = connection;
-  await runEntity(orgId, "contacts", result, async () => ({ synced: await syncContacts(orgId, client) }));
-  await runEntity(orgId, "products", result, async () => ({ synced: await syncProducts(orgId, client) }));
-  await runEntity(orgId, "invoices", result, () => syncInvoices(orgId, client));
-
-  // Nye fakturaer kobles til sager med samme kunde (db/project-invoices.ts). Fejler det (fx før migration 016 er kørt),
-  // er synken stadig gennemført; fejlen står som advarsel.
-  if (result.synced.invoices !== undefined) {
-    try {
-      result.autoLinked = (await autoLinkInvoices(orgId)).linked;
-    } catch (err) {
-      result.warnings.push(`Automatisk kobling af fakturaer til sager fejlede: ${err instanceof Error ? err.message : String(err)}`);
-    }
-  }
+  await runEntity(result, "contacts", errorText, async () => ({ synced: await syncContacts(orgId, client) }));
+  await runEntity(result, "products", errorText, async () => ({ synced: await syncProducts(orgId, client) }));
+  await runEntity(result, "invoices", errorText, () => syncInvoices(orgId, client));
   return result;
 }

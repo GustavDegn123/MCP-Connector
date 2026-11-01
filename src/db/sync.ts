@@ -282,6 +282,13 @@ export function getSyncedContacts(orgId: string, source?: string): Promise<Synce
   }, toContact);
 }
 
+// Én kontakt ud fra kilde og eksternt id (fx fakturaens contact_external_id); null hvis den ikke findes i organisationen.
+export async function getSyncedContact(orgId: string, source: string, externalId: string): Promise<SyncedContact | null> {
+  const { data, error } = await syncDb().from("contacts").select(CONTACT_COLUMNS).eq("org_id", orgId).eq("source", source).eq("external_id", externalId).maybeSingle();
+  if (error) throw new Error(`Kunne ikke hente kontakt: ${error.message}`);
+  return data ? toContact(data) : null;
+}
+
 // from/to er fakturadatoer (YYYY-MM-DD, inklusive). Nyeste først. Uden source: alle kilder.
 export function getSyncedInvoices(orgId: string, source?: string, filter: { from?: string; to?: string } = {}): Promise<SyncedInvoice[]> {
   return allPages((from, to) => {

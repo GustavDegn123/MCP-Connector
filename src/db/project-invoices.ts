@@ -39,7 +39,7 @@ export interface UnbilledProject {
 
 export interface AutoLinkPlan {
   links: { project: Project; invoice: InvoiceWithCustomer }[];
-  // Kunder med fakturaer, der matcher flere sager; dem kobles der ikke automatisk til.
+  // Kunder med fakturaer, der matcher flere sager uden entydigt beløbsmatch; dem kobles der ikke automatisk til.
   ambiguousCustomers: string[];
 }
 
@@ -155,27 +155,40 @@ export async function getUnlinkedInvoices(orgId: string): Promise<InvoiceWithCus
   return withCustomers(invoices.filter((i) => !linked.has(i.id)), contacts);
 }
 
-// Forslag til automatiske koblinger: en ukoblet faktura kobles til en ufaktureret sag, når kundenavnet matcher, kunden kun har
-// én sådan sag, og fakturaen er dateret på eller efter sagens oprettelse. Kladder springes over, da de kan ændres eller slettes.
+// Fakturabeløb er inkl. moms; tilbudspriser er ekskl.
+const VAT_FACTOR = 1.25;
+// Afrunding i regnskabssystemet.
+const AMOUNT_TOLERANCE_DKK = 1;
+
+// Forslag til automatiske koblinger. En ukoblet faktura kan høre til en ufaktureret sag, når kundenavnet matcher, og fakturaen er
+// dateret på eller efter sagens oprettelse. Er der én sådan sag, kobles den; er der flere, kobles kun den ene, hvis tilbudspris
+// inkl. moms svarer til fakturabeløbet. Ellers springes kunden over. Kladder springes over, da de kan ændres eller slettes.
 export async function planAutoLinks(orgId: string): Promise<AutoLinkPlan> {
   const [rows, customers, invoices] = await Promise.all([unlinkedWorkProjects(orgId), getCustomers(orgId), getUnlinkedInvoices(orgId)]);
   const customerNames = new Map(customers.map((c) => [c.id, c.name]));
 
-  const projectsByName = new Map<string, Project[]>();
-  for (const { project } of rows) {
+  const projectsByName = new Map<string, { project: Project; priceInclVat: number | null }[]>();
+  for (const { project, quote } of rows) {
     const name = project.customerId ? customerNames.get(project.customerId) : undefined;
     const key = name ? normalizeCustomerName(name) : "";
-    if (key) projectsByName.set(key, [...(projectsByName.get(key) ?? []), project]);
+    const candidate = { project, priceInclVat: quote ? quotedPrice(quote) * VAT_FACTOR : null };
+    if (key) projectsByName.set(key, [...(projectsByName.get(key) ?? []), candidate]);
   }
 
   const plan: AutoLinkPlan = { links: [], ambiguousCustomers: [] };
   const ambiguous = new Set<string>();
   for (const invoice of invoices) {
     if (!invoice.customerName || invoice.invoice.status === "Draft") continue;
-    const projects = projectsByName.get(normalizeCustomerName(invoice.customerName)) ?? [];
-    if (projects.length > 1) ambiguous.add(invoice.customerName.trim());
-    const project = projects.length === 1 ? projects[0]! : undefined;
-    if (project && (invoice.invoice.invoiceDate ?? "") >= project.createdAt.slice(0, 10)) plan.links.push({ project, invoice });
+    const invoiceDate = invoice.invoice.invoiceDate ?? "";
+    const candidates = (projectsByName.get(normalizeCustomerName(invoice.customerName)) ?? []).filter((c) => invoiceDate >= c.project.createdAt.slice(0, 10));
+    const amount = invoice.invoice.currency === "DKK" ? invoice.invoice.amount : null;
+    const byAmount =
+      candidates.length > 1 && amount != null
+        ? candidates.filter((c) => c.priceInclVat !== null && Math.abs(c.priceInclVat - amount) <= AMOUNT_TOLERANCE_DKK)
+        : [];
+    const match = candidates.length === 1 ? candidates[0] : byAmount.length === 1 ? byAmount[0] : undefined;
+    if (match) plan.links.push({ project: match.project, invoice });
+    else if (candidates.length > 1) ambiguous.add(invoice.customerName.trim());
   }
   plan.ambiguousCustomers = [...ambiguous].sort();
   return plan;

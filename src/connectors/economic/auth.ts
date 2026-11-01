@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { getEconomicConnection, upsertEconomicConnection } from "../../db/supabase.js";
 import { decryptSecret, encryptSecret } from "../../lib/encryption.js";
 import { requireEnv, SERVER_URL } from "../../lib/env.js";
@@ -7,6 +7,10 @@ export { encryptSecret } from "../../lib/encryption.js";
 export const ECONOMIC_NOT_CONNECTED = "Ingen e-conomic-forbindelse. Forbind e-conomic via Forbindelser i topmenuen, eller brug connect_service for at få et forbindelseslink.";
 const API = "https://restapi.e-conomic.com";
 const REQUEST_TIMEOUT_MS = 15_000;
+// e-conomic tillader 100 kald pr. 10 sekunder; grænsen holdes pr. aftale (grant token) fra denne proces.
+const RATE_LIMIT = 100;
+const RATE_WINDOW_MS = 10_000;
+const MAX_RETRY_AFTER_MS = 10_000;
 export const DEFAULT_PAGE_SIZE = 20;
 export const MAX_PAGE_SIZE = 1000;
 
@@ -128,15 +132,47 @@ function errorMessage(body: EconomicErrorBody, fallback: string): string {
   return details.length ? `${message} ${details.join("; ")}` : message;
 }
 
-export async function economicRequest<T>(
-  tokens: EconomicTokens,
-  path: string,
-  init: { method?: string; body?: unknown; params?: Record<string, string | number | undefined> } = {},
-): Promise<T> {
-  const url = new URL(path, API);
-  for (const [key, value] of Object.entries(init.params ?? {})) {
-    if (value !== undefined) url.searchParams.set(key, String(value));
+// --- Rate limit pr. aftale, i memory (som Dinero i dinero/auth.ts) ---
+
+interface AgreementState {
+  recentCalls: number[];
+  queue: Promise<void>;
+}
+
+// Nøglet på en hash af grant tokenet, så tokens aldrig ligger i klartekst som map-nøgler.
+const agreementStates = new Map<string, AgreementState>();
+
+function agreementState(tokens: EconomicTokens): AgreementState {
+  const id = createHash("sha256").update(tokens.agreementGrantToken).digest("hex");
+  let state = agreementStates.get(id);
+  if (!state) {
+    state = { recentCalls: [], queue: Promise.resolve() };
+    agreementStates.set(id, state);
   }
+  return state;
+}
+
+// Højst RATE_LIMIT kald pr. vindue pr. aftale; kald ud over det venter på en ledig plads.
+function acquireSlot(state: AgreementState): Promise<void> {
+  const slot = state.queue.then(async () => {
+    for (;;) {
+      const now = Date.now();
+      while (state.recentCalls.length && state.recentCalls[0]! <= now - RATE_WINDOW_MS) state.recentCalls.shift();
+      if (state.recentCalls.length < RATE_LIMIT) {
+        state.recentCalls.push(now);
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, state.recentCalls[0]! + RATE_WINDOW_MS - now));
+    }
+  });
+  state.queue = slot.catch(() => undefined);
+  return slot;
+}
+
+type EconomicRequestInit = { method?: string; body?: unknown; params?: Record<string, string | number | undefined> };
+
+async function send(tokens: EconomicTokens, url: URL, init: EconomicRequestInit, retried = false): Promise<Response> {
+  await acquireSlot(agreementState(tokens));
   const response = await fetch(url, {
     method: init.method ?? "GET",
     headers: {
@@ -148,6 +184,23 @@ export async function economicRequest<T>(
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
+  // Andre processer deler grænsen; vent kort og prøv én gang til.
+  if (response.status === 429 && !retried) {
+    const retryAfter = Number(response.headers.get("retry-after"));
+    const waitMs = Math.min(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : MAX_RETRY_AFTER_MS, MAX_RETRY_AFTER_MS);
+    await new Promise((resolve) => setTimeout(resolve, waitMs));
+    return send(tokens, url, init, true);
+  }
+  return response;
+}
+
+// path kan også være en fuld URL (fx pagination.nextPage).
+export async function economicRequest<T>(tokens: EconomicTokens, path: string, init: EconomicRequestInit = {}): Promise<T> {
+  const url = new URL(path, API);
+  for (const [key, value] of Object.entries(init.params ?? {})) {
+    if (value !== undefined) url.searchParams.set(key, String(value));
+  }
+  const response = await send(tokens, url, init);
   if (!response.ok) {
     const data = (await response.json().catch(() => ({}))) as EconomicErrorBody;
     throw new EconomicApiError(response.status, errorMessage(data, response.statusText));
@@ -233,5 +286,6 @@ export function economicError(err: unknown): unknown {
   if (err.status === 403) return new Error(`e-conomic tillader ikke handlingen: ${err.message}`);
   if (err.status === 404) return new Error(`e-conomic fandt det ikke: ${err.message}`);
   if (err.status === 400) return new Error(`e-conomic afviste anmodningen: ${err.message}`);
+  if (err.status === 429) return new Error("e-conomic begrænser antallet af kald (100 pr. 10 sekunder). Prøv igen om lidt.");
   return new Error(`e-conomic-fejl (${err.status}): ${err.message}`);
 }
