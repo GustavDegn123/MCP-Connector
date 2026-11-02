@@ -95,6 +95,9 @@ const TOOL_LABELS = {
   list_inbox_leads: "Henter kundehenvendelser…",
   create_quote_from_lead: "Opretter sag og tilbud fra henvendelsen…",
   send_quote_email: "Sender tilbuddet…",
+  list_pending_followups: "Finder tilbud, der mangler opfølgning…",
+  send_quote_followup: "Sender opfølgning…",
+  mark_quote_lost: "Markerer tilbuddet som tabt…",
   search_everywhere: "Søger på tværs af dine systemer…",
   generate_presentation: "Laver præsentation…",
 };
@@ -402,6 +405,8 @@ export async function streamInto(turn, url, body) {
         case "confirm_auto_link_invoices":
         case "confirm_create_quote_from_lead":
         case "confirm_send_quote_email":
+        case "confirm_send_quote_followup":
+        case "confirm_mark_quote_lost":
           turn.closeBubble();
           showConfirmation(turn, event);
           return "confirm";

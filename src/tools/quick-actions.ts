@@ -7,7 +7,7 @@ export type QuickAction =
   | { label: string; type: "external_link"; payload: { url: string } };
 
 // Kun disse tools kan startes fra en knap; de kræver alle bekræftelse i chatten.
-export const ACTION_TOOLS = ["send_payment_reminder", "send_quote_email"] as const;
+export const ACTION_TOOLS = ["send_payment_reminder", "send_quote_email", "send_quote_followup"] as const;
 export type ActionTool = (typeof ACTION_TOOLS)[number];
 
 const MAX_ACTIONS = 4;
@@ -53,6 +53,15 @@ function actionsForTool(tool: string, input: Record<string, any>, data: Record<s
       return data && typeof data.amountExclVat === "number" && data.amountExclVat > 0 ? sendQuoteAction(data.quoteId) : [];
     case "update_quote_item":
       return data?.quote?.status === "udkast" && data.quote.totals?.total > 0 ? sendQuoteAction(data.quote.id) : [];
+    // Én knap pr. tilbud, der mangler opfølgning (kortet viser mailen, før noget sendes).
+    case "list_pending_followups":
+      return (Array.isArray(data?.groups) ? data.groups : [])
+        .flatMap((group: any) => (Array.isArray(group?.quotes) ? group.quotes : []))
+        .flatMap((q: any): QuickAction[] =>
+          typeof q?.quoteId === "string"
+            ? [{ label: `Følg op på ${typeof q.customer === "string" ? q.customer : "tilbuddet"}`, type: "tool_call", payload: { tool: "send_quote_followup", input: { quote_id: q.quoteId } } }]
+            : [],
+        );
     // e-conomic-faktura: rykker hvis den er forfalden og ikke betalt.
     case "get_invoice": {
       if (!data) return [];

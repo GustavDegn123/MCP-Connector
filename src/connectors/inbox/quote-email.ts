@@ -1,10 +1,9 @@
 import * as z from "zod/v4";
 import { getCustomer } from "../../db/customers.js";
-import { getInboxItemByQuote } from "../../db/inbox.js";
+import { getInboxItemByQuote, leadSchema } from "../../db/inbox.js";
 import { getProject, updateProject } from "../../db/projects.js";
 import { estimatedLineTotal } from "../../db/quote-items.js";
 import { getQuoteWithItems, quotedPrice, updateQuoteStatus } from "../../db/quotes.js";
-import { leadSchema } from "../../jobs/inbox-scan.js";
 import { errorMessage, logWarning } from "../../lib/log.js";
 import { buildQuotePdf, quoteSender } from "../../lib/quote-pdf.js";
 import { sendMessage, sendMessageSchema } from "../microsoft/mail.js";
@@ -40,21 +39,17 @@ export interface QuoteEmail {
   totalExclVat: number;
 }
 
-const amountFormat = new Intl.NumberFormat("da-DK", { maximumFractionDigits: 2 });
-const capitalize = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
+export const amountFormat = new Intl.NumberFormat("da-DK", { maximumFractionDigits: 2 });
+export const capitalize = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
 const validEmail = (value: string | null | undefined) => (value && z.email().safeParse(value.trim()).success ? value.trim() : null);
 
-// Mailen, der sendes; ændrer intet. Bruges både til bekræftelseskortet og selve afsendelsen.
-export async function buildQuoteEmail(orgId: string, input: SendQuoteEmailInput): Promise<QuoteEmail> {
-  const quote = await getQuoteWithItems(orgId, input.quote_id);
-  if (!quote) throw new QuoteEmailError("Tilbuddet findes ikke.");
-  if (quote.quote.status === "accepteret" || quote.quote.status === "afvist") {
-    throw new QuoteEmailError(`Tilbuddet er allerede ${quote.quote.status} af kunden, så det sendes ikke igen.`);
-  }
-  if (!quote.items.some((item) => estimatedLineTotal(item) > 0)) throw new QuoteEmailError(NO_PRICE_ERROR);
-
+// Det, mails om et tilbud bygger på: tilbuddet, sagen, kunden og modtageren. Modtageren er kundens email, ellers kontaktmailen
+// fra den henvendelse, tilbuddet blev oprettet fra; null, hvis ingen er gyldig. null, hvis tilbuddet eller sagen ikke findes.
+export async function loadQuoteMailContext(orgId: string, quoteId: string) {
+  const quote = await getQuoteWithItems(orgId, quoteId);
+  if (!quote) return null;
   const project = await getProject(orgId, quote.quote.projectId);
-  if (!project) throw new QuoteEmailError("Tilbuddets sag findes ikke.");
+  if (!project) return null;
   const [customer, lead, sender] = await Promise.all([
     project.customerId ? getCustomer(orgId, project.customerId) : Promise.resolve(null),
     getInboxItemByQuote(orgId, quote.quote.id),
@@ -64,13 +59,35 @@ export async function buildQuoteEmail(orgId: string, input: SendQuoteEmailInput)
   const leadData = parsed?.success ? parsed.data : null;
 
   const to = validEmail(customer?.email) ?? validEmail(leadData?.contact_email) ?? validEmail(lead?.fromEmail);
-  if (!to) throw new QuoteEmailError("Kunden har ingen gyldig email. Tilføj en email på kunden, og prøv igen.");
+  const customerName = customer?.name ?? leadData?.customer_name ?? lead?.fromName ?? to ?? "kunden";
+  return {
+    quote,
+    project,
+    // Alle adresser, kunden kan svare fra (til at koble svar til tilbuddet).
+    customerEmails: [customer?.email, leadData?.contact_email, lead?.fromEmail].map(validEmail).filter((e): e is string => e !== null),
+    to,
+    customerName,
+    contactPerson: customer?.contactPerson ?? leadData?.contact_person ?? customerName,
+    // Én linje (som fra en henvendelse): dens tekst; flere linjer: sagens titel.
+    description: quote.items.length === 1 ? quote.items[0]!.description : project.title,
+    projectType: capitalize(project.type ?? project.title),
+    total: quotedPrice(quote),
+    sender,
+  };
+}
 
-  const customerName = customer?.name ?? leadData?.customer_name ?? lead?.fromName ?? to;
-  const contactPerson = customer?.contactPerson ?? leadData?.contact_person ?? customerName;
-  // Én linje (som fra en henvendelse): dens tekst; flere linjer: sagens titel.
-  const description = quote.items.length === 1 ? quote.items[0]!.description : project.title;
-  const total = quotedPrice(quote);
+export type QuoteMailContext = NonNullable<Awaited<ReturnType<typeof loadQuoteMailContext>>>;
+
+// Mailen, der sendes; ændrer intet. Bruges både til bekræftelseskortet og selve afsendelsen.
+export async function buildQuoteEmail(orgId: string, input: SendQuoteEmailInput): Promise<QuoteEmail> {
+  const context = await loadQuoteMailContext(orgId, input.quote_id);
+  if (!context) throw new QuoteEmailError("Tilbuddet findes ikke.");
+  const { quote, project, to, customerName, contactPerson, description, total, sender } = context;
+  if (quote.quote.status === "accepteret" || quote.quote.status === "afvist") {
+    throw new QuoteEmailError(`Tilbuddet er allerede ${quote.quote.status} af kunden, så det sendes ikke igen.`);
+  }
+  if (!quote.items.some((item) => estimatedLineTotal(item) > 0)) throw new QuoteEmailError(NO_PRICE_ERROR);
+  if (!to) throw new QuoteEmailError("Kunden har ingen gyldig email. Tilføj en email på kunden, og prøv igen.");
 
   const body =
     input.custom_message ??
@@ -92,7 +109,7 @@ export async function buildQuoteEmail(orgId: string, input: SendQuoteEmailInput)
   return {
     quoteId: quote.quote.id,
     to,
-    subject: `Tilbud: ${capitalize(project.type ?? project.title)} — ${customerName}`,
+    subject: `Tilbud: ${context.projectType} — ${customerName}`,
     body,
     customer: customerName,
     project: project.title,

@@ -106,7 +106,7 @@ beforeEach(() => {
 describe("klassificering", () => {
   it("gemmer de fire test-mails med Claudes klassifikation og returnerer en opsummering", async () => {
     const summary = await scanAllInboxes();
-    expect(summary).toEqual({ orgs: 1, scanned: 4, leads: 1, quote_responses: 1, invoices: 1, other: 1, failed: 0 });
+    expect(summary).toEqual({ orgs: 1, scanned: 4, leads: 1, quote_responses: 1, invoices: 1, other: 1, quotes_accepted: 0, quotes_rejected: 0, failed: 0 });
     const items = await listInboxItems(ORG_A);
     const byMessage = Object.fromEntries(items.map((i) => [i.outlookMessageId, i.classification]));
     expect(byMessage).toEqual({ "m-lead": "lead", "m-quote": "quote_response", "m-invoice": "invoice", "m-news": "other" });

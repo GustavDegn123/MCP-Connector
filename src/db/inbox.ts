@@ -1,3 +1,4 @@
+import * as z from "zod/v4";
 import { supabase } from "./supabase.js";
 
 // Indbakke-agentens klassificerede mails (public.inbox_items). Serveren bruger service-nøglen, så alle opslag og ændringer
@@ -5,6 +6,26 @@ import { supabase } from "./supabase.js";
 
 export const INBOX_CLASSIFICATIONS = ["lead", "quote_response", "invoice", "other"] as const;
 export type InboxClassification = (typeof INBOX_CLASSIFICATIONS)[number];
+
+// parsed_data for et lead (jobs/inbox-scan.ts). Et felt, Claude har udfyldt forkert, bliver null i stedet for at kassere hele resultatet,
+// så schemaet kan også læse parsed_data, der mangler felter.
+const nullable = <T extends z.ZodType>(schema: T) => schema.nullable().catch(null);
+
+export const leadSchema = z.object({
+  customer_name: nullable(z.string()),
+  contact_person: nullable(z.string()),
+  contact_email: nullable(z.string()),
+  contact_phone: nullable(z.string()),
+  address: nullable(z.string()),
+  project_type: nullable(z.string()),
+  description: nullable(z.string()),
+  area_m2: nullable(z.number()),
+  urgency: nullable(z.enum(["urgent", "normal", "flexible"])),
+  special_requirements: z.array(z.string()).catch([]),
+  confidence: z.number().min(0).max(1).catch(0),
+});
+
+export type ParsedLead = z.output<typeof leadSchema>;
 
 export interface InboxItemData {
   outlookMessageId: string;
@@ -15,9 +36,11 @@ export interface InboxItemData {
   bodyPreview?: string | null;
   parsedData?: unknown;
   receivedAt?: string | null;
+  // Kundesvar på et tilbud kobles til tilbuddet med det samme (jobs/inbox-scan.ts).
+  quoteId?: string | null;
 }
 
-export interface InboxItem extends Required<InboxItemData> {
+export interface InboxItem extends Required<Omit<InboxItemData, "quoteId">> {
   id: string;
   orgId: string;
   processed: boolean;
@@ -65,6 +88,7 @@ export async function insertInboxItem(orgId: string, item: InboxItemData): Promi
         body_preview: item.bodyPreview ?? null,
         parsed_data: item.parsedData ?? null,
         received_at: item.receivedAt ?? null,
+        quote_id: item.quoteId ?? null,
         processed: false,
       },
       { onConflict: "outlook_message_id", ignoreDuplicates: true },
@@ -103,9 +127,17 @@ export async function getInboxItem(orgId: string, id: string): Promise<InboxItem
   return data ? toItem(data) : null;
 }
 
-// Henvendelsen, et tilbud blev oprettet fra (create_quote_from_lead); null for tilbud, der ikke kommer fra indbakken.
+// Henvendelsen (lead), et tilbud blev oprettet fra (create_quote_from_lead); null for tilbud, der ikke kommer fra indbakken.
+// Kundesvar er også koblet til tilbuddet, men er ikke henvendelsen.
 export async function getInboxItemByQuote(orgId: string, quoteId: string): Promise<InboxItem | null> {
-  const { data, error } = await supabase().from("inbox_items").select(COLUMNS).eq("org_id", orgId).eq("quote_id", quoteId).limit(1).maybeSingle();
+  const { data, error } = await supabase()
+    .from("inbox_items")
+    .select(COLUMNS)
+    .eq("org_id", orgId)
+    .eq("quote_id", quoteId)
+    .eq("classification", "lead")
+    .limit(1)
+    .maybeSingle();
   if (error) throw new Error(`Kunne ikke hente indbakke-element: ${error.message}`);
   return data ? toItem(data) : null;
 }

@@ -5,10 +5,21 @@ import { personalConnectorBlocked, resolveOrg } from "../../db/users.js";
 import { errorMessage, logWarning } from "../../lib/log.js";
 import { createQuoteFromLead, createQuoteFromLeadSchema, LeadError, leadPlanDetails, planQuoteFromLead } from "./quote-from-lead.js";
 import { buildQuoteEmail, QuoteEmailError, sendQuoteEmail, sendQuoteEmailSchema } from "./quote-email.js";
+import {
+  buildFollowupEmail,
+  FollowupError,
+  listPendingFollowups,
+  markQuoteLostDetails,
+  markQuoteLostSchema,
+  markQuoteLostTool,
+  sendQuoteFollowup,
+  sendQuoteFollowupSchema,
+} from "./followups.js";
 
 // Tilbuds-agenten: kundehenvendelser, som indbakke-agenten (jobs/inbox-scan.ts) har fundet i organisationens Outlook-indbakker,
-// bliver til sag og tilbud (create_quote_from_lead), som sendes til kunden fra brugerens Outlook (send_quote_email).
-// Alt filtrerer på brugerens org_id. I chatten kræver de to skrivende tools brugerens bekræftelse (api/chat-tools.ts).
+// bliver til sag og tilbud (create_quote_from_lead), som sendes til kunden fra brugerens Outlook (send_quote_email) og følges op
+// (list_pending_followups, send_quote_followup, mark_quote_lost). Alt filtrerer på brugerens org_id.
+// I chatten kræver de skrivende tools brugerens bekræftelse (api/chat-tools.ts).
 
 const orgIdFor = async (userId: string) => (await resolveOrg(userId, "Indbakken")).orgId;
 
@@ -40,13 +51,24 @@ async function listInboxLeads(userId: string, { include_processed }: z.output<ty
   );
 }
 
+// Mail fra brugerens Outlook: Outlook skal være slået til for organisationen. OutlookNotConnectedError kastes videre med sin besked:
+// intet er sendt.
+async function outlookToken(ctx: ToolContext): Promise<string> {
+  const blocked = await personalConnectorBlocked(ctx.userId, "outlook");
+  if (blocked) throw new Error(blocked);
+  return ctx.accessToken();
+}
+
 async function sendQuoteEmailTool(ctx: ToolContext, input: unknown): Promise<string> {
   const args = sendQuoteEmailSchema.parse(input);
   const orgId = await orgIdFor(ctx.userId);
-  const blocked = await personalConnectorBlocked(ctx.userId, "outlook");
-  if (blocked) throw new Error(blocked);
-  // OutlookNotConnectedError kastes videre med sin besked: intet er sendt.
-  return JSON.stringify(await sendQuoteEmail(orgId, await ctx.accessToken(), args), null, 2);
+  return JSON.stringify(await sendQuoteEmail(orgId, await outlookToken(ctx), args), null, 2);
+}
+
+async function sendQuoteFollowupTool(ctx: ToolContext, input: unknown): Promise<string> {
+  const args = sendQuoteFollowupSchema.parse(input);
+  const orgId = await orgIdFor(ctx.userId);
+  return JSON.stringify(await sendQuoteFollowup(orgId, await outlookToken(ctx), args), null, 2);
 }
 
 // --- Bekræftelseskort i chatten ---
@@ -83,6 +105,33 @@ export function prepareQuoteEmail(input: unknown, ctx: ToolContext): Promise<Pre
   );
 }
 
+export function prepareQuoteFollowup(input: unknown, ctx: ToolContext): Promise<Prepared> {
+  return prepare(
+    sendQuoteFollowupSchema,
+    input,
+    async (args) => {
+      const blocked = await personalConnectorBlocked(ctx.userId, "outlook");
+      if (blocked) throw new FollowupError(blocked);
+      const mail = await buildFollowupEmail(await orgIdFor(ctx.userId), args);
+      return {
+        from: "Outlook",
+        followup: `Opfølgning ${mail.followupNumber} af 3 (${mail.tone})`,
+        customer: mail.customer,
+        project: mail.project,
+        to: mail.to,
+        subject: mail.subject,
+        totalExclVat: mail.totalExclVat,
+        body: mail.body,
+      };
+    },
+    [FollowupError],
+  );
+}
+
+export function prepareMarkQuoteLost(input: unknown, ctx: ToolContext): Promise<Prepared> {
+  return prepare(markQuoteLostSchema, input, async (args) => markQuoteLostDetails(await orgIdFor(ctx.userId), args), [FollowupError]);
+}
+
 export const inboxTools: ConnectorTool[] = [
   {
     name: "list_inbox_leads",
@@ -117,5 +166,35 @@ export const inboxTools: ConnectorTool[] = [
     schema: sendQuoteEmailSchema,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     run: sendQuoteEmailTool,
+  },
+  {
+    name: "list_pending_followups",
+    auditAction: "quote.list_followups",
+    description:
+      "Viser sendte tilbud der mangler opfølgning, grupperet efter antal opfølgninger (tilbud vises først 3 dage efter afsendelsen), " +
+      "tilbud der afventer svar efter 3 opfølgninger, kundesvar der venter på brugeren (spørgsmål og uklare svar) og accept/afslag, " +
+      "som indbakke-agenten har registreret den seneste uge. For hvert tilbud: kunde, beløb, dage siden afsendelse og antal opfølgninger.",
+    schema: z.object({}),
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    run: async (ctx) => JSON.stringify(await listPendingFollowups(await orgIdFor(ctx.userId)), null, 2),
+  },
+  {
+    name: "send_quote_followup",
+    auditAction: "quote.followup",
+    description:
+      "Sender en opfølgningsmail på et sendt tilbud fra brugerens Outlook til kunden og registrerer opfølgningen. Højst 3 opfølgninger pr. tilbud, " +
+      "med stigende tone: 1 mild (har I kigget på tilbuddet?), 2 direkte (skal vi kigge forbi?), 3 sidste (tilbuddet gælder til en dato). " +
+      "Uden custom_message bruges standardteksten for opfølgningens nummer.",
+    schema: sendQuoteFollowupSchema,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    run: sendQuoteFollowupTool,
+  },
+  {
+    name: "mark_quote_lost",
+    auditAction: "quote.lost",
+    description: "Markér et tilbud som tabt/afvist med valgfri årsag",
+    schema: markQuoteLostSchema,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: async (ctx, input) => JSON.stringify(await markQuoteLostTool(await orgIdFor(ctx.userId), markQuoteLostSchema.parse(input)), null, 2),
   },
 ];

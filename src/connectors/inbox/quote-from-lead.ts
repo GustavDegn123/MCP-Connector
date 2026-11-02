@@ -1,10 +1,9 @@
 import * as z from "zod/v4";
 import { createCustomer, type Customer, type CustomerInput, getCustomers, updateCustomer } from "../../db/customers.js";
-import { getInboxItem, type InboxItem, markProcessed } from "../../db/inbox.js";
+import { getInboxItem, type InboxItem, leadSchema, markProcessed, type ParsedLead } from "../../db/inbox.js";
 import { createProject, type ProjectInput } from "../../db/projects.js";
 import { createQuoteItems, type QuoteItemInput } from "../../db/quote-items.js";
 import { createQuote, deleteQuote } from "../../db/quotes.js";
-import { leadSchema, type ParsedLead } from "../../jobs/inbox-scan.js";
 import { DEFAULT_TIME_ZONE } from "../../lib/format.js";
 
 // Sag og tilbud fra en kundehenvendelse, som indbakke-agenten har fundet (inbox_items med classification "lead").
