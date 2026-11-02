@@ -78,18 +78,7 @@ const SUGGESTED_ACTIONS = [
 ];
 
 function initActions(section) {
-  const el = (tag, className, text) => {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined && text !== null) node.textContent = text;
-    return node;
-  };
-  const icon = (name, className = "") => {
-    const i = el("i", className);
-    i.dataset.lucide = name;
-    i.setAttribute("aria-hidden", "true");
-    return i;
-  };
+  const { el, icon } = UiHelpers;
   const sourceBadge = (key) => {
     const badge = el("span", "action-source");
     if (key && CONNECTOR_META[key]) badge.append(connectorIcon(key, 14), CONNECTOR_META[key].name);
@@ -160,7 +149,7 @@ function initActions(section) {
         const button = el("button", "button action-run", action.button);
         button.type = "button";
         button.title = "Åbner chatten med beskeden klar til at sende";
-        button.addEventListener("click", () => draftInChat(action.prompt));
+        button.addEventListener("click", () => ChatApp.draftInChat(action.prompt));
         const foot = el("div", "action-foot");
         foot.append(button);
         li.append(tile, body, foot);

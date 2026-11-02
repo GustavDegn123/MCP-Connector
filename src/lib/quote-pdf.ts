@@ -13,7 +13,13 @@ import { logWarning, warnOnFailure } from "../lib/log.js";
 // Alle opslag filtrerer på orgId; et tilbud fra en anden organisation findes ikke.
 // Firmaoplysninger og betingelser kommer fra organisationens tema (sættes under Tema og branding i indstillingerne).
 
-const VAT_RATE = 0.25;
+export const VAT_RATE = 0.25;
+
+// Moms og total inkl. moms for et beløb ekskl. moms (dansk moms, 25 %); afrundet til øre.
+export function withVat(net: number): { net: number; vat: number; gross: number } {
+  const vat = Math.round(net * VAT_RATE * 100) / 100;
+  return { net, vat, gross: Math.round((net + vat) * 100) / 100 };
+}
 const DEFAULT_VALIDITY_DAYS = 30;
 const DEFAULT_PAYMENT_TERMS = "Betaling netto 8 dage efter fakturadato.";
 const DEFAULT_ACCENT = "#1F3A5F";
@@ -223,7 +229,7 @@ export function renderQuotePdf({ quote: quoteWithItems, project, customer, compa
 
   // Totaler, højrestillet. Totalen er tilbuddets total_amount, så importerede tilbud viser den pris, kunden betalte.
   const net = quotedPrice(quoteWithItems);
-  const vat = net * VAT_RATE;
+  const { vat } = withVat(net);
   const totalRows: [string, string, boolean][] = [
     ["Timer i alt", `${hoursFormat.format(totals.estimatedHours)} t`, false],
     ["Materialer i alt", formatDKK(totals.estimatedMaterials), false],

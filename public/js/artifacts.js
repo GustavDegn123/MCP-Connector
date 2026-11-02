@@ -27,12 +27,7 @@ const artifacts = (() => {
   let loadToken = 0; // åbning af ét artefakt
   let listToken = 0; // listen for samtalen
 
-  function el(tag, className, text) {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
-    return node;
-  }
+  const { el } = UiHelpers;
 
   function typeIcon(type) {
     const span = el("span", "artifact-icon");

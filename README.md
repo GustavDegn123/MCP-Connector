@@ -42,7 +42,7 @@ src/
 ├── connectors/     Integrationer (se tabellen ovenfor)
 ├── db/             Supabase-adgang pr. domæne
 └── lib/            env, kryptering, e-mail, formatering
-public/             Login, onboarding, chat og indstillinger (HTML + vanilla JS/CSS)
+public/             Login, onboarding, chat og indstillinger (HTML + vanilla JS/CSS; chat-*.js og settings-*.js er ES-moduler)
 supabase/           SQL-migrationer
 scripts/            Vedligeholdelsesscripts (fx re-encrypt-config.ts)
 ```
@@ -55,7 +55,7 @@ cp .env.example .env   # udfyld værdierne
 npm run dev            # tsx src/index.ts på http://localhost:3000
 ```
 
-`npm run build` kompilerer til `dist/`, og `npm start` kører den kompilerede kode. `npx tsc --noEmit` typechecker.
+`npm run build` kompilerer til `dist/` (uden tests), og `npm start` kører den kompilerede kode. `npx tsc --noEmit` typechecker, og `npm test` kører testene i `src/__tests__/` (vitest, mod en in-memory Supabase, så de kræver ingen database eller secrets). CI kører typecheck og tests før hvert deploy.
 
 Miljøvariablerne er beskrevet i [.env.example](.env.example): Supabase, Anthropic, sessionshemmelighed, krypteringsnøgle og OAuth-klienter til Microsoft, Google, Slack, e-conomic og Dinero samt Resend til e-mail.
 

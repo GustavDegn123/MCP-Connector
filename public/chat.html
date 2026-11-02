@@ -254,6 +254,7 @@
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
   <script src="/js/common.js"></script>
   <script src="/js/connectors.js"></script>
+  <script src="/js/ui-helpers.js"></script>
   <script src="/js/projects.js"></script>
   <script src="/js/reports.js"></script>
   <script src="/js/actions.js"></script>
@@ -261,6 +262,7 @@
   <script src="/js/presentations.js"></script>
   <script src="/js/navigation.js"></script>
   <script src="/js/artifacts.js"></script>
-  <script src="/js/chat.js"></script>
+  <!-- Chatten er ES-moduler (chat-core.js importerer chat-state, -stream, -confirm, -history og -upload); de kører efter de klassiske scripts ovenfor. -->
+  <script type="module" src="/js/chat-core.js"></script>
 </body>
 </html>

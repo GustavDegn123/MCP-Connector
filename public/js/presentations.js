@@ -1,5 +1,5 @@
 // Præsentationer-modulet: brugerens præsentationer (artefakter fra chatten) som kort med titelslide som miniature.
-// "Åbn" og "Rediger" åbner præsentationen i chattens split-view (openArtifactInChat i chat.js).
+// "Åbn" og "Rediger" åbner præsentationen i chattens split-view (ChatApp.openArtifactInChat fra chat-core.js).
 // Har brugeren ingen, vises tre eksempler (mock-data til demoen). navigation.js kalder initPresentations(section).
 
 const EXAMPLE_COMPANY = "Eksempel Byg ApS";
@@ -60,18 +60,7 @@ const EXAMPLE_PRESENTATIONS = [
 }));
 
 function initPresentations(section) {
-  const el = (tag, className, text) => {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
-    return node;
-  };
-  const icon = (name) => {
-    const i = el("i");
-    i.dataset.lucide = name;
-    i.setAttribute("aria-hidden", "true");
-    return i;
-  };
+  const { el, icon } = UiHelpers;
   const longDate = new Intl.DateTimeFormat("da-DK", { dateStyle: "long" });
   const shortDate = (iso) => new Intl.DateTimeFormat("da-DK", { day: "numeric", month: "short", year: "numeric" }).format(new Date(iso)).replace(/([a-zæøå])\./, "$1");
 
@@ -97,11 +86,7 @@ function initPresentations(section) {
   // "Ny præsentation": en ny samtale med beskedfeltet klar.
   section.querySelector(".pres-new").addEventListener("click", () => openNewPresentation());
   function openNewPresentation() {
-    newConversation();
-    input.value = "Lav en præsentation om ";
-    autoresize();
-    input.focus();
-    input.setSelectionRange(input.value.length, input.value.length);
+    ChatApp.draftInChat("Lav en præsentation om ");
   }
 
   // Miniaturen er præsentationens titelslide, tegnet med de samme .slide-klasser som i artefakt-panelet.
@@ -119,7 +104,7 @@ function initPresentations(section) {
     open.setAttribute("aria-label", `Åbn ${p.title}`);
     open.append(thumbnail(p));
     if (p.slideCount) open.append(el("span", "pres-count", `${p.slideCount} slides`));
-    open.addEventListener("click", () => openArtifactInChat(p.artifact));
+    open.addEventListener("click", () => ChatApp.openArtifactInChat(p.artifact));
 
     const body = el("div", "pres-body");
     const title = el("h3", "pres-card-title", p.title);
@@ -132,12 +117,12 @@ function initPresentations(section) {
     const actions = el("div", "pres-actions");
     const openButton = el("button", "button pres-open", "Åbn");
     openButton.type = "button";
-    openButton.addEventListener("click", () => openArtifactInChat(p.artifact));
+    openButton.addEventListener("click", () => ChatApp.openArtifactInChat(p.artifact));
     const edit = el("button", "button secondary pres-edit");
     edit.type = "button";
     edit.append(icon("pencil"), "Rediger");
     edit.title = "Åbn præsentationen i chatten og beskriv ændringerne";
-    edit.addEventListener("click", () => openArtifactInChat(p.artifact, { draft: `Opdater præsentationen "${p.title}": ` }));
+    edit.addEventListener("click", () => ChatApp.openArtifactInChat(p.artifact, { draft: `Opdater præsentationen "${p.title}": ` }));
     actions.append(openButton, edit);
     if (p.downloadUrl) {
       const download = el("a", "button secondary pres-download");

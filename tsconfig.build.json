@@ -1,0 +1,5 @@
+{
+  // Produktions-buildet: som tsconfig.json, men uden tests (de typecheckes stadig af `tsc --noEmit`).
+  "extends": "./tsconfig.json",
+  "exclude": ["src/__tests__"]
+}

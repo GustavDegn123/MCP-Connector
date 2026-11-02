@@ -42,7 +42,7 @@ import { getUpload } from "../files/analysis.js";
 import { buildImportPreview, IMPORT_FIELDS, type ImportPreview, mappingText, readImportSheet } from "./import.js";
 import { SERVER_URL } from "../../lib/env.js";
 import { formatDKK } from "../../lib/format.js";
-import { buildQuotePdf } from "../../lib/quote-pdf.js";
+import { buildQuotePdf, withVat } from "../../lib/quote-pdf.js";
 import { warnOnFailure } from "../../lib/log.js";
 
 // Sager, kunder og tilbud i platformens egen database (customers, projects, quotes, quote_items).
@@ -379,7 +379,7 @@ async function generateQuotePdfTool(orgId: string, { quoteId }: z.output<typeof 
     downloadUrl,
     markdownLink: `[Download tilbud ${pdf.number} (PDF)](${downloadUrl})`,
     totalExclVat: formatDKK(net),
-    totalInclVat: formatDKK(net * 1.25),
+    totalInclVat: formatDKK(withVat(net).gross),
     note:
       "Giv brugeren markdownLink præcis som det står; byg aldrig selv et link. " +
       "Mangler firmaoplysninger (adresse, CVR, bank) i PDF'en, kan de tilføjes under Indstillinger → Tema og branding.",

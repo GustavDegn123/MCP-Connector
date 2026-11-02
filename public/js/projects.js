@@ -43,18 +43,7 @@ const ProjectUi = (() => {
 })();
 
 function initProjects(section) {
-  const el = (tag, className, text) => {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined && text !== null) node.textContent = text;
-    return node;
-  };
-  const icon = (name, className = "") => {
-    const i = el("i", className);
-    i.dataset.lucide = name;
-    i.setAttribute("aria-hidden", "true");
-    return i;
-  };
+  const { el, icon } = UiHelpers;
   const brandName = () => document.getElementById("brand-name").textContent;
   const { dkk, number, date, percent, deviationClass } = ProjectUi;
 
@@ -103,7 +92,7 @@ function initProjects(section) {
   const matches = (p, term) => [p.title, p.address, p.customer?.name, p.type].some((v) => v?.toLowerCase().includes(term));
 
   function newProject() {
-    draftInChat("Opret en ny sag: ");
+    ChatApp.draftInChat("Opret en ny sag: ");
   }
 
   // Overskrift, filtre og søgning bygges én gang, så søgefeltet beholder fokus; kun tællere og tabel bygges om.
@@ -222,7 +211,7 @@ function initProjects(section) {
       const empty = el("div", "projects-empty");
       const button = el("button", "button secondary small", "Importér historiske sager i chatten");
       button.type = "button";
-      button.addEventListener("click", () => draftInChat("Jeg vil importere mine historiske sager fra en Excel-fil."));
+      button.addEventListener("click", () => ChatApp.draftInChat("Jeg vil importere mine historiske sager fra en Excel-fil."));
       empty.append(el("p", "", "Der er ingen sager endnu. Opret en sag eller importér dine historiske sager."), button);
       return listView.body.replaceChildren(empty);
     }
@@ -388,7 +377,7 @@ function initProjects(section) {
     chat.type = "button";
     chat.append(icon("message-square"), "Åbn i chat");
     chat.addEventListener("click", () =>
-      draftInChat(`Jeg vil arbejde videre med sagen "${project.title}"${project.address ? ` (${project.address})` : ""}, sags-id ${project.id}. `),
+      ChatApp.draftInChat(`Jeg vil arbejde videre med sagen "${project.title}"${project.address ? ` (${project.address})` : ""}, sags-id ${project.id}. `),
     );
     actions.append(chat);
     const representative = project.quotes.find((q) => q.isRepresentative);

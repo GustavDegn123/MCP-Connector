@@ -31,18 +31,7 @@ const SEARCHABLE_SOURCES = [
 const MIN_QUERY = 3;
 
 function initDocuments(section) {
-  const el = (tag, className, text) => {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
-    return node;
-  };
-  const icon = (name, className = "") => {
-    const i = el("i", className);
-    i.dataset.lucide = name;
-    i.setAttribute("aria-hidden", "true");
-    return i;
-  };
+  const { el, icon } = UiHelpers;
   const sourceBadge = (connector, name) => {
     const badge = el("span", "doc-source");
     badge.append(connectorIcon(connector, 13), name);
@@ -166,7 +155,7 @@ function initDocuments(section) {
       open.type = "button";
       open.title = "Åbner i chatten, som henter indholdet";
       open.append("Åbn i chat", icon("message-square"));
-      open.addEventListener("click", () => askInChat(chatQuestion(item)));
+      open.addEventListener("click", () => ChatApp.askInChat(chatQuestion(item)));
     }
     li.append(tile, body, open);
     return li;

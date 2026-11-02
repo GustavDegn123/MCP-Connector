@@ -595,6 +595,7 @@
 
   <script src="/js/common.js"></script>
   <script src="/js/connectors.js"></script>
-  <script src="/js/settings.js"></script>
+  <!-- Indstillingerne er ES-moduler: settings-main.js importerer settings-common og sektionsmodulerne; de kører efter de klassiske scripts ovenfor. -->
+  <script type="module" src="/js/settings-main.js"></script>
 </body>
 </html>

@@ -7,12 +7,7 @@ const REPORT_STATS_TYPE = "fraflytning";
 const LATEST_COMPLETED = 10;
 
 function initReports(section) {
-  const el = (tag, className, text) => {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined && text !== null) node.textContent = text;
-    return node;
-  };
+  const { el } = UiHelpers;
   const brandName = () => document.getElementById("brand-name").textContent;
   const { dkk, percent, date, deviationClass } = ProjectUi;
 
@@ -88,7 +83,7 @@ function initReports(section) {
     const box = el("div", "reports-onboarding");
     const button = el("button", "button", "Importér historiske sager i chatten");
     button.type = "button";
-    button.addEventListener("click", () => draftInChat("Jeg vil importere mine historiske sager fra en Excel-fil."));
+    button.addEventListener("click", () => ChatApp.draftInChat("Jeg vil importere mine historiske sager fra en Excel-fil."));
     box.append(el("p", "", "Importér dine historiske sager for at se rapporter her."), button);
     return box;
   }
