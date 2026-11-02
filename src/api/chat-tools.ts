@@ -44,6 +44,7 @@ import {
   updateQuoteStatusSchema,
 } from "../connectors/construction/tools.js";
 import { preparePaymentReminder } from "../connectors/economic/reminder.js";
+import { prepareQuoteEmail, prepareQuoteFromLead } from "../connectors/inbox/tools.js";
 import { anthropic } from "../lib/anthropic.js";
 import { DEFAULT_TIME_ZONE } from "../lib/format.js";
 import { getAiConfig, getSystemPrompt } from "../db/organizations.js";
@@ -372,6 +373,22 @@ export const CONFIRM_TOOLS = {
     cancelled: "Brugeren annullerede betalingspåmindelsen. Mailen er ikke sendt.",
     notes: ["[Brugeren bekræftede afsendelsen af betalingspåmindelsen.]", "[Brugeren annullerede betalingspåmindelsen.]"],
   },
+  // Kortet viser kunde (ny eller eksisterende), sag og beløb; er henvendelsen allerede behandlet, får AI'en det at vide i stedet.
+  create_quote_from_lead: {
+    event: "confirm_create_quote_from_lead",
+    details: (input: unknown) => input,
+    prepare: prepareQuoteFromLead,
+    cancelled: "Brugeren annullerede oprettelsen af sag og tilbud fra henvendelsen. Intet er oprettet.",
+    notes: ["[Brugeren bekræftede oprettelsen af sag og tilbud fra henvendelsen.]", "[Brugeren annullerede oprettelsen af sag og tilbud fra henvendelsen.]"],
+  },
+  // Kortet viser præcis den mail, der sendes; mangler tilbuddet en pris eller kunden en email, får AI'en fejlen i stedet.
+  send_quote_email: {
+    event: "confirm_send_quote_email",
+    details: (input: unknown) => input,
+    prepare: prepareQuoteEmail,
+    cancelled: "Brugeren annullerede afsendelsen af tilbuddet. Mailen er ikke sendt.",
+    notes: ["[Brugeren bekræftede afsendelsen af tilbuddet.]", "[Brugeren annullerede afsendelsen af tilbuddet.]"],
+  },
 } as const satisfies Record<string, ConfirmTool>;
 type ConfirmToolName = keyof typeof CONFIRM_TOOLS;
 export const CONFIRM_TOOL_NAMES = Object.keys(CONFIRM_TOOLS) as [ConfirmToolName, ...ConfirmToolName[]];
@@ -415,13 +432,16 @@ function systemPrompt(): string {
     "Er det uklart, så prøv den ene; svarer den, at der ingen forbindelse er, så brug den anden. " +
     "Når du kalder send_message, send_gmail, create_event, create_google_event, post_slack_message, upload_file, create_task, create_google_task, complete_task, create_draft_invoice, book_invoice, dinero_create_invoice, dinero_create_contact, send_payment_reminder, " +
     "create_project, update_project, create_project_customer, create_quote, update_quote_status, update_quote_item, delete_quote_item, record_actuals, confirm_import, " +
-    "link_invoice_to_project eller auto_link_invoices, " +
+    "link_invoice_to_project, auto_link_invoices, create_quote_from_lead eller send_quote_email, " +
     "bliver brugeren bedt om at bekræfte, før handlingen udføres. " +
     "Du har også organisationens egne sager, kunder og tilbud (list_projects, get_project, create_project, update_project, list_project_customers, create_project_customer, " +
     "create_quote, get_quote, update_quote_status, update_quote_item, delete_quote_item, generate_quote_pdf, record_actuals, compare_quote_to_actuals, get_project_type_stats, " +
     "get_unbilled_work, link_invoice_to_project, auto_link_invoices). Du kan oprette sager, lave og rette tilbud baseret på historik, registrere faktiske timer og materialer, " +
     "sammenligne estimater med faktiske tal og finde arbejde, der ikke er faktureret. " +
-    "Når brugeren sender et tilbud til kunden, så sæt tilbuddets status til sendt med update_quote_status; siger kunden ja, så sæt det til accepteret. " +
+    "Send tilbud til kunden med send_quote_email: den vedhæfter PDF'en og sætter selv status til sendt. Har brugeren sendt tilbuddet på anden vis, så sæt status til sendt med update_quote_status; siger kunden ja, så sæt det til accepteret. " +
+    "Kundehenvendelser fra indbakken vises med list_inbox_leads. Beder brugeren om at oprette sag eller tilbud fra en henvendelse, så kald create_quote_from_lead med henvendelsens id " +
+    "(og price_override, hvis brugeren har sagt en pris). Vis bagefter kunde, kontaktinfo, sag, beskrivelse og beløb, og spørg efter prisen, hvis den mangler. " +
+    "Siger brugeren et samlet beløb, så sæt det med update_quote_item og fixedPrice på tilbuddets linje; spørg så, om tilbuddet skal sendes til kundens email, og kald send_quote_email. " +
     "Når brugeren spørger om økonomi eller 'er der noget jeg mangler at fakturere', kald get_unbilled_work. Nævn ufaktureret arbejde proaktivt med beløb. " +
     "Når brugeren spørger om omsætning, fakturaer, kunder eller 'hvor mange penge har jeg til gode', brug de synkede data-tools " +
     "(get_revenue_summary, list_synced_invoices, get_invoice_details, list_synced_contacts). De viser data fra kundens regnskabssystem uden at kalde API'et direkte; " +

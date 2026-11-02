@@ -5,6 +5,7 @@ import { constructionDb } from "./supabase.js";
 // hvert opslag kræver, at quotes.org_id er brugerens organisation. Alle beløb i DKK, alle tidsmål i timer.
 // Tilbuddets total_amount genberegnes her, når linjernes estimater ændres, så den er summen af de estimerede linjetotaler
 // (importerede tilbud kan have en anden tilbudspris, der bevares, indtil estimaterne ændres).
+// En linje kan også have en fast pris (fixed_price, fx en samlet pris fra et lead), der lægges til timer og materialer.
 
 export interface QuoteItem {
   id: string;
@@ -14,6 +15,7 @@ export interface QuoteItem {
   estimatedHours: number | null;
   hourlyRate: number | null;
   estimatedMaterials: number | null;
+  fixedPrice: number | null;
   actualHours: number | null;
   actualMaterials: number | null;
   createdAt: string;
@@ -25,13 +27,14 @@ export interface QuoteItemInput {
   estimatedHours?: number | null;
   hourlyRate?: number | null;
   estimatedMaterials?: number | null;
+  fixedPrice?: number | null;
   actualHours?: number | null;
   actualMaterials?: number | null;
 }
 
 export type QuoteItemUpdate = Partial<QuoteItemInput>;
 
-export const QUOTE_ITEM_COLUMNS = "id, quote_id, description, trade, estimated_hours, hourly_rate, estimated_materials, actual_hours, actual_materials, created_at";
+export const QUOTE_ITEM_COLUMNS = "id, quote_id, description, trade, estimated_hours, hourly_rate, estimated_materials, fixed_price, actual_hours, actual_materials, created_at";
 
 
 export function toQuoteItem(row: any): QuoteItem {
@@ -43,15 +46,16 @@ export function toQuoteItem(row: any): QuoteItem {
     estimatedHours: toNumber(row.estimated_hours),
     hourlyRate: toNumber(row.hourly_rate),
     estimatedMaterials: toNumber(row.estimated_materials),
+    fixedPrice: toNumber(row.fixed_price),
     actualHours: toNumber(row.actual_hours),
     actualMaterials: toNumber(row.actual_materials),
     createdAt: row.created_at,
   };
 }
 
-// Timer × timepris + materialer; manglende felter tæller som 0.
-export function estimatedLineTotal(item: QuoteItem): number {
-  return (item.estimatedHours ?? 0) * (item.hourlyRate ?? 0) + (item.estimatedMaterials ?? 0);
+// Timer × timepris + materialer + fast pris; manglende felter tæller som 0.
+export function estimatedLineTotal(item: Pick<QuoteItem, "estimatedHours" | "hourlyRate" | "estimatedMaterials" | "fixedPrice">): number {
+  return (item.estimatedHours ?? 0) * (item.hourlyRate ?? 0) + (item.estimatedMaterials ?? 0) + (item.fixedPrice ?? 0);
 }
 
 // Samme timepris som i tilbuddet; null indtil der er registreret faktiske timer eller materialer.
@@ -68,6 +72,7 @@ function toRow(input: QuoteItemUpdate): Record<string, unknown> {
   if (input.estimatedHours !== undefined) row.estimated_hours = input.estimatedHours;
   if (input.hourlyRate !== undefined) row.hourly_rate = input.hourlyRate;
   if (input.estimatedMaterials !== undefined) row.estimated_materials = input.estimatedMaterials;
+  if (input.fixedPrice !== undefined) row.fixed_price = input.fixedPrice;
   if (input.actualHours !== undefined) row.actual_hours = input.actualHours;
   if (input.actualMaterials !== undefined) row.actual_materials = input.actualMaterials;
   return row;
@@ -136,19 +141,19 @@ export async function updateQuoteItem(orgId: string, itemId: string, update: Quo
   const { data, error } = await constructionDb().from("quote_items").update(row).eq("id", itemId).select(QUOTE_ITEM_COLUMNS).single();
   if (error) throw new Error(`Kunne ikke opdatere linjepost: ${error.message}`);
   // Faktiske tal påvirker ikke tilbudsprisen; kun ændrede estimater genberegner den (og overskriver fx en importeret tilbudspris).
-  const estimatesChanged = ["estimated_hours", "hourly_rate", "estimated_materials"].some((column) => column in row);
+  const estimatesChanged = ["estimated_hours", "hourly_rate", "estimated_materials", "fixed_price"].some((column) => column in row);
   if (estimatesChanged) await syncQuoteTotal(orgId, current.quoteId);
   return toQuoteItem(data);
 }
 
 // Tilbudsfelterne, som update_quote_item må rette (faktiske tal registreres med record_actuals).
-export type QuoteItemFields = Pick<QuoteItemUpdate, "description" | "trade" | "estimatedHours" | "hourlyRate" | "estimatedMaterials">;
+export type QuoteItemFields = Pick<QuoteItemUpdate, "description" | "trade" | "estimatedHours" | "hourlyRate" | "estimatedMaterials" | "fixedPrice">;
 
 // null hvis linjen ikke findes i organisationen (tjekkes via tilbuddets org_id i updateQuoteItem).
-// Tilbudsprisen genberegnes, når timer, timepris eller materialer ændres; en ren tekstrettelse bevarer fx en importeret pris.
+// Tilbudsprisen genberegnes, når timer, timepris, materialer eller fast pris ændres; en ren tekstrettelse bevarer fx en importeret pris.
 export function updateQuoteItemFields(orgId: string, itemId: string, fields: QuoteItemFields): Promise<QuoteItem | null> {
-  const { description, trade, estimatedHours, hourlyRate, estimatedMaterials } = fields;
-  return updateQuoteItem(orgId, itemId, { description, trade, estimatedHours, hourlyRate, estimatedMaterials });
+  const { description, trade, estimatedHours, hourlyRate, estimatedMaterials, fixedPrice } = fields;
+  return updateQuoteItem(orgId, itemId, { description, trade, estimatedHours, hourlyRate, estimatedMaterials, fixedPrice });
 }
 
 export const LAST_QUOTE_ITEM_ERROR = "Linjeposten er tilbuddets sidste, og et tilbud skal have mindst én linjepost. Ret linjeposten i stedet, eller opret et nyt tilbud.";

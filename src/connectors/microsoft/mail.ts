@@ -130,9 +130,18 @@ export async function searchMessages(
   return JSON.stringify((res.value ?? []).map(toSummary), null, 2);
 }
 
+export interface MailAttachment {
+  name: string;
+  contentType: string;
+  content: Buffer;
+}
+
+// attachments er ikke en del af tool-schemaet: kun kode (fx send_quote_email) kan vedhæfte filer, ikke AI'en.
+// Graph tager vedhæftninger i selve requesten op til ca. 3 MB.
 export async function sendMessage(
   accessToken: string,
   args: z.output<typeof sendMessageSchema>,
+  attachments: MailAttachment[] = [],
 ): Promise<string> {
   const toAddr = (a: string) => ({ emailAddress: { address: a } });
 
@@ -146,6 +155,12 @@ export async function sendMessage(
       toRecipients: args.to.map(toAddr),
       ccRecipients: args.cc?.map(toAddr) ?? [],
       bccRecipients: args.bcc?.map(toAddr) ?? [],
+      attachments: attachments.map((a) => ({
+        "@odata.type": "#microsoft.graph.fileAttachment",
+        name: a.name,
+        contentType: a.contentType,
+        contentBytes: a.content.toString("base64"),
+      })),
     },
     saveToSentItems: args.saveToSentItems,
   });

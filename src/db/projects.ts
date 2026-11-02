@@ -10,6 +10,8 @@ export const PROJECT_STATUSES = ["ny", "tilbud_sendt", "accepteret", "i_gang", "
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
 // Afsluttede sager er grundlaget for statistik pr. projekttype.
 export const COMPLETED_STATUS: ProjectStatus = "afsluttet";
+// Hvor sagen kom fra: oprettet manuelt, fra en kundehenvendelse i indbakken eller importeret (tabellens default er manual).
+export type ProjectSource = "manual" | "inbox" | "import";
 
 export interface Project {
   id: string;
@@ -89,9 +91,10 @@ async function assertCustomerInOrg(orgId: string, customerId: string | null | un
   if (!(await getCustomer(orgId, customerId))) throw new Error("Kunden findes ikke i organisationen.");
 }
 
-export async function createProject(orgId: string, input: ProjectInput): Promise<Project> {
+export async function createProject(orgId: string, input: ProjectInput, source?: ProjectSource): Promise<Project> {
   await assertCustomerInOrg(orgId, input.customerId);
   const row = toRow(input);
+  if (source) row.source = source;
   if (input.status === COMPLETED_STATUS) row.completed_at = new Date().toISOString();
   const { data, error } = await constructionDb()
     .from("projects")

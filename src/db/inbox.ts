@@ -103,6 +103,13 @@ export async function getInboxItem(orgId: string, id: string): Promise<InboxItem
   return data ? toItem(data) : null;
 }
 
+// Henvendelsen, et tilbud blev oprettet fra (create_quote_from_lead); null for tilbud, der ikke kommer fra indbakken.
+export async function getInboxItemByQuote(orgId: string, quoteId: string): Promise<InboxItem | null> {
+  const { data, error } = await supabase().from("inbox_items").select(COLUMNS).eq("org_id", orgId).eq("quote_id", quoteId).limit(1).maybeSingle();
+  if (error) throw new Error(`Kunne ikke hente indbakke-element: ${error.message}`);
+  return data ? toItem(data) : null;
+}
+
 // Markerer elementet som behandlet og kobler det evt. til den sag og det tilbud, det blev til. null, hvis det ikke findes i organisationen.
 export async function markProcessed(orgId: string, id: string, projectId?: string, quoteId?: string): Promise<InboxItem | null> {
   const patch: Record<string, unknown> = { processed: true };

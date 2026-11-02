@@ -56,7 +56,7 @@ export function quoteNumber(quote: { id: string; version: number }): string {
 
 const validColor = (value: string | undefined) => (value && /^#[0-9a-f]{6}$/i.test(value.trim()) ? value.trim() : undefined);
 
-function validityDays(theme: OrganizationTheme): number {
+export function validityDays(theme: OrganizationTheme): number {
   const days = Number(theme.quoteValidityDays);
   return Number.isInteger(days) && days > 0 && days <= 365 ? days : DEFAULT_VALIDITY_DAYS;
 }
@@ -68,6 +68,15 @@ export interface QuotePdfData {
   companyName: string;
   theme: OrganizationTheme;
   logo: Buffer | null;
+}
+
+// Firmanavnet på tilbud: navnet fra Tema og branding, ellers organisationens navn.
+const companyNameOf = (theme: OrganizationTheme, organization: { name: string } | null) => theme.companyName?.trim() || organization?.name || "";
+
+// Afsenderen af et tilbud (til tilbudsmailen): firmanavn og gyldighed, som i PDF'en.
+export async function quoteSender(orgId: string): Promise<{ companyName: string; validityDays: number }> {
+  const [organization, theme] = await Promise.all([getOrganization(orgId), getTheme(orgId)]);
+  return { companyName: companyNameOf(theme, organization), validityDays: validityDays(theme) };
 }
 
 async function loadQuotePdfData(quoteId: string, orgId: string): Promise<QuotePdfData | null> {
@@ -86,7 +95,7 @@ async function loadQuotePdfData(quoteId: string, orgId: string): Promise<QuotePd
     quote,
     project,
     customer,
-    companyName: theme.companyName?.trim() || organization?.name || "",
+    companyName: companyNameOf(theme, organization),
     theme,
     logo: logo?.data ?? null,
   };

@@ -158,8 +158,9 @@ export const updateQuoteItemSchema = z
     estimatedHours: hours.optional().describe("Nye estimerede timer"),
     hourlyRate: dkk.optional().describe("Ny timepris i DKK"),
     estimatedMaterials: dkk.optional().describe("Nye estimerede materialer i DKK"),
+    fixedPrice: dkk.nullable().optional().describe("Fast pris for hele linjen i DKK ekskl. moms (fx en samlet pris fra en kundehenvendelse); lægges til timer og materialer. null fjerner den"),
   })
-  .refine((input) => ["description", "trade", "estimatedHours", "hourlyRate", "estimatedMaterials"].some((field) => input[field as keyof typeof input] !== undefined), {
+  .refine((input) => ["description", "trade", "estimatedHours", "hourlyRate", "estimatedMaterials", "fixedPrice"].some((field) => input[field as keyof typeof input] !== undefined), {
     message: "Angiv mindst ét felt at ændre.",
   });
 
@@ -217,6 +218,7 @@ function itemJson(item: QuoteItem) {
     estimatedHours: item.estimatedHours,
     hourlyRate: item.hourlyRate,
     estimatedMaterials: item.estimatedMaterials,
+    fixedPrice: item.fixedPrice ?? undefined,
     lineTotal: round(estimatedLineTotal(item)),
     actualHours: item.actualHours,
     actualMaterials: item.actualMaterials,
@@ -727,8 +729,9 @@ export const constructionTools: ConnectorTool[] = [
     name: "update_quote_item",
     auditAction: "quote_item.update",
     description:
-      "Retter en linjepost i et tilbud: tekst, fag, estimerede timer, timepris i DKK eller estimerede materialer i DKK. Kun de angivne felter ændres. " +
-      "Ændres timer, timepris eller materialer, genberegnes tilbuddets total. Faktiske tal registreres med record_actuals.",
+      "Retter en linjepost i et tilbud: tekst, fag, estimerede timer, timepris i DKK, estimerede materialer i DKK eller en fast pris for hele linjen i DKK. Kun de angivne felter ændres. " +
+      "Siger brugeren et samlet beløb for tilbuddet (fx '85.000 kr'), så sæt fixedPrice på linjen. " +
+      "Ændres timer, timepris, materialer eller fast pris, genberegnes tilbuddets total. Faktiske tal registreres med record_actuals.",
     schema: updateQuoteItemSchema,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     run: updateQuoteItemTool,
@@ -879,6 +882,7 @@ export async function updateQuoteItemConfirmDetails(userId: string, input: z.out
         estimatedHours: input.estimatedHours ?? item.estimatedHours,
         hourlyRate: input.hourlyRate ?? item.hourlyRate,
         estimatedMaterials: input.estimatedMaterials ?? item.estimatedMaterials,
+        fixedPrice: input.fixedPrice === undefined ? item.fixedPrice : input.fixedPrice,
       }
     : null;
   return {
@@ -890,6 +894,7 @@ export async function updateQuoteItemConfirmDetails(userId: string, input: z.out
     estimatedHours: change(input.estimatedHours, item?.estimatedHours),
     hourlyRate: change(input.hourlyRate, item?.hourlyRate),
     estimatedMaterials: change(input.estimatedMaterials, item?.estimatedMaterials),
+    fixedPrice: change(input.fixedPrice, item?.fixedPrice),
     lineTotal: item && after ? { from: round(estimatedLineTotal(item)), to: round(estimatedLineTotal(after)) } : undefined,
   };
 }

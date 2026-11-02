@@ -1,17 +1,23 @@
 import * as z from "zod/v4";
-import type { ConnectorTool } from "../../tools/types.js";
+import type { ConnectorTool, ToolContext } from "../../tools/types.js";
 import { listInboxItems } from "../../db/inbox.js";
-import { resolveOrg } from "../../db/users.js";
+import { personalConnectorBlocked, resolveOrg } from "../../db/users.js";
+import { errorMessage, logWarning } from "../../lib/log.js";
+import { createQuoteFromLead, createQuoteFromLeadSchema, LeadError, leadPlanDetails, planQuoteFromLead } from "./quote-from-lead.js";
+import { buildQuoteEmail, QuoteEmailError, sendQuoteEmail, sendQuoteEmailSchema } from "./quote-email.js";
 
-// Kundehenvendelser, som indbakke-agenten (jobs/inbox-scan.ts) har fundet i organisationens Outlook-indbakker og
-// udtrukket detaljer fra. Kun læsning af inbox_items; filtrerer på brugerens org_id.
+// Tilbuds-agenten: kundehenvendelser, som indbakke-agenten (jobs/inbox-scan.ts) har fundet i organisationens Outlook-indbakker,
+// bliver til sag og tilbud (create_quote_from_lead), som sendes til kunden fra brugerens Outlook (send_quote_email).
+// Alt filtrerer på brugerens org_id. I chatten kræver de to skrivende tools brugerens bekræftelse (api/chat-tools.ts).
+
+const orgIdFor = async (userId: string) => (await resolveOrg(userId, "Indbakken")).orgId;
 
 export const listInboxLeadsSchema = z.object({
   include_processed: z.boolean().default(false).describe("Medtag også henvendelser, der allerede er behandlet (blevet til en sag eller et tilbud)"),
 });
 
 async function listInboxLeads(userId: string, { include_processed }: z.output<typeof listInboxLeadsSchema>): Promise<string> {
-  const { orgId } = await resolveOrg(userId, "Indbakken");
+  const orgId = await orgIdFor(userId);
   const leads = await listInboxItems(orgId, { classification: "lead", processed: include_processed ? undefined : false });
   if (!leads.length) {
     return include_processed ? "Indbakke-agenten har ikke fundet nogen kundehenvendelser endnu." : "Der er ingen nye kundehenvendelser, der venter på at blive behandlet.";
@@ -34,6 +40,49 @@ async function listInboxLeads(userId: string, { include_processed }: z.output<ty
   );
 }
 
+async function sendQuoteEmailTool(ctx: ToolContext, input: unknown): Promise<string> {
+  const args = sendQuoteEmailSchema.parse(input);
+  const orgId = await orgIdFor(ctx.userId);
+  const blocked = await personalConnectorBlocked(ctx.userId, "outlook");
+  if (blocked) throw new Error(blocked);
+  // OutlookNotConnectedError kastes videre med sin besked: intet er sendt.
+  return JSON.stringify(await sendQuoteEmail(orgId, await ctx.accessToken(), args), null, 2);
+}
+
+// --- Bekræftelseskort i chatten ---
+
+type Prepared = { kind: "confirm"; input: unknown; details: unknown } | { kind: "answer"; result: string; isError: boolean };
+
+// Forventelige stop (fx allerede behandlet, ingen pris) går direkte til AI'en i stedet for et kort.
+async function prepare<S extends z.ZodObject>(schema: S, input: unknown, build: (args: z.output<S>) => Promise<unknown>, stops: (new (...a: any[]) => Error)[]): Promise<Prepared> {
+  const parsed = schema.safeParse(input);
+  if (!parsed.success) return { kind: "answer", result: z.prettifyError(parsed.error), isError: true };
+  try {
+    return { kind: "confirm", input: parsed.data, details: await build(parsed.data) };
+  } catch (err) {
+    if (!stops.some((stop) => err instanceof stop)) logWarning("Bekræftelseskort kunne ikke forberedes", err);
+    return { kind: "answer", result: errorMessage(err), isError: true };
+  }
+}
+
+export function prepareQuoteFromLead(input: unknown, ctx: ToolContext): Promise<Prepared> {
+  return prepare(createQuoteFromLeadSchema, input, async (args) => leadPlanDetails(await planQuoteFromLead(await orgIdFor(ctx.userId), args)), [LeadError]);
+}
+
+export function prepareQuoteEmail(input: unknown, ctx: ToolContext): Promise<Prepared> {
+  return prepare(
+    sendQuoteEmailSchema,
+    input,
+    async (args) => {
+      const blocked = await personalConnectorBlocked(ctx.userId, "outlook");
+      if (blocked) throw new QuoteEmailError(blocked);
+      const mail = await buildQuoteEmail(await orgIdFor(ctx.userId), args);
+      return { from: "Outlook", customer: mail.customer, project: mail.project, to: mail.to, subject: mail.subject, totalExclVat: mail.totalExclVat, attachment: "Tilbud som PDF", body: mail.body };
+    },
+    [QuoteEmailError],
+  );
+}
+
 export const inboxTools: ConnectorTool[] = [
   {
     name: "list_inbox_leads",
@@ -42,5 +91,31 @@ export const inboxTools: ConnectorTool[] = [
     schema: listInboxLeadsSchema,
     annotations: { readOnlyHint: true, openWorldHint: false },
     run: (ctx, input) => listInboxLeads(ctx.userId, listInboxLeadsSchema.parse(input)),
+  },
+  {
+    name: "create_quote_from_lead",
+    auditAction: "lead.create_quote",
+    description:
+      "Opretter sag og tilbud fra en kundehenvendelse fra list_inbox_leads: genbruger kunden, hvis den findes (samme email eller navn), ellers oprettes den; " +
+      "sagen får type, adresse, areal og beskrivelse fra henvendelsen; tilbuddet er et udkast med én samlet linje, med price_override som pris eller uden pris. " +
+      "Henvendelsen markeres som behandlet. Vis bagefter kunde og kontaktinfo, sag, beskrivelse og beløb (eller at prisen mangler), " +
+      "og tilbyd at sætte pris (update_quote_item med fixedPrice på quoteItemId) og at sende tilbuddet (send_quote_email).",
+    schema: createQuoteFromLeadSchema,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    run: async (ctx, input) => {
+      const args = createQuoteFromLeadSchema.parse(input);
+      return JSON.stringify(await createQuoteFromLead(await orgIdFor(ctx.userId), args), null, 2);
+    },
+  },
+  {
+    name: "send_quote_email",
+    auditAction: "quote.send_email",
+    description:
+      "Sender et tilbud til kunden som mail fra brugerens Outlook med tilbuddet som PDF vedhæftet, og sætter tilbuddet til sendt. " +
+      "Modtageren er kundens email (eller kontaktmailen fra henvendelsen). Uden custom_message bruges en standard dansk tilbudsmail med tilbudssummen ekskl. moms. " +
+      "Afvises, hvis tilbuddet ingen pris har. Brug dette tool i stedet for send_message og update_quote_status, når et tilbud skal sendes.",
+    schema: sendQuoteEmailSchema,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    run: sendQuoteEmailTool,
   },
 ];

@@ -92,6 +92,9 @@ const TOOL_LABELS = {
   get_unbilled_work: "Finder ufaktureret arbejde…",
   link_invoice_to_project: "Kobler faktura til sag…",
   auto_link_invoices: "Kobler fakturaer til sager…",
+  list_inbox_leads: "Henter kundehenvendelser…",
+  create_quote_from_lead: "Opretter sag og tilbud fra henvendelsen…",
+  send_quote_email: "Sender tilbuddet…",
   search_everywhere: "Søger på tværs af dine systemer…",
   generate_presentation: "Laver præsentation…",
 };
@@ -397,6 +400,8 @@ export async function streamInto(turn, url, body) {
         case "confirm_delete_quote_item":
         case "confirm_link_invoice":
         case "confirm_auto_link_invoices":
+        case "confirm_create_quote_from_lead":
+        case "confirm_send_quote_email":
           turn.closeBubble();
           showConfirmation(turn, event);
           return "confirm";

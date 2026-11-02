@@ -7,7 +7,7 @@ export type QuickAction =
   | { label: string; type: "external_link"; payload: { url: string } };
 
 // Kun disse tools kan startes fra en knap; de kræver alle bekræftelse i chatten.
-export const ACTION_TOOLS = ["send_payment_reminder"] as const;
+export const ACTION_TOOLS = ["send_payment_reminder", "send_quote_email"] as const;
 export type ActionTool = (typeof ACTION_TOOLS)[number];
 
 const MAX_ACTIONS = 4;
@@ -42,8 +42,17 @@ function mailAction(email: string | undefined, name: unknown): QuickAction[] {
   return [{ label: `Send email til ${who}`, type: "external_link", payload: { url: `mailto:${email}` } }];
 }
 
+// Et tilbudsudkast med en pris kan sendes til kunden (kortet viser modtager og mail, før noget sendes).
+function sendQuoteAction(quoteId: unknown): QuickAction[] {
+  return typeof quoteId === "string" ? [{ label: "Send tilbud", type: "tool_call", payload: { tool: "send_quote_email", input: { quote_id: quoteId } } }] : [];
+}
+
 function actionsForTool(tool: string, input: Record<string, any>, data: Record<string, any> | null): QuickAction[] {
   switch (tool) {
+    case "create_quote_from_lead":
+      return data && typeof data.amountExclVat === "number" && data.amountExclVat > 0 ? sendQuoteAction(data.quoteId) : [];
+    case "update_quote_item":
+      return data?.quote?.status === "udkast" && data.quote.totals?.total > 0 ? sendQuoteAction(data.quote.id) : [];
     // e-conomic-faktura: rykker hvis den er forfalden og ikke betalt.
     case "get_invoice": {
       if (!data) return [];

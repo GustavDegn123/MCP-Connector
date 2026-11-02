@@ -71,7 +71,7 @@ export type Classification = z.output<typeof classificationSchema>;
 // Et felt, Claude har udfyldt forkert, bliver null i stedet for at kassere hele resultatet.
 const nullable = <T extends z.ZodType>(schema: T) => schema.nullable().catch(null);
 
-const leadSchema = z.object({
+export const leadSchema = z.object({
   customer_name: nullable(z.string()),
   contact_person: nullable(z.string()),
   contact_email: nullable(z.string()),
