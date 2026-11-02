@@ -61,6 +61,37 @@ export async function listMessages(
   return JSON.stringify((res.value ?? []).map(toSummary), null, 2);
 }
 
+export interface ReceivedMessage {
+  id: string;
+  subject: string | null;
+  fromEmail: string | null;
+  fromName: string | null;
+  receivedAt: string;
+  // Brødteksten som ren tekst (Graph's bodyPreview er kun 255 tegn).
+  body: string;
+}
+
+// Til indbakke-agenten (jobs/inbox-scan.ts): mails i indbakken modtaget efter since, nyeste først, højst max.
+export async function listMessagesSince(accessToken: string, since: string, max: number): Promise<ReceivedMessage[]> {
+  const res = await createGraphClient(accessToken)
+    .api("/me/mailFolders/Inbox/messages")
+    .header("Prefer", 'outlook.body-content-type="text"')
+    .filter(`receivedDateTime gt ${since}`)
+    .orderby("receivedDateTime desc")
+    .top(max)
+    .select("id,subject,from,receivedDateTime,body")
+    .get();
+
+  return (res.value ?? []).map((m: any) => ({
+    id: m.id,
+    subject: m.subject ?? null,
+    fromEmail: m.from?.emailAddress?.address ?? null,
+    fromName: m.from?.emailAddress?.name ?? null,
+    receivedAt: m.receivedDateTime,
+    body: m.body?.content ?? "",
+  }));
+}
+
 export async function getMessage(
   accessToken: string,
   { id, format }: z.output<typeof getMessageSchema>,

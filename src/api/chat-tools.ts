@@ -44,6 +44,7 @@ import {
   updateQuoteStatusSchema,
 } from "../connectors/construction/tools.js";
 import { preparePaymentReminder } from "../connectors/economic/reminder.js";
+import { anthropic } from "../lib/anthropic.js";
 import { DEFAULT_TIME_ZONE } from "../lib/format.js";
 import { getAiConfig, getSystemPrompt } from "../db/organizations.js";
 import { logUsage } from "../db/usage.js";
@@ -461,15 +462,6 @@ function currentTimeContext(): string {
 }
 
 // Grænsen på antal beskeder er høj, fordi gemte samtaler sendes i fuld længde (body-grænsen er 1 MB).
-let client: Anthropic | undefined;
-
-// Platformens client (ANTHROPIC_API_KEY). Oprettes først ved brug, så serveren kan starte uden keyen.
-function anthropic(): Anthropic {
-  if (!process.env.ANTHROPIC_API_KEY) throw new Error("ANTHROPIC_API_KEY env var mangler");
-  client ??= new Anthropic();
-  return client;
-}
-
 interface ChatSettings {
   client: Anthropic;
   // Anthropic-tooldefinitioner (fra de samme zod-schemas som MCP-serveren) for de connectors, brugerens org har slået til.

@@ -11,6 +11,7 @@ G&A er en multi-tenant webplatform og MCP-server. Brugerne forbinder deres egne 
 - **Multi-tenant**: organisationer, roller (`platform_admin`, `org_admin`, `user`), org-specifik systemprompt, AI-konfiguration (model, max tokens, egen API-nøgle) og tema
 - **Moduler** i web-appen: Chat, Sager (oversigt og detaljer med tilbud, faktiske tal og fakturaer), Handlinger, Rapporter (nøgletal for sager), Præsentationer, Dokumenter (søgning på tværs), Indstillinger/Admin (inkl. sync-status)
 - **Audit-log** over skrivende handlinger
+- **Indbakke-agent** (tilbuds-agentens første trin): scanner Outlook-indbakker, klassificerer mails (lead, svar på tilbud, faktura, andet) og udtrækker detaljer fra kundehenvendelser; vises i chatten med `list_inbox_leads`
 
 ## Connectors
 
@@ -62,6 +63,19 @@ Miljøvariablerne er beskrevet i [.env.example](.env.example): Supabase, Anthrop
 ## Database
 
 Supabase (Postgres). Migrationerne i `supabase/` køres manuelt i Supabase SQL-editoren. Bemærk: migrationerne 001–010 er ikke længere i repoet, så en ny database kan ikke bygges alene herfra.
+
+## Indbakke-agent
+
+`POST /api/agents/scan-inbox` (headeren `X-Sync-Key: <SYNC_SECRET>`) scanner indbakken hos alle aktive brugere med en Outlook-forbindelse i organisationer, der har Outlook slået til. Nye mails klassificeres med Claude og gemmes i `public.inbox_items`, og leads får deres detaljer udtrukket i `parsed_data`. Hver scanning logges i `sync.sync_jobs` (connector `outlook`, entity `inbox-scan`), og den næste scanning henter mails modtaget efter den seneste gennemførte. Logikken ligger i [src/jobs/inbox-scan.ts](src/jobs/inbox-scan.ts). `GET /api/agents/inbox-items?classification=lead&processed=false` returnerer den indloggede brugers organisations elementer.
+
+Endpointet trigges udefra med et cron-job, som skal sættes op på cron-job.org (TODO):
+
+| | |
+|---|---|
+| URL | `https://gustav-consulting-mcp.fly.dev/api/agents/scan-inbox` |
+| Metode | `POST` |
+| Header | `X-Sync-Key: <SYNC_SECRET>` |
+| Interval | Hvert 15. minut |
 
 ## Deploy
 

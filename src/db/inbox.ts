@@ -1,0 +1,114 @@
+import { supabase } from "./supabase.js";
+
+// Indbakke-agentens klassificerede mails (public.inbox_items). Serveren bruger service-nøglen, så alle opslag og ændringer
+// filtrerer på org_id. outlook_message_id er unik: samme mail gemmes kun én gang, også hvis den scannes igen.
+
+export const INBOX_CLASSIFICATIONS = ["lead", "quote_response", "invoice", "other"] as const;
+export type InboxClassification = (typeof INBOX_CLASSIFICATIONS)[number];
+
+export interface InboxItemData {
+  outlookMessageId: string;
+  classification: InboxClassification;
+  fromEmail?: string | null;
+  fromName?: string | null;
+  subject?: string | null;
+  bodyPreview?: string | null;
+  parsedData?: unknown;
+  receivedAt?: string | null;
+}
+
+export interface InboxItem extends Required<InboxItemData> {
+  id: string;
+  orgId: string;
+  processed: boolean;
+  projectId: string | null;
+  quoteId: string | null;
+  createdAt: string;
+}
+
+const COLUMNS =
+  "id, org_id, outlook_message_id, classification, from_email, from_name, subject, body_preview, parsed_data, received_at, processed, project_id, quote_id, created_at";
+// Listerne er til visning i chat og web; ældre mails ses i Outlook.
+const LIST_LIMIT = 200;
+
+function toItem(row: any): InboxItem {
+  return {
+    id: row.id,
+    orgId: row.org_id,
+    outlookMessageId: row.outlook_message_id,
+    classification: row.classification,
+    fromEmail: row.from_email,
+    fromName: row.from_name,
+    subject: row.subject,
+    bodyPreview: row.body_preview,
+    parsedData: row.parsed_data,
+    receivedAt: row.received_at,
+    processed: row.processed === true,
+    projectId: row.project_id,
+    quoteId: row.quote_id,
+    createdAt: row.created_at,
+  };
+}
+
+// Gemmer mailen; null, hvis den allerede findes (samme outlook_message_id), så en ny scanning ikke laver dubletter.
+export async function insertInboxItem(orgId: string, item: InboxItemData): Promise<InboxItem | null> {
+  const { data, error } = await supabase()
+    .from("inbox_items")
+    .upsert(
+      {
+        org_id: orgId,
+        outlook_message_id: item.outlookMessageId,
+        classification: item.classification,
+        from_email: item.fromEmail ?? null,
+        from_name: item.fromName ?? null,
+        subject: item.subject ?? null,
+        body_preview: item.bodyPreview ?? null,
+        parsed_data: item.parsedData ?? null,
+        received_at: item.receivedAt ?? null,
+        processed: false,
+      },
+      { onConflict: "outlook_message_id", ignoreDuplicates: true },
+    )
+    .select(COLUMNS);
+  if (error) throw new Error(`Kunne ikke gemme indbakke-element: ${error.message}`);
+  return data?.[0] ? toItem(data[0]) : null;
+}
+
+// De af id'erne, der allerede er gemt (i alle organisationer, fordi outlook_message_id er unik på tværs).
+export async function getKnownMessageIds(outlookMessageIds: string[]): Promise<Set<string>> {
+  if (!outlookMessageIds.length) return new Set();
+  const { data, error } = await supabase().from("inbox_items").select("outlook_message_id").in("outlook_message_id", outlookMessageIds);
+  if (error) throw new Error(`Kunne ikke hente indbakke-elementer: ${error.message}`);
+  return new Set((data ?? []).map((row) => row.outlook_message_id as string));
+}
+
+// Nyeste først. Uden filtre: alle typer, både behandlede og ubehandlede.
+export async function listInboxItems(orgId: string, filter: { classification?: InboxClassification; processed?: boolean } = {}): Promise<InboxItem[]> {
+  let query = supabase().from("inbox_items").select(COLUMNS).eq("org_id", orgId);
+  if (filter.classification) query = query.eq("classification", filter.classification);
+  if (filter.processed !== undefined) query = query.eq("processed", filter.processed);
+  const { data, error } = await query.order("received_at", { ascending: false, nullsFirst: false }).limit(LIST_LIMIT);
+  if (error) throw new Error(`Kunne ikke hente indbakke-elementer: ${error.message}`);
+  return (data ?? []).map(toItem);
+}
+
+export function getUnprocessedItems(orgId: string, classification?: InboxClassification): Promise<InboxItem[]> {
+  return listInboxItems(orgId, { classification, processed: false });
+}
+
+// null, hvis elementet ikke findes i organisationen.
+export async function getInboxItem(orgId: string, id: string): Promise<InboxItem | null> {
+  const { data, error } = await supabase().from("inbox_items").select(COLUMNS).eq("org_id", orgId).eq("id", id).maybeSingle();
+  if (error) throw new Error(`Kunne ikke hente indbakke-element: ${error.message}`);
+  return data ? toItem(data) : null;
+}
+
+// Markerer elementet som behandlet og kobler det evt. til den sag og det tilbud, det blev til. null, hvis det ikke findes i organisationen.
+export async function markProcessed(orgId: string, id: string, projectId?: string, quoteId?: string): Promise<InboxItem | null> {
+  const patch: Record<string, unknown> = { processed: true };
+  if (projectId) patch.project_id = projectId;
+  if (quoteId) patch.quote_id = quoteId;
+  const { data, error } = await supabase().from("inbox_items").update(patch).eq("org_id", orgId).eq("id", id).select(COLUMNS);
+  if (error) throw new Error(`Kunne ikke markere indbakke-element som behandlet: ${error.message}`);
+  return data?.[0] ? toItem(data[0]) : null;
+}

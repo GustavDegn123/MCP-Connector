@@ -31,7 +31,7 @@ syncRouter.get("/api/sync/status", requireSession, async (_req, res, next) => {
 
 // Nøglen sammenlignes som hash, så sammenligningen tager samme tid uanset længde og indhold.
 // Uden SYNC_SECRET kan intet kald godkendes.
-function validSyncKey(req: Request): boolean {
+export function validSyncKey(req: Request): boolean {
   const secret = process.env.SYNC_SECRET;
   const key = req.get("X-Sync-Key");
   if (!secret || !key) return false;

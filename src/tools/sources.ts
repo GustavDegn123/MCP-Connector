@@ -8,6 +8,7 @@ export const SOURCE_LABELS: Record<string, string> = {
   economic: "e-conomic",
   dinero: "Dinero",
   construction: "Sager og tilbud",
+  inbox: "Indbakke-agent",
   web: "Web",
   files: "Uploadet fil",
   "cross-system": "Søgning på tværs",

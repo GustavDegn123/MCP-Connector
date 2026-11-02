@@ -8,6 +8,8 @@ import { syncDb } from "./supabase.js";
 
 export type SyncStatus = "pending" | "running" | "completed" | "failed";
 export type SyncEntity = "contacts" | "invoices" | "products";
+// sync_jobs logger også indbakke-agentens scanninger (connector "outlook"); seneste gennemførte scanning er næste scannings starttid.
+export type JobEntity = SyncEntity | "inbox-scan";
 
 export interface SyncJob {
   id: string;
@@ -159,7 +161,7 @@ function toInvoice(row: any): SyncedInvoice {
 // --- Sync-kørsler ---
 
 // Jobbet starter som running; returnerer jobbets id.
-export async function createSyncJob(orgId: string, connector: string, entity: SyncEntity): Promise<string> {
+export async function createSyncJob(orgId: string, connector: string, entity: JobEntity): Promise<string> {
   const { data, error } = await syncDb()
     .from("sync_jobs")
     .insert({ org_id: orgId, connector, entity, status: "running", started_at: new Date().toISOString() })
@@ -174,13 +176,11 @@ export async function updateSyncJob(jobId: string, update: SyncJobUpdate): Promi
   if (error) throw new Error(`Kunne ikke opdatere sync-job: ${error.message}`);
 }
 
-export async function getLatestSyncJob(orgId: string, connector: string, entity: SyncEntity): Promise<SyncJob | null> {
-  const { data, error } = await syncDb()
-    .from("sync_jobs")
-    .select(JOB_COLUMNS)
-    .eq("org_id", orgId)
-    .eq("connector", connector)
-    .eq("entity", entity)
+// Med status: seneste kørsel med netop den status (fx seneste gennemførte).
+export async function getLatestSyncJob(orgId: string, connector: string, entity: JobEntity, status?: SyncStatus): Promise<SyncJob | null> {
+  let query = syncDb().from("sync_jobs").select(JOB_COLUMNS).eq("org_id", orgId).eq("connector", connector).eq("entity", entity);
+  if (status) query = query.eq("status", status);
+  const { data, error } = await query
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();

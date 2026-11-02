@@ -24,8 +24,8 @@ export const getSyncStatusSchema = z.object({});
 
 const SOURCES = ["dinero", "economic"] as const;
 
-const SOURCE_NAMES: Record<string, string> = { dinero: "Dinero", economic: "e-conomic" };
-const ENTITY_NAMES: Record<string, string> = { contacts: "kontakter", invoices: "fakturaer", products: "produkter" };
+const SOURCE_NAMES: Record<string, string> = { dinero: "Dinero", economic: "e-conomic", outlook: "Outlook" };
+const ENTITY_NAMES: Record<string, string> = { contacts: "kontakter", invoices: "fakturaer", products: "produkter", "inbox-scan": "indbakke-scanning" };
 const STATUS_NAMES: Record<string, string> = { pending: "venter", running: "kører", completed: "gennemført", failed: "fejlet" };
 
 const MAX_INVOICES = 50;

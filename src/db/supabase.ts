@@ -598,3 +598,39 @@ export async function upsertSlackToken(row: SlackTokenRow): Promise<void> {
 
   if (error) throw new Error(`Kunne ikke gemme Slack-token: ${error.message}`);
 }
+
+// --- Indbakke-agenten (jobs/inbox-scan.ts) ---
+
+export interface OutlookMailbox {
+  orgId: string;
+  // Brugerens email, som i oauth_tokens.user_id.
+  userId: string;
+}
+
+// Postkasser, der skal scannes: aktive brugere med en Outlook-forbindelse i aktive organisationer, der har Outlook slået til.
+export async function listOutlookMailboxes(): Promise<OutlookMailbox[]> {
+  const { data: tokens, error } = await supabase().from("oauth_tokens").select("user_id").eq("provider", "outlook");
+  if (error) throw new Error(`Kunne ikke hente Outlook-forbindelser: ${error.message}`);
+  const emails = [...new Set((tokens ?? []).map((row) => row.user_id as string))];
+  if (!emails.length) return [];
+  const { data: users, error: usersError } = await supabase()
+    .from("users")
+    .select("email, org_id")
+    .in("email", emails)
+    .not("org_id", "is", null)
+    .or("active.is.null,active.eq.true");
+  if (usersError) throw new Error(`Kunne ikke hente brugere: ${usersError.message}`);
+  const orgIds = [...new Set((users ?? []).map((row) => row.org_id as string))];
+  if (!orgIds.length) return [];
+  const { data: orgs, error: orgsError } = await supabase()
+    .from("organizations")
+    .select("id")
+    .in("id", orgIds)
+    .eq("active", true)
+    .contains("enabled_personal_connectors", ["outlook"]);
+  if (orgsError) throw new Error(`Kunne ikke hente organisationer: ${orgsError.message}`);
+  const allowed = new Set((orgs ?? []).map((row) => row.id as string));
+  return (users ?? [])
+    .filter((row) => allowed.has(row.org_id as string))
+    .map((row) => ({ orgId: row.org_id as string, userId: row.email as string }));
+}
