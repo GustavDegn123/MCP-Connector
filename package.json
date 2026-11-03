@@ -21,6 +21,7 @@
     "cookie-parser": "^1.4.7",
     "express": "^5.2.1",
     "express-rate-limit": "^8.7.2",
+    "fly": "^4.6.16",
     "googleapis": "^182.0.0",
     "jszip": "^3.10.2",
     "mssql": "^12.7.2",
