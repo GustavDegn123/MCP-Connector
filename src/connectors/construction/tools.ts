@@ -29,6 +29,8 @@ import {
 } from "../../db/quote-items.js";
 import { importContext, importProjects } from "../../db/project-import.js";
 import { getProjectTypeStats } from "../../db/project-stats.js";
+import { calculateEstimate, findSimilarProjects } from "../../db/project-estimates.js";
+import { listPricingRules, type PricingRule, PricingRuleError, setPricingRule } from "../../db/pricing-rules.js";
 import {
   autoLinkInvoices,
   getInvoiceWithCustomer,
@@ -176,6 +178,38 @@ export const linkInvoiceToProjectSchema = z.object({
 });
 
 export const autoLinkInvoicesSchema = z.object({});
+
+export const findSimilarProjectsSchema = z.object({
+  project_type: text(100).describe("Projekttypen, fx 'tagudskiftning' eller 'tag'; matcher lignende typer som 'tagarbejde' og 'nyt tag'"),
+  area_m2: z.number().positive().max(1_000_000).optional().describe("Areal i m²; sager med areal tættest på vises først"),
+  max_results: z.number().int().min(1).max(25).default(5).describe("Højst så mange sager (standard 5)"),
+});
+
+export const calculateEstimateSchema = z.object({
+  project_type: text(100).describe("Projekttypen, fx 'badeværelse' eller 'malerarbejde'"),
+  area_m2: z.number().positive().max(1_000_000).describe("Areal i m²"),
+  modifiers: z
+    .array(z.string().trim().min(1).max(50))
+    .max(10)
+    .optional()
+    .describe("Tillæg: 'asbest' (+15 %, sanering og bortskaffelse), 'stillads' (+10 %), 'lang_kørsel' (+5 %, over 30 km). Andre ignoreres"),
+});
+
+const share = z.number().min(0).max(1);
+
+export const managePricingRulesSchema = z
+  .object({
+    action: z.enum(["list", "set"]).describe("'list' viser alle prisregler; 'set' opretter eller opdaterer reglen for project_type"),
+    project_type: text(100).optional().describe("Projekttypen reglen gælder for (påkrævet ved 'set'), fx 'malerarbejde'"),
+    default_price_per_unit: dkk.optional().describe("Standardpris i DKK ekskl. moms pr. m²"),
+    min_price_per_unit: dkk.optional().describe("Laveste pris pr. m² i DKK"),
+    max_price_per_unit: dkk.optional().describe("Højeste pris pr. m² i DKK"),
+    material_pct: share.optional().describe("Materialeandel som brøk, fx 0.40 for 40 %"),
+    labor_pct: share.optional().describe("Arbejdslønsandel som brøk, fx 0.50 for 50 %"),
+    margin_pct: share.optional().describe("Dækningsbidrag som brøk, fx 0.10 for 10 %. De tre andele skal tilsammen give 1"),
+    notes: z.string().trim().max(2000).optional().describe("Noter til reglen, fx hvad prisen dækker"),
+  })
+  .refine((input) => input.action !== "set" || input.project_type, { message: "project_type er påkrævet ved action 'set'.", path: ["project_type"] });
 
 function json(value: unknown): string {
   return JSON.stringify(value, null, 2);
@@ -469,6 +503,55 @@ async function getProjectTypeStatsTool(orgId: string, { type }: z.output<typeof 
   return json(await getProjectTypeStats(orgId, type));
 }
 
+async function findSimilarProjectsTool(orgId: string, { project_type, area_m2, max_results }: z.output<typeof findSimilarProjectsSchema>): Promise<string> {
+  return json(await findSimilarProjects(orgId, { projectType: project_type, areaM2: area_m2, maxResults: max_results }));
+}
+
+async function calculateEstimateTool(orgId: string, { project_type, area_m2, modifiers }: z.output<typeof calculateEstimateSchema>): Promise<string> {
+  return json(await calculateEstimate(orgId, { projectType: project_type, areaM2: area_m2, modifiers }));
+}
+
+const pctText = (value: number) => `${Math.round(value * 1000) / 10} %`;
+
+function pricingRuleJson(rule: PricingRule) {
+  return {
+    projectType: rule.projectType,
+    unit: rule.unit,
+    defaultPricePerUnit: rule.defaultPricePerUnit,
+    minPricePerUnit: rule.minPricePerUnit,
+    maxPricePerUnit: rule.maxPricePerUnit,
+    split: { materials: pctText(rule.materialPct), labor: pctText(rule.laborPct), margin: pctText(rule.marginPct) },
+    notes: rule.notes,
+    updatedAt: rule.updatedAt,
+  };
+}
+
+export async function managePricingRules(orgId: string, input: z.output<typeof managePricingRulesSchema>): Promise<string> {
+  if (input.action === "list") {
+    const rules = await listPricingRules(orgId);
+    return rules.length
+      ? json({ rules: rules.map(pricingRuleJson) })
+      : "Der er ingen prisregler endnu. Opret en med action 'set', fx project_type 'malerarbejde' og default_price_per_unit 350.";
+  }
+  try {
+    const { rule, created } = await setPricingRule(orgId, {
+      projectType: input.project_type!,
+      defaultPricePerUnit: input.default_price_per_unit,
+      minPricePerUnit: input.min_price_per_unit,
+      maxPricePerUnit: input.max_price_per_unit,
+      materialPct: input.material_pct,
+      laborPct: input.labor_pct,
+      marginPct: input.margin_pct,
+      notes: input.notes,
+    });
+    return json({ [created ? "created" : "updated"]: true, rule: pricingRuleJson(rule) });
+  } catch (err) {
+    // Valideringsfejl (andele, min/max) er forventelige og går til AI'en som svar.
+    if (err instanceof PricingRuleError) return `Prisreglen blev ikke gemt: ${err.message}`;
+    throw err;
+  }
+}
+
 // --- Import af historiske sager fra en uploadet fil (kun chat; filen er brugerens egen, se files/analysis.ts) ---
 
 // Filen parses igen ved hvert kald, så confirm_import gemmer præcis det, preview_import viste for samme mapping.
@@ -714,6 +797,39 @@ export const constructionTools: ConnectorTool[] = [
     schema: getProjectTypeStatsSchema,
     annotations: { readOnlyHint: true, openWorldHint: false },
     run: getProjectTypeStatsTool,
+  }),
+  defineConstructionTool({
+    name: "find_similar_projects",
+    auditAction: "project.similar",
+    description:
+      "Finder lignende afsluttede sager for at estimere pris og tidsforbrug. Typen matches løst ('tag' finder 'tagudskiftning', 'tagarbejde' og 'nyt tag'); " +
+      "med area_m2 vises sager i lignende størrelse først. For hver sag: kunde, type, areal, tilbudssum, pris pr. m², afslutningsdato, timer og tilbudslinjer; " +
+      "plus gennemsnit, minimum og maksimum pr. m².",
+    schema: findSimilarProjectsSchema,
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    run: findSimilarProjectsTool,
+  }),
+  defineConstructionTool({
+    name: "calculate_estimate",
+    auditAction: "project.estimate",
+    description:
+      "Beregner prisestimat for et projekt baseret på prisregler, historiske sager og modifiers. Prisreglens standardpris × areal bruges, ellers historikkens gennemsnit pr. m². " +
+      "Opdelt i materialer, arbejdsløn, dækningsbidrag og tillæg (asbest +15 %, stillads +10 %, lang_kørsel +5 %). " +
+      "confidence: high = prisregel og historik, medium = én af dem, low = ingen data (så er der intet estimat). Nævn altid, hvad estimatet bygger på.",
+    schema: calculateEstimateSchema,
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    run: calculateEstimateTool,
+  }),
+  defineConstructionTool({
+    name: "manage_pricing_rules",
+    auditAction: "pricing_rule.manage",
+    description:
+      "Viser eller opsætter prisregler for projekttyper. 'list' viser alle regler; 'set' opretter eller opdaterer reglen for en type " +
+      "(standard-, minimums- og maksimumspris pr. m² i DKK ekskl. moms, fordeling på materialer/arbejdsløn/dækningsbidrag som brøker, standard 0.40/0.50/0.10). " +
+      "Felter, der ikke angives, beholder deres værdi.",
+    schema: managePricingRulesSchema,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    run: managePricingRules,
   }),
   defineConstructionTool({
     name: "update_quote_status",

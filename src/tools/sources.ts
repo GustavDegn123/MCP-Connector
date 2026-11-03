@@ -10,6 +10,7 @@ export const SOURCE_LABELS: Record<string, string> = {
   construction: "Sager og tilbud",
   inbox: "Indbakke-agent",
   web: "Web",
+  bbr: "BBR",
   files: "Uploadet fil",
   "cross-system": "Søgning på tværs",
 };
