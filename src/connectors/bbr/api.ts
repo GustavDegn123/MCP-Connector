@@ -2,7 +2,7 @@
 //
 // DAWA (api.dataforsyningen.dk/adresser og /bbr/...) er lukket og svarer 410/404. Erstatningerne kræver gratis adgang:
 // - Datavask: Dataforsyningens gsearch (husnummer-søgning) med token fra dataforsyningen.dk → DATAFORSYNINGEN_TOKEN.
-// - BBR: Datafordelerens BBRPublic med API-nøgle fra datafordeler.dk (sendes i X-API-KEY) → DATAFORDELER_API_KEY.
+// - BBR: Datafordelerens BBRPublic med en tjenestebruger fra datafordeler.dk (Basic Auth) → DATAFORDELER_USERNAME og DATAFORDELER_PASSWORD.
 // Husnummer-id'et er det samme UUID som DAWA's adgangsadresse-id, og BBR-bygninger peger på det i feltet "husnummer".
 // Mangler en nøgle, eller fejler et kald, svares found: false med en besked: BBR er berigelse og må aldrig blokere.
 // Kaldene går med Node's fetch direkte til de faste offentlige værter (ingen brugerstyret URL, så SSRF-beskyttelsen
@@ -285,10 +285,12 @@ export async function lookupBbr(rawAddress: string): Promise<BbrResult> {
   const address = rawAddress.trim();
   if (!/\d/.test(address)) return notFound(address, "Adressen mangler husnummer, så den kan ikke slås op i BBR.");
   const token = process.env.DATAFORSYNINGEN_TOKEN;
-  const apiKey = process.env.DATAFORDELER_API_KEY;
-  if (!token || !apiKey) {
-    return notFound(address, "BBR-opslag er ikke sat op på serveren (DATAFORSYNINGEN_TOKEN og DATAFORDELER_API_KEY mangler).");
+  const username = process.env.DATAFORDELER_USERNAME;
+  const password = process.env.DATAFORDELER_PASSWORD;
+  if (!token || !username || !password) {
+    return notFound(address, "BBR-opslag er ikke sat op på serveren (DATAFORSYNINGEN_TOKEN, DATAFORDELER_USERNAME og DATAFORDELER_PASSWORD skal være sat).");
   }
+  const credentials = Buffer.from(`${username}:${password}`).toString("base64");
 
   try {
     const washed = await washAddress(address, token);
@@ -297,7 +299,7 @@ export async function lookupBbr(rawAddress: string): Promise<BbrResult> {
     const url = new URL(process.env.BBR_API_URL || BBR_URL);
     url.searchParams.set("husnummer", washed.husnummerId);
     url.searchParams.set("format", "JSON");
-    const data = await getJson(url, { "X-API-KEY": apiKey });
+    const data = await getJson(url, { Authorization: `Basic ${credentials}` });
     const building = mainBuilding(Array.isArray(data) ? data : []);
     if (!building) {
       return notFound(washed.text, "Adressen findes, men BBR har ingen bygningsdata for den.", { coordinates: washed.coordinates });

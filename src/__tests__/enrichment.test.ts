@@ -103,7 +103,8 @@ beforeEach(() => {
     { id: ORG_B, name: "Firma B", theme: {} },
   ]);
   vi.stubEnv("DATAFORSYNINGEN_TOKEN", "token-123");
-  vi.stubEnv("DATAFORDELER_API_KEY", "key-456");
+  vi.stubEnv("DATAFORDELER_USERNAME", "bruger");
+  vi.stubEnv("DATAFORDELER_PASSWORD", "hemmelig");
   vi.stubEnv("BBR_API_URL", "");
   mockFetch({});
 });
@@ -141,7 +142,7 @@ describe("lookup_bbr", () => {
     expect(calls[0]!.url.searchParams.get("token")).toBe("token-123");
     expect(calls[1]!.url.host).toBe("services.datafordeler.dk");
     expect(calls[1]!.url.searchParams.get("husnummer")).toBe(HUSNUMMER_ID);
-    expect(calls[1]!.headers["X-API-KEY"]).toBe("key-456");
+    expect(calls[1]!.headers.Authorization).toBe(`Basic ${Buffer.from("bruger:hemmelig").toString("base64")}`);
   });
 
   it("oversætter brændsel og ukendte koder", async () => {
@@ -172,7 +173,7 @@ describe("lookup_bbr", () => {
 
   it("uden husnummer eller uden nøgler kaldes API'et slet ikke", async () => {
     expect(await lookupBbr("Valby")).toMatchObject({ found: false, message: expect.stringContaining("husnummer") });
-    vi.stubEnv("DATAFORDELER_API_KEY", "");
+    vi.stubEnv("DATAFORDELER_PASSWORD", "");
     expect(await lookupBbr("Vesterbrogade 42")).toMatchObject({ found: false, message: expect.stringContaining("ikke sat op") });
     expect(calls).toHaveLength(0);
   });
