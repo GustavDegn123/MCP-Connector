@@ -147,8 +147,11 @@ export const inboxTools: ConnectorTool[] = [
     description:
       "Opretter sag og tilbud fra en kundehenvendelse fra list_inbox_leads: genbruger kunden, hvis den findes (samme email eller navn), ellers oprettes den; " +
       "sagen får type, adresse, areal og beskrivelse fra henvendelsen; tilbuddet er et udkast med én samlet linje, med price_override som pris eller uden pris. " +
-      "Henvendelsen markeres som behandlet. Vis bagefter kunde og kontaktinfo, sag, beskrivelse og beløb (eller at prisen mangler), " +
-      "og tilbyd at sætte pris (update_quote_item med fixedPrice på quoteItemId) og at sende tilbuddet (send_quote_email).",
+      "Henvendelsen markeres som behandlet. Svaret har også BBR-data for adressen (bbr; byggeår, materialer, etager, opvarmning) og et prisestimat " +
+      "ud fra prisregler og lignende sager (estimate; total, pris pr. m², poster, grundlag og tillid); begge kan mangle uden at det er en fejl. " +
+      "Vis bagefter kunde og kontaktinfo, sag, beskrivelse og beløb (eller at prisen mangler), en linje med BBR-data (hvis bbr.found) " +
+      "og estimatet med poster, grundlag (prisregel og antal lignende sager) og tillid (hvis estimate.total). Brug ikke estimatet som pris uden brugerens ja; " +
+      "tilbyd at sætte pris (update_quote_item med fixedPrice på quoteItemId) og at sende tilbuddet (send_quote_email).",
     schema: createQuoteFromLeadSchema,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     run: async (ctx, input) => {

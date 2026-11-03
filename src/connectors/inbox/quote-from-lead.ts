@@ -1,7 +1,10 @@
 import * as z from "zod/v4";
 import { createCustomer, type Customer, type CustomerInput, getCustomers, updateCustomer } from "../../db/customers.js";
 import { getInboxItem, type InboxItem, leadSchema, markProcessed, type ParsedLead } from "../../db/inbox.js";
-import { createProject, type ProjectInput } from "../../db/projects.js";
+import { createProject, type ProjectInput, setProjectBbrData } from "../../db/projects.js";
+import { calculateEstimate, type Estimate } from "../../db/project-estimates.js";
+import { warnOnFailure } from "../../lib/log.js";
+import { type BbrResult, lookupBbr } from "../bbr/api.js";
 import { createQuoteItems, type QuoteItemInput } from "../../db/quote-items.js";
 import { createQuote, deleteQuote } from "../../db/quotes.js";
 import { DEFAULT_TIME_ZONE } from "../../lib/format.js";
@@ -154,6 +157,25 @@ export function leadPlanDetails(plan: LeadPlan) {
   };
 }
 
+// Berigelse efter oprettelsen: BBR-data for adressen (gemmes på sagen) og et prisestimat ud fra prisregler og historik.
+// Begge er valgfri kontekst: fejler de, logges det, og tilbuddet er oprettet alligevel (feltet er så null eller found: false).
+async function enrichLead(orgId: string, projectId: string, project: ProjectInput): Promise<{ bbr: BbrResult | null; estimate: Estimate | null }> {
+  const [bbr, estimate] = await Promise.all([
+    project.address ? warnOnFailure(lookupBbr(project.address), "BBR-opslag til henvendelse fejlede", null) : Promise.resolve(null),
+    project.type && project.squareMeters
+      ? warnOnFailure(calculateEstimate(orgId, { projectType: project.type, areaM2: project.squareMeters }), "Prisestimat til henvendelse fejlede", null)
+      : Promise.resolve(null),
+  ]);
+  if (bbr?.found) {
+    await warnOnFailure(
+      setProjectBbrData(orgId, projectId, { ...bbr.building, formatted_address: bbr.formatted_address, coordinates: bbr.coordinates, fetched_at: new Date().toISOString() }),
+      "BBR-data kunne ikke gemmes på sagen",
+      undefined,
+    );
+  }
+  return { bbr, estimate };
+}
+
 // Opretter (eller genbruger) kunden, sagen og tilbuddet og markerer henvendelsen som behandlet.
 export async function createQuoteFromLead(orgId: string, input: CreateQuoteFromLeadInput) {
   const plan = await planQuoteFromLead(orgId, input);
@@ -174,6 +196,7 @@ export async function createQuoteFromLead(orgId: string, input: CreateQuoteFromL
     throw err;
   }
   await markProcessed(orgId, plan.item.id, project.id, quote.id);
+  const enrichment = await enrichLead(orgId, project.id, plan.project);
 
   const amount = plan.line.fixedPrice ?? null;
   return {
@@ -193,10 +216,14 @@ export async function createQuoteFromLead(orgId: string, input: CreateQuoteFromL
     description: plan.line.description,
     amountExclVat: amount,
     amountText: amount ? undefined : NO_PRICE,
+    bbr: enrichment.bbr,
+    estimate: enrichment.estimate,
     nextSteps: [
       amount
         ? "Ret pris: update_quote_item med fixedPrice på quoteItemId"
-        : "Sæt pris: spørg brugeren om beløbet og kald update_quote_item med fixedPrice på quoteItemId",
+        : enrichment.estimate?.total
+          ? "Sæt pris: foreslå estimatet (estimate.total) og kald update_quote_item med fixedPrice på quoteItemId, når brugeren har godkendt eller rettet beløbet"
+          : "Sæt pris: spørg brugeren om beløbet og kald update_quote_item med fixedPrice på quoteItemId",
       "Tilføj poster: der er ikke et tool til at tilføje linjer til et eksisterende tilbud; create_quote på sagen laver en ny version med alle linjer",
       "Send tilbud: send_quote_email med quoteId, når tilbuddet har en pris",
     ],

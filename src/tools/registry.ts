@@ -21,6 +21,7 @@ import { dineroTools } from "../connectors/dinero/tools.js";
 import { constructionTools } from "../connectors/construction/tools.js";
 import { inboxTools } from "../connectors/inbox/tools.js";
 import { webTools } from "../connectors/web/tools.js";
+import { bbrTools } from "../connectors/bbr/tools.js";
 import { fileTools } from "../connectors/files/tools.js";
 import { crossSystemTools } from "../connectors/cross-system/tools.js";
 import { presentationTools } from "../connectors/presentations/tools.js";
@@ -45,6 +46,7 @@ const toolGroups: [connector: string, tools: ConnectorTool[]][] = [
   ["construction", constructionTools],
   ["inbox", inboxTools],
   ["web", webTools],
+  ["bbr", bbrTools],
   ["files", fileTools],
   ["cross-system", crossSystemTools],
   ["presentations", presentationTools],

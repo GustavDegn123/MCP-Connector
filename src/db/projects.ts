@@ -129,6 +129,12 @@ export async function getProject(orgId: string, projectId: string): Promise<Proj
   return data ? toProject(data) : null;
 }
 
+// BBR-data for sagens adresse (fra lookup_bbr), gemt som jsonb i bbr_data.
+export async function setProjectBbrData(orgId: string, projectId: string, bbrData: unknown): Promise<void> {
+  const { error } = await constructionDb().from("projects").update({ bbr_data: bbrData }).eq("org_id", orgId).eq("id", projectId);
+  if (error) throw new Error(`Kunne ikke gemme BBR-data på sagen: ${error.message}`);
+}
+
 // null hvis sagen ikke findes i organisationen. Skifter status til afsluttet, sættes completed_at; skifter den væk, nulstilles den.
 export async function updateProject(orgId: string, projectId: string, update: ProjectUpdate): Promise<Project | null> {
   const current = await getProject(orgId, projectId);

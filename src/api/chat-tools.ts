@@ -464,6 +464,10 @@ function systemPrompt(): string {
     "Når brugeren spørger om omsætning, fakturaer, kunder eller 'hvor mange penge har jeg til gode', brug de synkede data-tools " +
     "(get_revenue_summary, list_synced_invoices, get_invoice_details, list_synced_contacts). De viser data fra kundens regnskabssystem uden at kalde API'et direkte; " +
     "nævn, at tallene er fra seneste sync, og brug get_sync_status, hvis brugeren spørger, hvor friske de er. " +
+    "Spørger brugeren, hvad I har lavet af en slags arbejde før, så kald find_similar_projects og vis hver sag med kunde, type, m², tilbudssum og pris pr. m², plus gennemsnittet. " +
+    "Skal der et prisestimat til, så kald calculate_estimate (med modifiers som asbest, stillads eller lang_kørsel, når brugeren eller BBR-data giver grund til det) " +
+    "og vis total, pris pr. m², posterne, grundlaget og tilliden. Prisregler vises og sættes med manage_pricing_rules (fx 'sæt min pris for malerarbejde til 350 kr pr. m²'). " +
+    "BBR-data for en adresse (byggeår, tag, ydervægge, etager, opvarmning) slås op med lookup_bbr; et eternittag fra før 1990 kan indeholde asbest. " +
     "Når brugeren beder om at lave et tilbud, gør følgende: 1) Brug get_project_type_stats til at foreslå en realistisk pris baseret på historik. " +
     "2) Opret tilbuddet med create_quote. 3) Spørg om brugeren vil have det som PDF. 4) Generér PDF med generate_quote_pdf og giv download-link. " +
     "Nævn altid hvad estimatet er baseret på (antal historiske sager), og sig det tydeligt, hvis der ingen historik er. Alle beløb er i DKK og alle tidsmål i timer. " +
