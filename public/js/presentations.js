@@ -23,16 +23,16 @@ const EXAMPLE_PRESENTATIONS = [
   },
   {
     id: "example-q3-2026",
-    title: "Q3 2026 Sagsoversigt",
+    title: "Q3 2026 Projektoversigt",
     createdAt: "2026-10-10T10:00:00+02:00",
     theme: "light",
     slides: [
-      { title: "Highlights", bullets: ["14 sager afsluttet og faktureret", "Omsætning 3,1 mio. kr. (+12 % år/år)", "Tilbudshitrate steg til 41 %"] },
-      { title: "Nøgletal", table: { headers: ["Nøgletal", "Q3 2026", "Q3 2025"], rows: [["Omsætning", "3,1 mio.", "2,8 mio."], ["Afsluttede sager", "14", "12"], ["Sendte tilbud", "34", "31"], ["Hitrate", "41 %", "36 %"], ["Fakturerede timer", "4.180", "3.920"]] } },
+      { title: "Highlights", bullets: ["14 projekter afsluttet og faktureret", "Omsætning 3,1 mio. kr. (+12 % år/år)", "Tilbudshitrate steg til 41 %"] },
+      { title: "Nøgletal", table: { headers: ["Nøgletal", "Q3 2026", "Q3 2025"], rows: [["Omsætning", "3,1 mio.", "2,8 mio."], ["Afsluttede projekter", "14", "12"], ["Sendte tilbud", "34", "31"], ["Hitrate", "41 %", "36 %"], ["Fakturerede timer", "4.180", "3.920"]] } },
       { title: "Omsætning pr. måned", table: { headers: ["Måned", "Omsætning (mio. kr.)"], rows: [["Juli", "0,8"], ["August", "1,1"], ["September", "1,2"]] } },
-      { title: "Igangværende sager", table: { headers: ["Sag", "Kunde", "Status"], rows: [["Tagrenovering", "Privat, Skovvej", "Opstart uge 46"], ["Badeværelse", "Privat, Vestergade", "70 % færdig"], ["Tilbygning", "Erhverv, Industrivej", "Afventer byggetilladelse"]] } },
+      { title: "Igangværende projekter", table: { headers: ["Projekt", "Kunde", "Status"], rows: [["Tagrenovering", "Privat, Skovvej", "Opstart uge 46"], ["Badeværelse", "Privat, Vestergade", "70 % færdig"], ["Tilbygning", "Erhverv, Industrivej", "Afventer byggetilladelse"]] } },
       { title: "Risici", bullets: ["Leveringstid på vinduer er steget til 8 uger", "To fakturaer over 30 dage forfaldne", "Mangel på elektriker i november"] },
-      { title: "Outlook Q4", bullets: ["5 sager booket til opstart", "Fokus på opfølgning af åbne tilbud", "Vintersikring af igangværende byggepladser"] },
+      { title: "Outlook Q4", bullets: ["5 projekter booket til opstart", "Fokus på opfølgning af åbne tilbud", "Vintersikring af igangværende byggepladser"] },
     ],
   },
   {
@@ -41,7 +41,7 @@ const EXAMPLE_PRESENTATIONS = [
     createdAt: "2026-10-08T10:00:00+02:00",
     theme: "light",
     slides: [
-      { title: "Sagen", bullets: ["Totalrenovering af badeværelse på 7 m²", "Nyt gulvvarme, vådrumsmembran og fliser", "Aftalt pris 148.000 kr. ekskl. moms"] },
+      { title: "Projektet", bullets: ["Totalrenovering af badeværelse på 7 m²", "Nyt gulvvarme, vådrumsmembran og fliser", "Aftalt pris 148.000 kr. ekskl. moms"] },
       { title: "Fag og underentreprenører", table: { headers: ["Fag", "Firma", "Periode"], rows: [["Nedrivning og murer", "Egne folk", "Uge 43"], ["VVS", "Underentreprenør", "Uge 43–44"], ["El", "Underentreprenør", "Uge 44"], ["Fliser", "Egne folk", "Uge 45"]] } },
       { title: "Materialer", table: { headers: ["Materiale", "Leverandør", "Levering"], rows: [["Vådrumsmembran", "Byggemarked", "Uge 43"], ["Fliser 60×60", "Flisegrossist", "Uge 44"], ["Sanitet og armaturer", "VVS-grossist", "Uge 44"]] } },
       { title: "Aftaler med kunden", bullets: ["Adgang til boligen hverdage 7–16", "Vand lukket 2 dage i uge 43", "Aflevering fredag i uge 45"] },
@@ -60,7 +60,7 @@ const EXAMPLE_PRESENTATIONS = [
 }));
 
 function initPresentations(section) {
-  const { el, icon } = UiHelpers;
+  const { el, icon, emptyState } = UiHelpers;
   const longDate = new Intl.DateTimeFormat("da-DK", { dateStyle: "long" });
   const shortDate = (iso) => new Intl.DateTimeFormat("da-DK", { day: "numeric", month: "short", year: "numeric" }).format(new Date(iso)).replace(/([a-zæøå])\./, "$1");
 
@@ -75,11 +75,11 @@ function initPresentations(section) {
       <div class="pres-head">
         <div>
           <h2 class="pres-title">Præsentationer</h2>
-          <p class="pres-subtitle">Tilbud, sagsoversigter og kvartalsrapporter</p>
+          <p class="pres-subtitle">Tilbud, projektoversigter og kvartalsrapporter</p>
         </div>
         <button type="button" class="button pres-new"><i data-lucide="plus" aria-hidden="true"></i>Ny præsentation</button>
       </div>
-      <div class="pres-content"><p class="pres-loading">Henter præsentationer…</p></div>
+      <div class="pres-content" aria-busy="true"><ul class="pres-grid">${'<li class="pres-card skeleton-card" aria-hidden="true"><span class="skeleton pres-skeleton-thumb"></span><span class="skeleton skeleton-line wide"></span><span class="skeleton skeleton-line short"></span></li>'.repeat(3)}</ul></div>
     </div>`;
   const content = section.querySelector(".pres-content");
 
@@ -151,15 +151,12 @@ function initPresentations(section) {
   });
 
   function renderEmpty() {
-    const empty = el("div", "pres-empty");
-    const tile = el("span", "pres-empty-icon");
-    tile.append(icon("presentation"));
-    const text = el("div");
-    text.append(el("p", "pres-empty-title", "Ingen præsentationer endnu."), el("p", "pres-empty-text", "Start en samtale og bed om en præsentation."));
-    const start = el("button", "button secondary", "Start en samtale");
-    start.type = "button";
-    start.addEventListener("click", openNewPresentation);
-    empty.append(tile, text, start);
+    const empty = emptyState({
+      icon: "presentation",
+      title: "Ingen præsentationer endnu",
+      text: "Bed assistenten om en præsentation, fx et tilbud eller en kvartalsoversigt. Den gemmes her.",
+      action: { label: "Lav din første præsentation", icon: "plus", onClick: openNewPresentation },
+    });
     const label = el("h3", "pres-section-title", "Eksempler");
     content.replaceChildren(empty, label, grid(EXAMPLE_PRESENTATIONS.map(fromExample)));
     renderIcons();
@@ -171,11 +168,13 @@ function initPresentations(section) {
       if (res.status === 401) return void (window.location.href = "/login");
       if (!res.ok) throw new Error();
       const { presentations } = await res.json();
+      content.removeAttribute("aria-busy");
       if (!Array.isArray(presentations) || !presentations.length) return renderEmpty();
       content.replaceChildren(grid(presentations.map(fromApi)));
       renderIcons();
     } catch (err) {
       console.warn("Præsentationer kunne ikke hentes:", err);
+      content.removeAttribute("aria-busy");
       renderEmpty();
     }
   }

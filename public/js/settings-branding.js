@@ -1,7 +1,7 @@
 // Organisationen (kun platform admin): stamdata, personlige connectors, AI-instruktioner, tema og logo, samt API & integrationer.
 
 import { loadOrgContextOptions } from "./settings-main.js";
-import { $, api, CONNECTOR_NAMES, copyToClipboard, DEFAULT_THEME, el, isPlatformAdmin, notify, orgPath, PLAN_NAMES, run, state, validImage } from "./settings-common.js";
+import { $, api, CONNECTOR_NAMES, copyToClipboard, DEFAULT_THEME, el, emptyState, isPlatformAdmin, notify, orgPath, PLAN_NAMES, run, state, validImage } from "./settings-common.js";
 // =====================================================================
 // Organisation (kun platform admin, for den valgte org)
 // =====================================================================
@@ -250,7 +250,7 @@ function renderSharedConnectors(orgId, connectors) {
       remove,
     );
   });
-  $("shared-connectors").replaceChildren(...(items.length ? items : [el("p", { className: "empty", textContent: "Ingen delte connectors endnu." })]));
+  $("shared-connectors").replaceChildren(...(items.length ? items : [emptyState({ icon: "plug", title: "Ingen delte connectors endnu", text: "Delte forbindelser bruges af alle i organisationen og sættes op af platformen." })]));
 }
 
 $("copy-mcp").addEventListener("click", (event) => copyToClipboard($("mcp-url"), event.currentTarget));
@@ -280,39 +280,3 @@ $("ai-config").addEventListener("submit", (event) => {
   run(event.submitter, () => saveAiConfig(body, "AI-konfigurationen er gemt."));
 });
 
-$("connector-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  const form = event.target;
-  const f = form.elements;
-  const missing = ["displayName", "host", "database", "username", "password"].find((name) => !f[name].value.trim());
-  if (missing) {
-    notify("Udfyld alle felter for SQL Server-forbindelsen.");
-    f[missing].focus();
-    return;
-  }
-  run(event.submitter, async () => {
-    event.submitter.textContent = "Tester forbindelsen…";
-    try {
-      await api(orgPath("/connectors"), {
-        method: "POST",
-        body: JSON.stringify({
-          connectorType: "sql_server",
-          displayName: f.displayName.value.trim(),
-          config: {
-            host: f.host.value.trim(),
-            port: Number(f.port.value) || 1433,
-            database: f.database.value.trim(),
-            username: f.username.value.trim(),
-            password: f.password.value,
-            encrypt: f.encrypt.checked,
-          },
-        }),
-      });
-      form.reset();
-      await loadApi();
-      notify("Forbindelsen virker og er gemt.", "success");
-    } finally {
-      event.submitter.textContent = "Test og tilføj";
-    }
-  });
-});

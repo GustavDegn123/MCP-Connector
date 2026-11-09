@@ -25,6 +25,7 @@ export interface Project {
   // YYYY-MM-DD
   deadline: string | null;
   notes: string | null;
+  source: ProjectSource;
   createdAt: string;
   completedAt: string | null;
 }
@@ -48,7 +49,7 @@ export interface ProjectFilter {
   type?: string;
 }
 
-const COLUMNS = "id, org_id, customer_id, title, address, type, square_meters, status, deadline, notes, created_at, completed_at";
+const COLUMNS = "id, org_id, customer_id, title, address, type, square_meters, status, deadline, notes, source, created_at, completed_at";
 
 
 function toProject(row: any): Project {
@@ -63,6 +64,7 @@ function toProject(row: any): Project {
     status: row.status ?? "ny",
     deadline: row.deadline,
     notes: row.notes,
+    source: row.source ?? "manual",
     createdAt: row.created_at,
     completedAt: row.completed_at,
   };

@@ -1,14 +1,13 @@
 /* Rapporter-modulet (reports.js): nøgletal og en tabel over seneste afsluttede sager. Overskrifter, filterchips, tabeller og
    tilbage-linket deles med Sager-modulet (projects.css). Bygger på platformens tokens fra common.css og layout.css. */
 
-.reports { padding: 28px 40px 56px; }
+.reports { padding: 22px 32px 44px; }
 .reports > * { max-width: 1080px; margin-left: auto; margin-right: auto; }
 
 .reports-head { margin-bottom: 20px; }
-.reports-title { margin: 0; color: var(--text); font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
-.reports-subtitle { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
-.reports-empty { color: var(--muted); font-size: 14px; }
-.reports-note { margin: 8px 2px 0; color: var(--faint); font-size: 12px; }
+.reports-title { margin: 0; color: var(--text); font-size: 17px; font-weight: 500; line-height: 1.2; letter-spacing: -0.02em; }
+.reports-subtitle { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.reports-note { margin: 8px 2px 0; color: var(--faint); font-size: 11.5px; }
 
 .report-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 20px; }
 .report-filter {
@@ -19,10 +18,10 @@
   background: var(--chip-bg);
   color: var(--muted);
   font: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
-  transition: border-color 0.15s, color 0.15s;
+  transition: border-color 0.2s ease, color 0.2s ease;
 }
 .report-filter[aria-pressed="true"] { border-color: var(--text); background: var(--text); color: var(--bg); }
 
@@ -35,7 +34,7 @@
   padding: 6px 10px 6px 6px;
   border-radius: 8px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
   text-decoration: none;
 }
@@ -45,31 +44,29 @@
 .report-h {
   margin: 0 0 12px;
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 10.5px;
+  font-weight: 500;
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
-.report-text { max-width: 68ch; margin: 0 0 10px; color: var(--text); font-size: 14px; line-height: 1.65; }
+.report-text { max-width: 68ch; margin: 0 0 10px; color: var(--text); font-size: 13px; line-height: 1.65; }
 .report-text:last-child { margin-bottom: 0; }
 
 .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
-.kpi { min-width: 0; padding: 16px; border: 1px solid var(--card-border); border-radius: 12px; background: var(--card); box-shadow: var(--card-shadow); }
-.kpi-label { margin: 0; color: var(--muted); font-size: 12.5px; font-weight: 500; }
-.kpi-value { margin: 6px 0 2px; color: var(--text); font-size: 24px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.kpi-unit { color: var(--muted); font-size: 13px; font-weight: 500; letter-spacing: 0; white-space: nowrap; }
-.kpi-note { margin: 0; color: var(--faint); font-size: 12px; }
-a.kpi { display: block; color: inherit; text-decoration: none; transition: border-color 0.15s; }
+.kpi { min-width: 0; padding: 14px 16px; border: 1px solid var(--card-border); border-radius: 8px; background: var(--card); box-shadow: var(--card-shadow); }
+.kpi-label { margin: 0; color: var(--muted); font-size: 12px; font-weight: 500; }
+.kpi-value { margin: 6px 0 2px; color: var(--text); font-size: 17px; font-weight: 500; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.kpi-unit { color: var(--muted); font-size: 12.5px; font-weight: 500; letter-spacing: 0; white-space: nowrap; }
+.kpi-note { margin: 0; color: var(--faint); font-size: 11.5px; }
+a.kpi { display: block; color: inherit; text-decoration: none; transition: border-color 0.2s ease; }
 
-.report-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
-.report-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.report-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--card-shadow); background: var(--card); }
+.report-table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .report-table th, .report-table td { padding: 10px 14px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
-.report-table th { background: var(--table-head); color: var(--muted); font-size: 12px; font-weight: 600; }
+.report-table th { background: var(--table-head); color: var(--muted); font-size: 11.5px; font-weight: 500; }
 .report-table tbody tr:last-child td { border-bottom: 0; }
 .report-table .num { text-align: right; }
 
-.reports-onboarding { padding: 32px 20px; border: 1px dashed var(--border); border-radius: 12px; text-align: center; }
-.reports-onboarding p { margin: 0 0 14px; color: var(--muted); font-size: 14px; }
 
 /* Bruges også af Dokumenter (documents.js). */
 .spin { animation: report-spin 1s linear infinite; }
@@ -78,6 +75,7 @@ a.kpi { display: block; color: inherit; text-decoration: none; transition: borde
 @media (hover: hover) {
   .report-filter:not([aria-pressed="true"]):hover { border-color: var(--chip-border-hover); color: var(--text); }
   .report-back:hover { background: var(--hover); color: var(--text); }
+  a.kpi { transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease; }
   a.kpi:hover { border-color: var(--chip-border-hover); }
 }
 

@@ -42,6 +42,25 @@ export async function getSentQuotes(orgId: string): Promise<QuoteFollowupState[]
   return (data ?? []).map(toState);
 }
 
+export interface FollowupLogEntry {
+  quoteId: string;
+  followupNumber: number;
+  sentAt: string;
+}
+
+// Loggen over sendte opfølgninger for de givne tilbud, ældste først.
+export async function getFollowupLog(orgId: string, quoteIds: string[]): Promise<FollowupLogEntry[]> {
+  if (!quoteIds.length) return [];
+  const { data, error } = await constructionDb()
+    .from("quote_followups")
+    .select("quote_id, followup_number, sent_at")
+    .eq("org_id", orgId)
+    .in("quote_id", quoteIds)
+    .order("sent_at", { ascending: true });
+  if (error) throw new Error(`Kunne ikke hente opfølgninger: ${error.message}`);
+  return (data ?? []).map((row: any) => ({ quoteId: row.quote_id, followupNumber: row.followup_number, sentAt: row.sent_at }));
+}
+
 // null, hvis tilbuddet ikke findes i organisationen.
 export async function getFollowupState(orgId: string, quoteId: string): Promise<QuoteFollowupState | null> {
   const { data, error } = await constructionDb().from("quotes").select(COLUMNS).eq("org_id", orgId).eq("id", quoteId).maybeSingle();

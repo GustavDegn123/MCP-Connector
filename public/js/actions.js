@@ -1,6 +1,6 @@
-// Handlinger-modulet: foreslåede handlinger, igangværende sager og afsluttede handlinger.
+// Agenter-modulet: foreslåede handlinger, igangværende projekter og afsluttede handlinger.
 // Foreslåede er faste forslag (SUGGESTED_ACTIONS); knappen åbner chatten med en forudfyldt besked, så det rigtige tool kører
-// med bekræftelse og audit-log. Igangværende er sager med status i gang (/api/projects), afsluttede kommer fra audit-loggen
+// med bekræftelse og audit-log. Igangværende er projekter med status i gang (/api/projects), afsluttede kommer fra audit-loggen
 // (/api/audit). navigation.js kalder initActions(section) første gang modulet vises; listerne hentes igen ved hvert besøg.
 
 // Foreslåede handlinger til en håndværkervirksomhed. Hver prompt kører i chatten med de systemer, brugeren har forbundet.
@@ -8,7 +8,7 @@ const SUGGESTED_ACTIONS = [
   {
     id: "unbilled",
     title: "Tjek ufaktureret arbejde",
-    description: "Find sager, der er udført eller i gang, men ikke faktureret endnu, med beløb.",
+    description: "Find projekter, der er udført eller i gang, men ikke faktureret endnu, med beløb.",
     icon: "receipt",
     category: "Fakturering",
     source: "construction",
@@ -27,13 +27,13 @@ const SUGGESTED_ACTIONS = [
   },
   {
     id: "import",
-    title: "Importér historiske sager",
-    description: "Upload et Excel-ark med tidligere sager, så tilbud kan bygge på jeres egne priser og timer.",
+    title: "Importér historiske projekter",
+    description: "Upload et Excel-ark med tidligere projekter, så tilbud kan bygge på jeres egne priser og timer.",
     icon: "upload",
-    category: "Sager",
+    category: "Projekter",
     source: "construction",
     button: "Importér",
-    prompt: "Jeg vil importere mine historiske sager fra en Excel-fil.",
+    prompt: "Jeg vil importere mine historiske projekter fra en Excel-fil.",
   },
   {
     id: "reminders",
@@ -63,22 +63,22 @@ const SUGGESTED_ACTIONS = [
     category: "Materialer",
     source: "outlook",
     button: "Lav overblik",
-    prompt: "Find ordrebekræftelser og leveringsmails fra leverandører de seneste 14 dage og lav en tabel med leverandør, materialer, sag og leveringsdato.",
+    prompt: "Find ordrebekræftelser og leveringsmails fra leverandører de seneste 14 dage og lav en tabel med leverandør, materialer, projekt og leveringsdato.",
   },
   {
     id: "week-plan",
-    title: "Planlæg ugens sager",
+    title: "Planlæg ugens projekter",
     description: "Gennemgå kalender og mails for ugen, og få en oversigt over aftaler med kunder og underentreprenører.",
     icon: "calendar-clock",
-    category: "Sagsstyring",
+    category: "Projektstyring",
     source: "outlook",
     button: "Planlæg",
-    prompt: "Gennemgå min kalender og mails for denne uge og lav en oversigt pr. sag: aftaler med kunder og underentreprenører, og hvad der mangler opfølgning.",
+    prompt: "Gennemgå min kalender og mails for denne uge og lav en oversigt pr. projekt: aftaler med kunder og underentreprenører, og hvad der mangler opfølgning.",
   },
 ];
 
 function initActions(section) {
-  const { el, icon } = UiHelpers;
+  const { el, icon, skeletons, emptyState } = UiHelpers;
   const sourceBadge = (key) => {
     const badge = el("span", "action-source");
     if (key && CONNECTOR_META[key]) badge.append(connectorIcon(key, 14), CONNECTOR_META[key].name);
@@ -93,12 +93,12 @@ function initActions(section) {
       <button type="button" class="icon-button menu-button" data-nav-toggle aria-label="Vis menu" aria-controls="sidebar" aria-expanded="false">
         <i data-lucide="menu" aria-hidden="true"></i>
       </button>
-      <h1 class="module-title">Handlinger</h1>
+      <h1 class="module-title">Agenter</h1>
     </header>
     <div class="module-scroll actions-page">
       <div class="actions-head">
-        <h2 class="actions-title">Handlinger</h2>
-        <p class="actions-subtitle">Forslag, igangværende sager og udførte handlinger</p>
+        <h2 class="actions-title">Agenter</h2>
+        <p class="actions-subtitle">Forslag, igangværende projekter og udførte handlinger</p>
       </div>
       <div class="action-board">
         <section class="action-col" aria-labelledby="col-suggested"><header><h3 id="col-suggested">Foreslåede</h3><span class="action-count"></span></header><ul class="action-list" data-list="suggested"></ul></section>
@@ -113,10 +113,19 @@ function initActions(section) {
     list(name).closest(".action-col").querySelector(".action-count").textContent = count === null ? "" : String(count);
   }
 
-  function showMessage(name, text) {
-    list(name).replaceChildren(el("li", "action-empty", text));
+  function showLoading(name) {
+    list(name).replaceChildren(...skeletons(2, "li"));
     setCount(name, null);
   }
+
+  // Tom tilstand eller fejl i en kolonne; options som UiHelpers.emptyState.
+  function showEmpty(name, options) {
+    list(name).replaceChildren(emptyState({ compact: true, tag: "li", ...options }));
+    setCount(name, null);
+    renderIcons();
+  }
+
+  const retry = (load) => ({ label: "Prøv igen", icon: "rotate-cw", onClick: load });
 
   // "13. okt kl. 14:32"
   const dateParts = new Intl.DateTimeFormat("da-DK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -160,18 +169,25 @@ function initActions(section) {
     renderIcons();
   }
 
-  // ---------- Igangværende: sager med status i gang ----------
+  // ---------- Igangværende: projekter med status i gang ----------
 
   async function loadRunning() {
-    showMessage("running", "Henter…");
+    showLoading("running");
     let projects;
     try {
       ({ projects } = await getJson("/api/projects?status=i_gang&sort=createdAt&order=asc"));
     } catch (err) {
-      console.warn("Igangværende sager kunne ikke hentes:", err);
-      return showMessage("running", err.message || "Igangværende sager kunne ikke hentes.");
+      console.warn("Igangværende projekter kunne ikke hentes:", err);
+      return showEmpty("running", { icon: "triangle-alert", title: "Kunne ikke hente projekter", text: err.message, action: retry(loadRunning) });
     }
-    if (!projects.length) return showMessage("running", "Ingen igangværende handlinger.");
+    if (!projects.length) {
+      return showEmpty("running", {
+        icon: "hammer",
+        title: "Ingen projekter i gang",
+        text: "Når et projekt sættes i gang, kan du følge det her.",
+        action: { label: "Se alle projekter", icon: "clipboard-list", onClick: () => (window.location.hash = "projects") },
+      });
+    }
     list("running").replaceChildren(
       ...projects.map((p) => {
         const li = el("li");
@@ -196,15 +212,22 @@ function initActions(section) {
   // ---------- Afsluttede: audit-loggen ----------
 
   async function loadCompleted() {
-    showMessage("done", "Henter…");
+    showLoading("done");
     let entries;
     try {
       ({ entries } = await getJson("/api/audit?limit=20"));
     } catch (err) {
       console.warn("Afsluttede handlinger kunne ikke hentes:", err);
-      return showMessage("done", err.message || "Afsluttede handlinger kunne ikke hentes.");
+      return showEmpty("done", { icon: "triangle-alert", title: "Kunne ikke hente handlinger", text: err.message, action: retry(loadCompleted) });
     }
-    if (!Array.isArray(entries) || !entries.length) return showMessage("done", "Ingen afsluttede handlinger endnu.");
+    if (!Array.isArray(entries) || !entries.length) {
+      return showEmpty("done", {
+        icon: "history",
+        title: "Ingen udførte handlinger endnu",
+        text: "Handlinger, du godkender i chatten, fx mails, fakturaer og rykkere, bliver logget her.",
+        action: { label: "Gå til chatten", icon: "message-square", onClick: () => (window.location.hash = "chat") },
+      });
+    }
     list("done").replaceChildren(
       ...entries.map((entry) => {
         const li = el("li", "action-row");
@@ -227,7 +250,7 @@ function initActions(section) {
   // navigation.js sender modulechange lige efter init og ved hvert skift hertil.
   document.addEventListener("modulechange", (event) => {
     if (event.detail.module !== "actions") return;
-    document.title = `Handlinger · ${brandName()}`;
+    document.title = `Agenter · ${brandName()}`;
     loadRunning();
     loadCompleted();
   });

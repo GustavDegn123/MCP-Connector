@@ -1,15 +1,14 @@
 /* Præsentationer-modulet (presentations.js): kort med titelsliden som miniature (de samme .slide-klasser som
    artefakt-panelet i chat.css, så miniaturen ligner decket). Bygger på platformens tokens fra layout.css. */
 
-.presentations-page { padding: 28px 40px 56px; }
+.presentations-page { padding: 22px 32px 44px; }
 .presentations-page > * { max-width: 1080px; margin-left: auto; margin-right: auto; }
 
 .pres-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
-.pres-title { margin: 0; color: var(--text); font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
-.pres-subtitle { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
-.pres-new { display: inline-flex; flex: none; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border-radius: 9px; font-size: 13.5px; }
+.pres-title { margin: 0; color: var(--text); font-size: 17px; font-weight: 500; line-height: 1.2; letter-spacing: -0.02em; }
+.pres-subtitle { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.pres-new { display: inline-flex; flex: none; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border-radius: 9px; font-size: 12.5px; }
 .pres-new svg { width: 16px; height: 16px; }
-.pres-loading { color: var(--muted); font-size: 14px; }
 
 .pres-grid {
   display: grid;
@@ -24,10 +23,10 @@
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--card-border);
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--card);
   box-shadow: var(--card-shadow);
-  transition: border-color 0.15s;
+  transition: border-color 0.2s ease;
 }
 .pres-thumb {
   position: relative;
@@ -48,40 +47,28 @@
   border-radius: 999px;
   background: rgba(17, 17, 17, 0.6);
   color: #ffffff;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 500;
   backdrop-filter: blur(6px);
 }
 .pres-body { flex: 1; padding: 14px 16px 4px; }
-.pres-card-title { margin: 0; color: var(--text); font-size: 14.5px; font-weight: 600; line-height: 1.35; }
-.pres-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 0; color: var(--muted); font-size: 12.5px; }
-.pres-version { padding: 0 7px; border: 1px solid var(--border); border-radius: 999px; font-size: 11px; font-weight: 500; line-height: 18px; }
+.pres-card-title { margin: 0; color: var(--text); font-size: 13px; font-weight: 500; line-height: 1.35; }
+.pres-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+.pres-version { padding: 0 7px; border: 1px solid var(--border); border-radius: 999px; font-size: 10.5px; font-weight: 500; line-height: 18px; }
 .pres-actions { display: flex; gap: 6px; padding: 12px 16px 16px; }
-.pres-actions .button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: 8px; font-size: 13px; text-decoration: none; }
+.pres-actions .button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: 8px; font-size: 12.5px; text-decoration: none; }
 .pres-actions svg { width: 14px; height: 14px; }
 .pres-open { flex: 1; }
 .pres-edit { flex: 1; }
 .pres-download { flex: none; width: 34px; padding: 0 !important; }
 
 /* Ingen præsentationer: kort besked over eksemplerne. */
-.pres-empty {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-bottom: 28px;
-  padding: 16px 18px;
-  border: 1px dashed var(--chip-border-hover);
-  border-radius: 12px;
-}
-.pres-empty-icon { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--accent-soft); color: var(--muted); }
-.pres-empty-icon svg { width: 18px; height: 18px; }
-.pres-empty > div { flex: 1; min-width: 0; }
-.pres-empty-title { margin: 0; color: var(--text); font-size: 14px; font-weight: 600; }
-.pres-empty-text { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
-.pres-empty .button { flex: none; min-height: 34px; padding: 0 14px; border-radius: 8px; font-size: 13px; }
-.pres-section-title { margin: 0 0 12px; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; }
+.pres-content > .ui-empty { margin-bottom: 28px; }
+.pres-skeleton-thumb { height: auto; aspect-ratio: 16 / 9; border-radius: 8px; }
+.pres-section-title { margin: 0 0 12px; color: var(--muted); font-size: 10.5px; font-weight: 500; letter-spacing: 0.05em; text-transform: uppercase; }
 
 @media (hover: hover) {
+  .pres-card { transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease; }
   .pres-card:hover { border-color: var(--chip-border-hover); }
 }
 
@@ -89,7 +76,5 @@
   .presentations-page { padding: 20px 16px 40px; }
   .pres-head { flex-direction: column; align-items: stretch; }
   .pres-new { justify-content: center; min-height: 42px; }
-  .pres-empty { flex-wrap: wrap; }
-  .pres-empty .button { width: 100%; }
   .pres-actions .button { min-height: 40px; }
 }

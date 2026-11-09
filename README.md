@@ -53,7 +53,7 @@ scripts/            Vedligeholdelsesscripts (fx re-encrypt-config.ts)
 ```bash
 npm install
 cp .env.example .env   # udfyld værdierne
-npm run dev            # tsx src/index.ts på http://localhost:3000
+npm run dev            # tsx watch src/index.ts (genstarter ved ændringer) på http://localhost:3000
 ```
 
 `npm run build` kompilerer til `dist/` (uden tests), og `npm start` kører den kompilerede kode. `npx tsc --noEmit` typechecker, og `npm test` kører testene i `src/__tests__/` (vitest, mod en in-memory Supabase, så de kræver ingen database eller secrets). CI kører typecheck og tests før hvert deploy.

@@ -20,8 +20,8 @@ export const DEFAULT_THEME = {
   accentColor: "#6b9e8a",
   headerBg: "#ffffff",
   headerText: "#111827",
-  welcomeMessage: "Hvad kan jeg hjælpe med?",
-  chatPlaceholder: "Spørg mig om noget...",
+  welcomeMessage: "Jeg har adgang til dine projekter, økonomi, mails og dokumenter",
+  chatPlaceholder: "Skriv en besked...",
 };
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/svg+xml", "image/webp"];
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
@@ -136,7 +136,6 @@ export function connectorChips(c, user, onChange) {
     }
     return node;
   };
-  const sql = c?.sql || {};
   return el(
     "div",
     { className: "connectors" },
@@ -145,7 +144,6 @@ export function connectorChips(c, user, onChange) {
     chip("google", "Google", c?.google?.connected, c?.google?.connected ? "Forbundet" : "Ikke forbundet"),
     chip("economic", "e-conomic", c?.economic?.connected, c?.economic?.connected ? `Forbundet: ${c.economic.companyName || "e-conomic"}` : "Ikke forbundet"),
     chip("dinero", "Dinero", c?.dinero?.connected, c?.dinero?.connected ? `Forbundet: ${c.dinero.organizationName || "Dinero"}` : "Ikke forbundet"),
-    chip(null, sql.shared ? "SQL · delt" : "SQL", sql.shared || sql.personal, sql.shared ? `Delt: ${sql.sharedName || "SQL Server"}` : sql.personal ? "Personlig forbindelse" : "Ingen"),
   );
 }
 
@@ -190,6 +188,51 @@ export function toolList(target, tools) {
   );
 }
 
-export function emptyRow(colSpan, text) {
-  return el("tr", {}, el("td", { colSpan, className: "empty", textContent: text }));
+// Ikoner til tomme tilstande (indstillingerne har ingen ikon-bibliotek); stierne er fra Lucide.
+const EMPTY_ICONS = {
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+  building: '<path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2M10 6h4M10 10h4M10 14h4M10 18h4"/>',
+  chart: '<path d="M3 3v18h18"/><path d="M18 17V9M13 17V5M8 17v-3"/>',
+  sync: '<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>',
+  plug: '<path d="M12 22v-5M9 8V2M15 8V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',
+  alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/>',
+};
+
+// Tom tilstand med ikon, overskrift, forklaring og evt. en handling: { icon, title, text, action: { label, onClick } }.
+export function emptyState({ icon = "chart", title, text, action, compact = true }) {
+  const tile = el("span", { className: "ui-empty-icon" });
+  tile.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${EMPTY_ICONS[icon] || EMPTY_ICONS.chart}</svg>`;
+  const button = action ? el("button", { type: "button", className: "secondary small ui-empty-action", textContent: action.label }) : null;
+  button?.addEventListener("click", action.onClick);
+  return el(
+    "div",
+    { className: compact ? "ui-empty compact" : "ui-empty" },
+    tile,
+    el("p", { className: "ui-empty-title", textContent: title }),
+    text ? el("p", { className: "ui-empty-text", textContent: text }) : null,
+    button,
+  );
+}
+
+// Tom tabel: én række med en tom tilstand over alle kolonner. options som emptyState (title er påkrævet).
+export function emptyRow(colSpan, options) {
+  return el("tr", {}, el("td", { colSpan, className: "empty" }, emptyState(options)));
+}
+
+// Skeleton-rækker i en tabel, mens data hentes.
+export function skeletonRows(tbodyId, colSpan, rows = 3) {
+  $(tbodyId).replaceChildren(
+    ...Array.from({ length: rows }, (_, i) =>
+      el("tr", { ariaHidden: "true" }, el("td", { colSpan }, el("span", { className: `skeleton skeleton-line${i % 2 ? " short" : " wide"}` }))),
+    ),
+  );
+}
+
+// Skeleton-kort i et grid af nøgletal (.stat), mens data hentes.
+export function skeletonStats(containerId, count = 4) {
+  $(containerId).replaceChildren(
+    ...Array.from({ length: count }, () =>
+      el("div", { className: "stat skeleton-card", ariaHidden: "true" }, el("span", { className: "skeleton skeleton-line short" }), el("span", { className: "skeleton skeleton-line tall" })),
+    ),
+  );
 }

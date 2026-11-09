@@ -14,14 +14,16 @@ import { withGoogleClient } from "../google/auth.js";
 import { slackTools } from "../slack/tools.js";
 import { createEconomicClient, escapeFilterValue, getEconomicTokens } from "../economic/auth.js";
 import { type CustomerSummary, formatDkk, formatEconomicDate, loadCustomerSummary } from "../economic/customer-summary.js";
+import { dineroTools } from "../dinero/tools.js";
 
 // search_everywhere: søger på tværs af brugerens forbundne systemer og samler resultaterne i ét overblik.
 // Genbruger de eksisterende tools (og deres auth/org-tjek), så ingen API-kald er duplikeret her.
 
-const SYSTEMS = ["economic", "outlook", "google", "slack"] as const;
+const SYSTEMS = ["economic", "dinero", "outlook", "google", "slack"] as const;
 
 export const SYSTEM_NAMES: Record<SystemKey, string> = {
   economic: "e-conomic",
+  dinero: "Dinero",
   outlook: "Microsoft 365",
   google: "Google Workspace",
   slack: "Slack",
@@ -51,7 +53,7 @@ export const searchEverywhereSchema = z.object({
   timeframe: z.enum(["week", "month", "3months", "year", "all"]).default("3months")
     .describe("Tidsrum for mails, møder og Slack (default 3months)"),
   systems: z.array(z.enum(SYSTEMS)).min(1).optional()
-    .describe("Begræns til bestemte systemer: economic, outlook, google, slack. Udelad for at søge i alle"),
+    .describe("Begræns til bestemte systemer: economic, dinero, outlook, google, slack. Udelad for at søge i alle"),
 });
 
 // --- Resultattyper ---
@@ -63,9 +65,14 @@ export interface DriveFile { source: string; name: string; modified?: string; fo
 export interface Contact { source: string; name?: string; email?: string; company?: string }
 export interface SlackMessage { channel?: string; time?: string; text: string; url?: string }
 export interface EconomicResult { summaries: CustomerSummary[]; otherMatches: string[] }
+export interface DineroContact { name: string; email?: string; city?: string }
+// total er inkl. moms i fakturaens valuta; status er Dineros (Draft, Booked, Paid, OverPaid, Overdue).
+export interface DineroInvoice { number?: number; contact?: string; date?: string; status?: string; total?: number; currency?: string; description?: string }
+export interface DineroResult { contacts: DineroContact[]; invoices: DineroInvoice[] }
 
 export interface Results {
   economic?: EconomicResult;
+  dinero?: DineroResult;
   emails: Email[];
   events: CalendarEvent[];
   files: DriveFile[];
@@ -175,6 +182,33 @@ function buildSearches(ctx: ToolContext, systems: SystemKey[], query: string, da
     const summaries = await Promise.all(matches.slice(0, MAX_CUSTOMERS).map((c) => loadCustomerSummary(client, c.customerNumber)));
     results.economic = { summaries, otherMatches: matches.slice(MAX_CUSTOMERS).map((c) => `${c.name} (#${c.customerNumber})`) };
     return matches.length;
+  });
+
+  // Dinero: kontakter på navn og fakturaer med fritekst (nummer, kunde, beskrivelse, beløb) inden for tidsrummet.
+  const dinero: DineroResult = { contacts: [], invoices: [] };
+  if (systems.includes("dinero")) results.dinero = dinero;
+
+  add("dinero", "kontakter", async () => {
+    const data = await runTool(dineroTools, "dinero_list_contacts", ctx, { search: query, pageSize: MAX_CONTACTS });
+    const found = (data?.items ?? []).map((c: any): DineroContact => ({ name: c.name, email: c.email, city: c.city }));
+    dinero.contacts.push(...found);
+    return found.length;
+  });
+
+  add("dinero", "fakturaer", async () => {
+    const period = sinceDay ? { startDate: sinceDay, endDate: isoDay(new Date()) } : {};
+    const data = await runTool(dineroTools, "dinero_list_invoices", ctx, { search: query, pageSize: MAX_ITEMS, ...period });
+    const found = (data?.items ?? []).map((i: any): DineroInvoice => ({
+      number: i.number,
+      contact: i.contact?.name,
+      date: i.date,
+      status: i.status,
+      total: i.totalInclVat,
+      currency: i.currency,
+      description: i.description,
+    }));
+    dinero.invoices.push(...found);
+    return found.length;
   });
 
   // Graph $search kan ikke kombineres med datofilter, så der hentes lidt flere og filtreres her (nyeste først).
@@ -289,6 +323,13 @@ function formatEconomic(economic: EconomicResult): string[] {
   return lines;
 }
 
+export const DINERO_STATUS_NAMES: Record<string, string> = { Draft: "kladde", Booked: "ikke betalt", Paid: "betalt", OverPaid: "overbetalt", Overdue: "forfalden" };
+
+export function formatDineroInvoice(i: DineroInvoice): string {
+  const amount = typeof i.total === "number" ? `${formatDkk(i.total)} ${i.currency || "DKK"}` : null;
+  return [i.number ? `Faktura ${i.number}` : "Fakturakladde", i.contact, i.date, amount, i.status ? DINERO_STATUS_NAMES[i.status] ?? i.status : null].filter(Boolean).join(" · ");
+}
+
 function nextMeeting(events: CalendarEvent[]): CalendarEvent | undefined {
   const now = nowWallClock();
   return events
@@ -327,6 +368,7 @@ function formatResults(
 ): string {
   const total =
     (results.economic ? results.economic.summaries.length + results.economic.otherMatches.length : 0) +
+    (results.dinero ? results.dinero.contacts.length + results.dinero.invoices.length : 0) +
     results.emails.length + results.events.length + results.files.length + results.contacts.length + results.slack.length;
   const names = searched.map((s) => SYSTEM_NAMES[s]);
   const next = nextMeeting(results.events);
@@ -342,6 +384,8 @@ function formatResults(
     if (!items.length) return;
     lines.push(`${title} (${plural(items.length, "resultat", "resultater")})`, ...items.map((i) => `- ${i}`), "");
   };
+  section("DINERO-KONTAKTER", (results.dinero?.contacts ?? []).map((c) => [c.name, c.email, c.city].filter(Boolean).join(", ")));
+  section("DINERO-FAKTURAER", (results.dinero?.invoices ?? []).map(formatDineroInvoice));
   const tag = (source: string, sources: Set<string>) => (sources.size > 1 ? ` [${source}]` : "");
 
   const emailSources = new Set(results.emails.map((e) => e.source));
@@ -395,6 +439,7 @@ export async function collectEverywhere(ctx: ToolContext, { query, timeframe, sy
   const status = user ? (await getConnectorStatus([user.email])).get(user.email) : undefined;
   const connected: Record<SystemKey, boolean> = {
     economic: Boolean(status?.economic.connected),
+    dinero: Boolean(status?.dinero.connected),
     outlook: Boolean(status?.outlook),
     google: Boolean(status?.google.connected),
     slack: Boolean(status?.slack.connected),
@@ -404,7 +449,7 @@ export async function collectEverywhere(ctx: ToolContext, { query, timeframe, sy
   const notConnected = SYSTEMS.filter((s) => enabled.includes(s) && !connected[s]);
 
   if (!available.length) {
-    return { kind: "message", text: "Du har ikke forbundet nogen systemer, der kan søges i endnu. Forbind fx e-conomic, Microsoft 365, Google Workspace eller Slack under Indstillinger → Forbindelser, så kan jeg samle information på tværs af dem." };
+    return { kind: "message", text: "Du har ikke forbundet nogen systemer, der kan søges i endnu. Forbind fx e-conomic, Dinero, Microsoft 365, Google Workspace eller Slack under Indstillinger → Forbindelser, så kan jeg samle information på tværs af dem." };
   }
   const searched = systems ? available.filter((s) => systems.includes(s)) : available;
   if (!searched.length) {

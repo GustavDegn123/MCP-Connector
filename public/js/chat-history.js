@@ -142,7 +142,7 @@ function renderConversationList() {
   if (search) return renderSearchResults();
   $("history-title").textContent = "Samtaler";
   $("conversation-list").classList.remove("search-results");
-  $("list-empty").textContent = "Ingen samtaler endnu.";
+  $("list-empty").textContent = "Ingen samtaler endnu. Start en ny med knappen ovenfor.";
   const list = $("conversation-list");
   // Listen er sorteret efter seneste aktivitet, så en ny gruppe starter, hver gang gruppen skifter.
   let group = null;
@@ -182,6 +182,7 @@ function renderConversationList() {
     }),
   );
   $("list-empty").hidden = state.conversations.length > 0;
+  list.removeAttribute("aria-busy");
 }
 
 export async function loadConversations() {
@@ -298,7 +299,7 @@ export function askInChat(text) {
   send(text);
 }
 
-// Som askInChat, men beskeden står klar i feltet, så brugeren kan rette den og selv sende (fx fra Handlinger).
+// Som askInChat, men beskeden står klar i feltet, så brugeren kan rette den og selv sende (fx fra Agenter).
 export function draftInChat(text) {
   if (blockedWhileBusy()) return;
   newConversation();

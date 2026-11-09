@@ -1,13 +1,14 @@
 // Brugere i organisationen, invitationer og platform admins lister over alle organisationer og alle brugere.
 
 import { loadOrgContextOptions, openOrgContext } from "./settings-main.js";
-import { $, api, connectorChips, copyToClipboard, el, emptyRow, formatTokens, formatUsd, isPlatformAdmin, lastLoginCell, notify, orgQuery, PLAN_NAMES, ROLE_NAMES, run, state, statusEl, toggleActiveButton, userCell } from "./settings-common.js";
+import { $, api, connectorChips, copyToClipboard, el, emptyRow, skeletonRows, formatTokens, formatUsd, isPlatformAdmin, lastLoginCell, notify, orgQuery, PLAN_NAMES, ROLE_NAMES, run, state, statusEl, toggleActiveButton, userCell } from "./settings-common.js";
 // =====================================================================
 // Brugere i organisationen
 // =====================================================================
 
 export async function loadOrgUsers() {
   const orgId = state.contextOrgId;
+  skeletonRows("org-users", 6);
   const { users } = await api(`/api/org/users?${orgQuery()}`);
   if (orgId !== state.contextOrgId) return;
   const admins = users.filter((u) => u.role === "org_admin").length;
@@ -63,7 +64,14 @@ export async function loadOrgUsers() {
       el("td", {}, readOnly ? null : el("div", { className: "row-actions" }, toggleActiveButton(user, loadOrgUsers), remove)),
     );
   });
-  $("org-users").replaceChildren(...(rows.length ? rows : [emptyRow(6, readOnly ? "Ingen brugere endnu." : "Ingen brugere endnu. Invitér den første ovenfor.")]));
+  $("org-users").replaceChildren(...(rows.length ? rows : [
+          emptyRow(6, {
+            icon: "users",
+            title: "Ingen brugere endnu",
+            text: readOnly ? "Brugere, der inviteres til organisationen, vises her." : "Invitér din første kollega, så I kan arbejde i de samme projekter.",
+            action: readOnly ? null : { label: "Invitér en bruger", onClick: () => $("invite").querySelector("input")?.focus() },
+          }),
+        ]));
 }
 
 $("invite").addEventListener("submit", (event) => {
@@ -107,6 +115,7 @@ $("copy-invite").addEventListener("click", (event) => copyToClipboard($("invite-
 // =====================================================================
 
 export async function loadOrganizations() {
+  skeletonRows("orgs", 7);
   const [{ organizations }, usage] = await Promise.all([
     api("/api/admin/organizations"),
     api("/api/admin/usage/summary").then((data) => data.summary).catch((err) => { console.warn("Forbrugsoversigt kunne ikke hentes:", err); return null; }),
@@ -130,7 +139,7 @@ export async function loadOrganizations() {
       el("td", {}, statusEl(org.active)),
     );
   });
-  $("orgs").replaceChildren(...(rows.length ? rows : [emptyRow(7, "Ingen organisationer endnu.")]));
+  $("orgs").replaceChildren(...(rows.length ? rows : [emptyRow(7, { icon: "building", title: "Ingen organisationer endnu", text: "Opret den første organisation ovenfor." })]));
 }
 
 // Slug foreslås ud fra navnet, indtil admin selv retter i feltet.
@@ -168,6 +177,7 @@ createOrg.addEventListener("submit", (event) => {
 });
 
 export async function loadAllUsers() {
+  skeletonRows("all-users", 7);
   const { users } = await api("/api/admin/users");
   const active = users.filter((u) => u.active).length;
   $("users-summary").textContent = `${users.length} ${users.length === 1 ? "bruger" : "brugere"}, ${active} aktive.`;

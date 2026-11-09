@@ -11,12 +11,12 @@
 }
 
 .module-actions { position: relative; }
-.actions-page { padding: 28px 40px 56px; }
+.actions-page { padding: 22px 32px 44px; }
 .actions-page > * { max-width: 1280px; margin-left: auto; margin-right: auto; }
 
 .actions-head { margin-bottom: 24px; }
-.actions-title { margin: 0; color: var(--text); font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
-.actions-subtitle { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+.actions-title { margin: 0; color: var(--text); font-size: 17px; font-weight: 500; line-height: 1.2; letter-spacing: -0.02em; }
+.actions-subtitle { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
 
 /* Kolonnerne følger modulets bredde (ikke vinduets), så de stables, når sidebaren tager pladsen. */
 .actions-page { container-type: inline-size; }
@@ -27,27 +27,19 @@
 
 .action-col { min-width: 0; }
 .action-col > header { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; padding: 0 2px; }
-.action-col h3 { margin: 0; color: var(--text); font-size: 13px; font-weight: 600; }
+.action-col h3 { margin: 0; color: var(--text); font-size: 12.5px; font-weight: 500; }
 .action-count {
   min-width: 20px;
   padding: 0 6px;
   border-radius: 999px;
   background: var(--active);
   color: var(--muted);
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 500;
   line-height: 18px;
   text-align: center;
 }
 .action-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.action-empty {
-  padding: 18px 14px;
-  border: 1px dashed var(--border);
-  border-radius: 12px;
-  color: var(--faint);
-  font-size: 13px;
-  text-align: center;
-}
 
 /* Kort: foreslåede og igangværende */
 .action-card {
@@ -56,7 +48,7 @@
   gap: 4px 12px;
   padding: 14px;
   border: 1px solid var(--card-border);
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--card);
   box-shadow: var(--card-shadow);
   animation: action-in 0.25s ease;
@@ -73,9 +65,9 @@
 }
 .action-icon svg { width: 16px; height: 16px; stroke-width: 1.75; }
 .action-body { min-width: 0; }
-.action-title { margin: 0; color: var(--text); font-size: 13.5px; font-weight: 600; line-height: 1.4; }
-.action-desc { margin: 4px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
-.action-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 10px; color: var(--muted); font-size: 12px; }
+.action-title { margin: 0; color: var(--text); font-size: 12.5px; font-weight: 500; line-height: 1.4; }
+.action-desc { margin: 4px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.action-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 10px; color: var(--muted); font-size: 11.5px; }
 .action-category { font-weight: 500; }
 .action-source {
   display: inline-flex;
@@ -86,14 +78,14 @@
   border: 1px solid var(--border);
   border-radius: 999px;
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: 11px;
   white-space: nowrap;
 }
 .action-foot { grid-column: 2; display: flex; justify-content: flex-end; margin-top: 8px; }
-.action-run { min-height: 32px; padding: 0 14px; border-radius: 8px; font-size: 13px; }
+.action-run { min-height: 32px; padding: 0 14px; border-radius: 8px; font-size: 12.5px; }
 
 /* Igangværende: hele kortet linker til sagen i Sager-modulet. */
-.action-link { color: inherit; text-decoration: none; transition: border-color 0.15s; }
+.action-link { color: inherit; text-decoration: none; transition: border-color 0.2s ease; }
 
 /* Afsluttede: kompakte rækker */
 .action-row {
@@ -103,7 +95,7 @@
   gap: 10px;
   padding: 12px 14px;
   border: 1px solid var(--card-border);
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--card);
   box-shadow: var(--card-shadow);
   animation: action-in 0.25s ease;
@@ -122,13 +114,13 @@
 .action-row .action-title { font-weight: 500; }
 .action-row .action-meta { margin-top: 4px; }
 .action-time { font-variant-numeric: tabular-nums; }
-.action-tool { margin: 4px 0 0; color: var(--faint); font-family: var(--mono); font-size: 11px; }
+.action-tool { margin: 4px 0 0; color: var(--faint); font-family: var(--mono); font-size: 10.5px; }
 .action-badge {
   padding: 1px 8px;
   border: 1px solid var(--border);
   border-radius: 999px;
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 500;
   white-space: nowrap;
 }
@@ -143,5 +135,6 @@
 }
 
 @media (hover: hover) {
+  .action-link { transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease; }
   .action-link:hover { border-color: var(--chip-border-hover); }
 }
