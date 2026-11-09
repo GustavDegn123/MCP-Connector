@@ -2,14 +2,6 @@
 // Søgningen kører via /api/search (samme søgning som search_everywhere-toolet i chatten).
 // "Seneste dokumenter" er mock-data til demoen. navigation.js kalder initDocuments(section) første gang modulet vises.
 
-const RECENT_DOCUMENTS = [
-  { kind: "file", title: "Tilbud — Tagrenovering Skovvej 14.pdf", source: "OneDrive", connector: "outlook", date: "10. okt" },
-  { kind: "mail", title: "RE: Ordrebekræftelse fliser, uge 44", source: "Outlook", connector: "outlook", date: "8. okt" },
-  { kind: "file", title: "Tidsplan — Tilbygning Industrivej", source: "SharePoint", connector: "outlook", date: "5. okt" },
-  { kind: "file", title: "Timesedler uge 40", source: "OneDrive", connector: "outlook", date: "1. okt" },
-  { kind: "invoice", title: "Faktura #1039 — Badeværelse, Vestergade", source: "e-conomic", connector: "economic", date: "28. sep" },
-]
-
 const DOCUMENT_ICONS = {
   file: "file-text",
   mail: "mail",
@@ -31,7 +23,7 @@ const SEARCHABLE_SOURCES = [
 const MIN_QUERY = 3;
 
 function initDocuments(section) {
-  const { el, icon } = UiHelpers;
+  const { el, icon, emptyState } = UiHelpers;
   const sourceBadge = (connector, name) => {
     const badge = el("span", "doc-source");
     badge.append(connectorIcon(connector, 13), name);
@@ -96,22 +88,17 @@ function initDocuments(section) {
     }
   }
 
-  // ---------- Seneste dokumenter (før søgning) ----------
+  // ---------- Før søgning ----------
 
-  function renderRecent() {
-    const head = el("div", "doc-section-head");
-    head.append(el("h3", "doc-section-title", "Seneste dokumenter"));
-    const list = el("ul", "doc-recent");
-    for (const doc of RECENT_DOCUMENTS) {
-      const li = el("li", "doc-recent-row");
-      const tile = el("span", "doc-icon small");
-      tile.append(icon(DOCUMENT_ICONS[doc.kind]));
-      const text = el("span", "doc-recent-text");
-      text.append(el("strong", "", doc.title), sourceBadge(doc.connector, doc.source));
-      li.append(tile, text, el("time", "doc-date", doc.date));
-      list.append(li);
-    }
-    results.replaceChildren(head, list);
+  function renderStart() {
+    results.replaceChildren(
+      emptyState({
+        icon: "file-up",
+        title: "Ingen dokumenter endnu",
+        text: "Søg ovenfor på tværs af dine forbundne systemer, eller upload et dokument i chatten, så assistenten kan læse og analysere det.",
+        action: { label: "Upload dit første dokument", icon: "upload", onClick: () => ChatApp.uploadInChat() },
+      }),
+    );
     renderIcons();
   }
 
@@ -169,8 +156,8 @@ function initDocuments(section) {
     const list = el("ul", "doc-list");
     for (let i = 0; i < 3; i++) {
       const li = el("li", "doc-card is-skeleton");
-      li.append(el("span", "doc-icon"), el("div", "doc-card-body"));
-      li.lastChild.append(el("span", "skeleton-line wide"), el("span", "skeleton-line"));
+      li.append(el("span", "doc-icon skeleton"), el("div", "doc-card-body"));
+      li.lastChild.append(el("span", "skeleton skeleton-line wide"), el("span", "skeleton skeleton-line short"));
       list.append(li);
     }
     results.replaceChildren(head, list);
@@ -181,6 +168,20 @@ function initDocuments(section) {
     const nodes = [];
     const head = el("div", "doc-section-head");
     const count = data.items.length;
+    if (!count && !data.message) {
+      results.replaceChildren(
+        emptyState({
+          icon: "search-x",
+          title: `Ingen resultater for "${data.query}"`,
+          text: "Prøv et andet søgeord, fx et kundenavn, en adresse eller et emne.",
+          action: { label: "Ryd søgning", icon: "x", onClick: reset },
+        }),
+        ...[data.failed?.length ? `Nogle søgninger fejlede: ${data.failed.join("; ")}` : null, data.notConnected?.length ? `Ikke forbundet: ${data.notConnected.join(", ")}` : null]
+          .filter(Boolean)
+          .map((note) => el("p", "doc-note", note)),
+      );
+      return renderIcons();
+    }
     head.append(el("h3", "doc-section-title", count ? `${count} ${count === 1 ? "resultat" : "resultater"} for "${data.query}"` : `Ingen resultater for "${data.query}"`));
     const back = el("button", "doc-reset", "Ryd søgning");
     back.type = "button";
@@ -193,8 +194,6 @@ function initDocuments(section) {
       const list = el("ul", "doc-list");
       for (const item of data.items) list.append(resultCard(item));
       nodes.push(list);
-    } else if (!data.message) {
-      nodes.push(el("p", "doc-message", "Prøv et andet søgeord, fx et kundenavn, en adresse eller et emne."));
     }
     const notes = [];
     if (data.failed?.length) notes.push(`Nogle søgninger fejlede: ${data.failed.join("; ")}`);
@@ -223,7 +222,8 @@ function initDocuments(section) {
     } catch (err) {
       console.warn("Dokumentsøgning fejlede:", err);
       if (err.name === "AbortError" || searchController !== controller) return;
-      results.replaceChildren(el("p", "doc-message error", `${err.message || "Søgningen fejlede."} Prøv igen.`));
+      results.replaceChildren(emptyState({ icon: "triangle-alert", title: "Søgningen fejlede", text: err.message, action: { label: "Prøv igen", icon: "rotate-cw", onClick: () => search(query) } }));
+      renderIcons();
     }
   }
 
@@ -232,7 +232,7 @@ function initDocuments(section) {
     searchController = null;
     field.value = "";
     clear.hidden = true;
-    renderRecent();
+    renderStart();
     field.focus();
   }
 
@@ -267,7 +267,7 @@ function initDocuments(section) {
   });
   setTitle();
 
-  renderRecent();
+  renderStart();
   loadSources();
   if (!navMobileQuery.matches) requestAnimationFrame(() => field.focus());
 }

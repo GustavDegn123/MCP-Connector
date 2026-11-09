@@ -21,10 +21,10 @@
 /* App-tema for chat og indstillinger (sider med data-theme på <html>; theme-init.js sætter mørkt tema).
    Orgens farver sættes inline som --primary, --accent og --org-header-*. */
 :root[data-theme] {
-  --bg: #ffffff;
-  --sidebar: #f8f9fa;
-  --border: #e5e7eb;
-  --text: #111827;
+  --bg: #fafafa;
+  --sidebar: #f4f4f5;
+  --border: rgba(0, 0, 0, 0.08);
+  --text: #27282c;
   --muted: #6b7280;
   --faint: #9ca3af;
   --primary: var(--brand);
@@ -43,8 +43,11 @@
   --bubble-user: var(--primary);
   --bubble-ai: #f3f4f6;
   --card: #ffffff;
-  --card-border: #e5e7eb;
-  --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  --card-border: rgba(0, 0, 0, 0.08);
+  --card-shadow: none;
+  --card-shadow-hover: none;
+  --scroll-thumb: rgba(0, 0, 0, 0.1);
+  --scroll-thumb-hover: rgba(0, 0, 0, 0.2);
   --hover: #f3f4f6;
   --active: #e5e7eb;
   --code-bg: #e9ebee;
@@ -55,30 +58,34 @@
   --danger-text: #b91c1c;
   --overlay: rgba(17, 24, 39, 0.4);
   --menu-shadow: 0 12px 32px -8px rgba(17, 24, 39, 0.18);
-  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --sidebar-w: 280px;
   color-scheme: light;
 }
 :root[data-theme="dark"] {
-  --bg: #09090b;
-  --sidebar: #111113;
-  --border: rgba(255, 255, 255, 0.1);
-  --text: #f9fafb;
+  --bg: #1c1d20;
+  --sidebar: #18191b;
+  --border: rgba(255, 255, 255, 0.08);
+  --text: #e6e6e6;
   --muted: #9ca3af;
   --faint: #6b7280;
-  --header-bg: #111113;
-  --header-text: #f9fafb;
-  --header-border: rgba(255, 255, 255, 0.1);
+  --header-bg: #1c1d20;
+  --header-text: #e6e6e6;
+  --header-border: rgba(255, 255, 255, 0.08);
   --accent-base: var(--primary);
   --accent-hover: var(--brand-hover);
   --accent-active: var(--brand-active);
   --accent-text: var(--brand);
   --accent-soft: var(--brand-soft);
-  --bubble-ai: #1f2023;
-  --card: #1f2023;
-  --card-border: rgba(255, 255, 255, 0.1);
+  --bubble-ai: #222326;
+  --card: #222326;
+  --card-border: rgba(255, 255, 255, 0.08);
+  /* Kort adskilles med tynde borders, ikke skygger. */
   --card-shadow: none;
+  --card-shadow-hover: none;
+  --scroll-thumb: rgba(255, 255, 255, 0.08);
+  --scroll-thumb-hover: rgba(255, 255, 255, 0.16);
   --hover: rgba(255, 255, 255, 0.06);
   --active: rgba(255, 255, 255, 0.1);
   --code-bg: #141416;
@@ -133,13 +140,13 @@
   min-width: 220px;
   padding: 6px;
   border: 1px solid var(--card-border);
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--card);
   box-shadow: var(--menu-shadow);
   color: var(--text);
 }
 .user-menu-head { display: grid; padding: 8px 10px 10px; border-bottom: 1px solid var(--border); margin-bottom: 6px; }
-.user-menu-name { font-weight: 600; font-size: 14px; }
+.user-menu-name { font-weight: 500; font-size: 14px; }
 .user-menu-email { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
 .user-menu-list a {
   display: flex;
@@ -158,4 +165,77 @@
 @media (max-width: 767px) {
   .user-menu-button { height: 44px; padding: 0 4px; }
   .user-menu-button > span:not(.avatar) { display: none; }
+}
+
+/* =====================================================================
+   Fælles for alle sider: typografi, fokus, scrollbars, overgange,
+   skeletons og tomme tilstande. Farverne kommer fra sidens egne tokens.
+   ===================================================================== */
+
+/* ---------- Typografi ---------- */
+body { font-weight: 400; line-height: 1.5; }
+h1, h2, h3, h4, h5 { font-weight: 500; line-height: 1.2; }
+
+/* ---------- Fokus: brandfarvet ring på alt interaktivt, kun ved tastaturnavigation ---------- */
+:focus-visible { outline: 2px solid var(--focus-ring, var(--accent, var(--brand))); outline-offset: 2px; }
+
+/* ---------- Tynde, diskrete scrollbars ---------- */
+* { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb, rgba(127, 127, 127, 0.3)) transparent; }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { border: 1px solid transparent; border-radius: 999px; background: var(--scroll-thumb, rgba(127, 127, 127, 0.3)) padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color: var(--scroll-thumb-hover, rgba(127, 127, 127, 0.5)); }
+
+/* ---------- Overgange: knapper og links med hover-tilstand ---------- */
+button, .button, a.button, summary, select, input, textarea {
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease;
+}
+/* Nye visninger (moduler, sektioner, detaljesider) toner ind med en lille glidning. */
+@keyframes view-in { from { opacity: 0; transform: translateY(6px); } }
+
+/* ---------- Skeletons: grå pladsholdere med en blød shimmer, mens data hentes ---------- */
+.skeleton {
+  display: block;
+  height: 10px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--active, #e5e7eb) 0%, var(--hover, #f3f4f6) 50%, var(--active, #e5e7eb) 100%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.6s ease-in-out infinite;
+}
+.skeleton-line { width: 100%; }
+.skeleton-line.short { width: 45%; }
+.skeleton-line.wide { width: 70%; height: 12px; }
+.skeleton-line.tall { width: 70%; height: 18px; }
+.skeleton-line.title { width: 320px; max-width: 80%; height: 26px; }
+.skeleton-circle { flex: none; width: 36px; height: 36px; border-radius: 8px; }
+.skeleton-card { display: grid; gap: 10px; padding: 16px; border: 1px solid var(--card-border); border-radius: 8px; background: var(--card); }
+.skeleton-row { display: flex; align-items: center; gap: 12px; }
+.skeleton-row > div { display: grid; flex: 1; gap: 8px; }
+.skeleton-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+@keyframes skeleton-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+/* ---------- Tomme tilstande: ikon, venlig besked og en handling ---------- */
+.ui-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 36px 20px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  text-align: center;
+  list-style: none;
+}
+.ui-empty.compact { padding: 22px 16px; }
+.ui-empty-icon { display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: 6px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-text); }
+.ui-empty.compact .ui-empty-icon { width: 40px; height: 40px; border-radius: 8px; }
+.ui-empty-icon svg { width: 22px; height: 22px; }
+.ui-empty-title { margin: 0; color: var(--text); font-size: 15px; font-weight: 500; }
+.ui-empty-text { max-width: 400px; margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
+.ui-empty-action { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; }
+.ui-empty-action svg { flex: none; width: 15px; height: 15px; }
+td > .ui-empty { border: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }

@@ -61,7 +61,8 @@
               <i data-lucide="x" aria-hidden="true"></i>
             </button>
           </div>
-          <ul class="conversation-list" id="conversation-list"></ul>
+          <!-- Skeleton-rækker, indtil samtalerne er hentet; renderConversationList erstatter dem. -->
+          <ul class="conversation-list" id="conversation-list" aria-busy="true"><li class="conversation-skeleton" aria-hidden="true"><span class="skeleton skeleton-line"></span></li><li class="conversation-skeleton" aria-hidden="true"><span class="skeleton skeleton-line"></span></li><li class="conversation-skeleton" aria-hidden="true"><span class="skeleton skeleton-line"></span></li><li class="conversation-skeleton" aria-hidden="true"><span class="skeleton skeleton-line"></span></li><li class="conversation-skeleton" aria-hidden="true"><span class="skeleton skeleton-line"></span></li></ul>
           <p class="list-empty" id="list-empty" hidden>Ingen samtaler endnu.</p>
         </section>
       </div>
@@ -148,10 +149,16 @@
         <main id="scroller">
           <div class="welcome" id="welcome" hidden>
             <img class="welcome-logo" id="welcome-logo" alt="" hidden>
-            <h1 id="welcome-title">Hej</h1>
-            <p id="welcome-message">Hvad kan jeg hjælpe med?</p>
+            <p class="welcome-greeting" id="welcome-greeting">Hej</p>
+            <h1>Hvad kan jeg hjælpe med?</h1>
+            <p id="welcome-message">Jeg har adgang til dine projekter, økonomi, mails og dokumenter</p>
+            <div class="chips quick-start" id="chips">
+              <button type="button" class="chip" data-send="Vis mine aktive projekter"><i data-lucide="clipboard-list" aria-hidden="true"></i>Vis mine aktive projekter</button>
+              <button type="button" class="chip" data-send="Tjek ubetalte fakturaer"><i data-lucide="receipt" aria-hidden="true"></i>Tjek ubetalte fakturaer</button>
+              <button type="button" class="chip" data-send="Opret nyt projekt fra mail"><i data-lucide="mail-plus" aria-hidden="true"></i>Opret nyt projekt fra mail</button>
+              <button type="button" class="chip" data-send="Søg i dokumenter"><i data-lucide="file-search" aria-hidden="true"></i>Søg i dokumenter</button>
+            </div>
             <div class="agent-overview" id="agent-overview" hidden></div>
-            <div class="chips" id="chips" hidden></div>
             <p class="welcome-hint" id="welcome-hint" hidden></p>
           </div>
           <div class="messages" id="messages" role="log" aria-live="polite"></div>
@@ -166,7 +173,7 @@
           <div class="composer">
             <button type="button" class="attach" id="attach" aria-label="Vedhæft fil" title="Vedhæft fil (CSV, Excel, JSON, tekst)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/></svg></button>
             <input type="file" id="file-input" accept=".csv,.xlsx,.xls,.json,.txt,.md,.log" hidden>
-            <textarea id="input" rows="1" placeholder="Spørg mig om noget..." aria-label="Besked" autofocus></textarea>
+            <textarea id="input" rows="1" placeholder="Skriv en besked..." aria-label="Besked" autofocus></textarea>
             <button type="submit" class="send" id="send" aria-label="Send">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
             </button>

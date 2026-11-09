@@ -1,6 +1,6 @@
 // Forbindelser: brugerens egne connectors, e-conomic-tokens og datasynkronisering.
 
-import { $, api, el, isPlatformAdmin, notify, run, shortDateFormat, state } from "./settings-common.js";
+import { $, api, el, emptyState, isPlatformAdmin, notify, run, shortDateFormat, state } from "./settings-common.js";
 // =====================================================================
 // Forbindelser
 // =====================================================================
@@ -27,7 +27,9 @@ function renderConnections() {
   const c = state.me.connectors;
   const enabled = state.me.enabledPersonalConnectors || [];
   if (!c) {
-    $("connection-list").replaceChildren(el("p", { className: "empty-state", textContent: "Kunne ikke hente forbindelser. Prøv at genindlæse siden." }));
+    $("connection-list").replaceChildren(
+      emptyState({ icon: "alert", title: "Kunne ikke hente forbindelser", text: "Prøv at genindlæse siden.", action: { label: "Genindlæs", onClick: () => window.location.reload() } }),
+    );
     return;
   }
   const cards = CONNECTIONS.map((def) => {
@@ -102,7 +104,9 @@ function renderSyncStatus(jobs) {
   const byConnector = new Map();
   for (const job of jobs) byConnector.set(job.connector, [...(byConnector.get(job.connector) || []), job]);
   if (!byConnector.size) {
-    $("sync-status").replaceChildren(el("p", { className: "muted", textContent: "Der er ikke synkroniseret data endnu. Forbind Dinero eller e-conomic for at komme i gang." }));
+    $("sync-status").replaceChildren(
+      emptyState({ icon: "sync", title: "Ingen synkroniseret data endnu", text: "Forbind Dinero eller e-conomic ovenfor, så hentes kunder, fakturaer og produkter automatisk." }),
+    );
     return;
   }
   const rows = [...byConnector].map(([connector, entityJobs]) => {

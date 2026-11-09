@@ -60,7 +60,7 @@ const EXAMPLE_PRESENTATIONS = [
 }));
 
 function initPresentations(section) {
-  const { el, icon } = UiHelpers;
+  const { el, icon, emptyState } = UiHelpers;
   const longDate = new Intl.DateTimeFormat("da-DK", { dateStyle: "long" });
   const shortDate = (iso) => new Intl.DateTimeFormat("da-DK", { day: "numeric", month: "short", year: "numeric" }).format(new Date(iso)).replace(/([a-zæøå])\./, "$1");
 
@@ -79,7 +79,7 @@ function initPresentations(section) {
         </div>
         <button type="button" class="button pres-new"><i data-lucide="plus" aria-hidden="true"></i>Ny præsentation</button>
       </div>
-      <div class="pres-content"><p class="pres-loading">Henter præsentationer…</p></div>
+      <div class="pres-content" aria-busy="true"><ul class="pres-grid">${'<li class="pres-card skeleton-card" aria-hidden="true"><span class="skeleton pres-skeleton-thumb"></span><span class="skeleton skeleton-line wide"></span><span class="skeleton skeleton-line short"></span></li>'.repeat(3)}</ul></div>
     </div>`;
   const content = section.querySelector(".pres-content");
 
@@ -151,15 +151,12 @@ function initPresentations(section) {
   });
 
   function renderEmpty() {
-    const empty = el("div", "pres-empty");
-    const tile = el("span", "pres-empty-icon");
-    tile.append(icon("presentation"));
-    const text = el("div");
-    text.append(el("p", "pres-empty-title", "Ingen præsentationer endnu."), el("p", "pres-empty-text", "Start en samtale og bed om en præsentation."));
-    const start = el("button", "button secondary", "Start en samtale");
-    start.type = "button";
-    start.addEventListener("click", openNewPresentation);
-    empty.append(tile, text, start);
+    const empty = emptyState({
+      icon: "presentation",
+      title: "Ingen præsentationer endnu",
+      text: "Bed assistenten om en præsentation, fx et tilbud eller en kvartalsoversigt. Den gemmes her.",
+      action: { label: "Lav din første præsentation", icon: "plus", onClick: openNewPresentation },
+    });
     const label = el("h3", "pres-section-title", "Eksempler");
     content.replaceChildren(empty, label, grid(EXAMPLE_PRESENTATIONS.map(fromExample)));
     renderIcons();
@@ -171,11 +168,13 @@ function initPresentations(section) {
       if (res.status === 401) return void (window.location.href = "/login");
       if (!res.ok) throw new Error();
       const { presentations } = await res.json();
+      content.removeAttribute("aria-busy");
       if (!Array.isArray(presentations) || !presentations.length) return renderEmpty();
       content.replaceChildren(grid(presentations.map(fromApi)));
       renderIcons();
     } catch (err) {
       console.warn("Præsentationer kunne ikke hentes:", err);
+      content.removeAttribute("aria-busy");
       renderEmpty();
     }
   }

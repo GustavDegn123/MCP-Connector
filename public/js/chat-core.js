@@ -4,8 +4,8 @@
 import { addFileCard, clearAttachment, renderAttachment, uploadFile } from "./chat-upload.js";
 import { $, app, form, input, messagesEl, mobileQuery, scroller, sendButton, state } from "./chat-state.js";
 import { createTurn, streamInto } from "./chat-stream.js";
-import { askInChat, blockedWhileBusy, closeSearch, draftInChat, loadConversations, newConversation, openArtifactInChat, openConversation, search, setUrl } from "./chat-history.js";
-import { refreshOverview, renderOverview } from "./chat-overview.js";
+import { askInChat, blockedWhileBusy, closeSearch, draftInChat, loadConversations, newConversation, openArtifactInChat, openConversation, search, setUrl, uploadInChat } from "./chat-history.js";
+import { refreshOverview, renderOverview, welcomeText } from "./chat-overview.js";
 function escapeHtml(text) {
   return String(text)
     .replace(/&/g, "&amp;")
@@ -570,24 +570,28 @@ renderThemeToggle();
 
 const CONNECTION_KEYS = ["outlook", "slack", "google", "economic", "dinero"];
 
-// Den kompakte linje i sidebaren: de forbundne systemer med en prik foran.
+// Den kompakte linje i sidebaren: hvert system som et logo med statusprik; navn og status står i tooltippet.
 function renderConnectionSummary(failed = false) {
-  const connected = CONNECTION_KEYS.filter((key) => $(`${key}-dot`).classList.contains("on"));
-  const items = connected.map((key) => {
-    const item = document.createElement("span");
-    item.className = "connection-chip";
-    const dot = document.createElement("span");
-    dot.className = "connection-dot on";
-    dot.setAttribute("aria-hidden", "true");
-    item.append(dot, $(`${key}-dot`).closest(".connection").querySelector("strong").textContent);
-    return item;
-  });
-  if (!items.length) {
+  if (failed) {
     const none = document.createElement("span");
     none.className = "connection-none";
-    none.textContent = failed ? "Kunne ikke hente status" : "Ingen systemer forbundet";
-    items.push(none);
+    none.textContent = "Kunne ikke hente status";
+    return $("connection-summary").replaceChildren(none);
   }
+  const items = CONNECTION_KEYS.map((key) => {
+    const row = $(`${key}-dot`).closest(".connection");
+    const on = $(`${key}-dot`).classList.contains("on");
+    const label = `${row.querySelector("strong").textContent}: ${on ? $(`${key}-status`).textContent : "Ikke forbundet"}`;
+    const item = document.createElement("span");
+    item.className = on ? "connection-icon" : "connection-icon off";
+    item.title = label;
+    item.setAttribute("role", "img");
+    item.setAttribute("aria-label", label);
+    const dot = document.createElement("span");
+    dot.className = on ? "connection-dot on" : "connection-dot";
+    item.append(connectorIcon(key, 16), dot);
+    return item;
+  });
   $("connection-summary").replaceChildren(...items);
 }
 
@@ -674,8 +678,10 @@ function applyTheme(theme = {}) {
   }
   welcomeLogo.hidden = !logoUrl;
 
-  if (theme.welcomeMessage?.trim()) $("welcome-message").textContent = theme.welcomeMessage.trim();
-  if (theme.chatPlaceholder?.trim()) input.placeholder = theme.chatPlaceholder.trim();
+  $("welcome-message").textContent = welcomeText(theme);
+  // Den tidligere standard-placeholder tæller som ikke sat.
+  const placeholder = theme.chatPlaceholder?.trim();
+  input.placeholder = placeholder && placeholder !== "Spørg mig om noget..." ? placeholder : "Skriv en besked...";
 }
 
 applyTheme(window.__ORG_THEME__ || {});
@@ -749,25 +755,6 @@ $("chips").addEventListener("click", (event) => {
   const chip = event.target.closest(".chip");
   if (chip?.dataset.send) send(chip.dataset.send);
 });
-
-// Forslag ud fra brugerens systemer (eller dem organisationen har sat op); ingen generiske standardforslag.
-async function loadSuggestions() {
-  try {
-    const res = await fetch("/api/suggestions");
-    if (!res.ok) return;
-    const { questions } = await res.json();
-    if (!Array.isArray(questions) || !questions.length) return;
-    const chips = questions.map((q) => {
-      const chip = document.createElement("button");
-      chip.type = "button";
-      chip.className = "chip";
-      chip.dataset.send = q.text;
-      chip.append(connectorIcon(q.connector, 16), q.text);
-      return chip;
-    });
-    $("chips").replaceChildren(...chips);
-  } catch (err) { console.warn("Forslag kunne ikke hentes:", err); }
-}
 
 $("new-chat").addEventListener("click", newConversation);
 
@@ -889,7 +876,6 @@ for (const [param, messages] of Object.entries(RESULT_MESSAGES)) {
 
 updateWelcome();
 renderOverview();
-loadSuggestions();
 loadConversations();
 const startId = params.get("c");
 const opensConversation = Boolean(startId && /^[0-9a-f-]{36}$/i.test(startId));
@@ -902,4 +888,4 @@ if (startQuestion && !startId) send(startQuestion);
 else if (!opensConversation) refreshOverview();
 
 // Det, de klassiske scripts (Projekter, Agenter, Rapporter, Dokumenter, Præsentationer) bruger fra chatten.
-window.ChatApp = Object.freeze({ askInChat, draftInChat, openArtifactInChat });
+window.ChatApp = Object.freeze({ askInChat, draftInChat, openArtifactInChat, uploadInChat });

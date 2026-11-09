@@ -532,7 +532,11 @@ const artifacts = (() => {
     if (cache.has(id)) return show(cache.get(id));
     const token = ++loadToken;
     setOpen(true);
-    body.replaceChildren(el("div", "artifact-loading", "Henter…"));
+    // Skelet i en slides form: et stort felt og et par linjer.
+    const loading = el("div", "artifact-loading");
+    loading.setAttribute("aria-busy", "true");
+    loading.append(el("span", "skeleton artifact-skeleton-slide"), el("span", "skeleton skeleton-line wide"), el("span", "skeleton skeleton-line short"));
+    body.replaceChildren(loading);
     try {
       const res = await fetch(`/api/artifacts/content/${encodeURIComponent(id)}`);
       if (!res.ok) throw new Error();

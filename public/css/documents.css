@@ -6,7 +6,7 @@
 
 /* Søgning: centreret med luft over, så siden føles som en søgemaskine. */
 .doc-hero { display: grid; justify-items: center; padding: 9vh 0 28px; text-align: center; }
-.doc-title { margin: 0; color: var(--text); font-size: 24px; font-weight: 600; letter-spacing: -0.02em; }
+.doc-title { margin: 0; color: var(--text); font-size: 20px; font-weight: 500; line-height: 1.2; letter-spacing: -0.02em; }
 .doc-subtitle { margin: 6px 0 24px; color: var(--muted); font-size: 14px; }
 
 .doc-search {
@@ -17,10 +17,10 @@
   height: 52px;
   padding: 0 6px 0 46px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: 8px;
   background: var(--composer-bg);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px -16px rgba(0, 0, 0, 0.12);
-  transition: border-color 0.15s;
+  transition: border-color 0.2s ease;
 }
 .doc-search:focus-within { border-color: var(--chip-border-hover); }
 .doc-search-icon { position: absolute; left: 16px; width: 18px; height: 18px; color: var(--muted); pointer-events: none; }
@@ -56,14 +56,14 @@
   height: 40px;
   padding: 0 18px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--action);
   color: var(--on-action);
   font: inherit;
   font-size: 14px;
   font-weight: 500;
   cursor: pointer;
-  transition: opacity 0.15s;
+  transition: opacity 0.2s ease;
 }
 
 .doc-sources { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; min-height: 24px; margin-top: 14px; }
@@ -84,12 +84,11 @@
 
 /* Sektioner under søgefeltet */
 .doc-section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0 10px; }
-.doc-section-title { margin: 0; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; }
+.doc-section-title { margin: 0; color: var(--muted); font-size: 11px; font-weight: 500; letter-spacing: 0.05em; text-transform: uppercase; }
 .doc-reset { padding: 4px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; }
 .doc-status { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--muted); font-size: 13px; }
 .doc-status svg { width: 14px; height: 14px; }
 .doc-message { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
-.doc-message.error { color: var(--danger-text); }
 .doc-note { margin: 12px 0 0; color: var(--faint); font-size: 12.5px; }
 
 .doc-icon {
@@ -108,22 +107,6 @@
 .doc-icon.small svg { width: 15px; height: 15px; }
 .doc-date { flex: none; color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-/* Seneste dokumenter: én samlet liste */
-.doc-recent {
-  margin: 0;
-  padding: 4px;
-  overflow: hidden;
-  border: 1px solid var(--card-border);
-  border-radius: 12px;
-  background: var(--card);
-  box-shadow: var(--card-shadow);
-  list-style: none;
-}
-.doc-recent-row { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 8px; }
-.doc-recent-row + .doc-recent-row { margin-top: 2px; }
-.doc-recent-text { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; }
-.doc-recent-text strong { overflow: hidden; color: var(--text); font-size: 13.5px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.doc-recent-row .doc-icon { border: 0; background: var(--accent-soft); }
 
 /* Resultater */
 .doc-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0; padding: 0; list-style: none; }
@@ -133,13 +116,13 @@
   gap: 14px;
   padding: 14px 16px;
   border: 1px solid var(--card-border);
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--card);
   box-shadow: var(--card-shadow);
 }
 .doc-card-body { flex: 1; min-width: 0; }
 .doc-card-top { display: flex; align-items: baseline; gap: 10px; }
-.doc-card-title { margin: 0; overflow: hidden; color: var(--text); font-size: 14px; font-weight: 600; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.doc-card-title { margin: 0; overflow: hidden; color: var(--text); font-size: 14px; font-weight: 500; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
 .doc-snippet {
   display: -webkit-box;
   margin: 4px 0 0;
@@ -169,22 +152,19 @@
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
-  transition: border-color 0.15s;
+  transition: border-color 0.2s ease;
 }
 .doc-open svg { width: 13px; height: 13px; color: var(--muted); }
 
 /* Indlæsning */
 .doc-card.is-skeleton .doc-icon { border-color: transparent; background: var(--active); }
-.skeleton-line { display: block; height: 10px; margin: 6px 0 10px; border-radius: 5px; background: var(--active); width: 45%; animation: doc-pulse 1.2s ease-in-out infinite; }
-.skeleton-line.wide { width: 70%; height: 12px; }
-@keyframes doc-pulse { 50% { opacity: 0.5; } }
+.doc-card.is-skeleton .doc-card-body { display: grid; gap: 10px; padding-top: 4px; }
 
 @media (hover: hover) {
   .doc-search-submit:hover { opacity: 0.85; }
   .doc-search-clear:hover { background: var(--hover); color: var(--text); }
   .doc-reset:hover { background: var(--hover); color: var(--text); }
   .doc-open:hover { border-color: var(--chip-border-hover); }
-  .doc-recent-row:hover { background: var(--hover); }
 }
 
 @media (max-width: 767px) {
@@ -193,8 +173,6 @@
   .doc-search { height: 48px; }
   .doc-search input { font-size: 16px; }
   .doc-search-submit { display: none; }
-  .doc-recent-text { flex-direction: column; align-items: flex-start; gap: 4px; }
-  .doc-recent-text strong { max-width: 100%; }
   /* Knappen under teksten, på linje med den (ikon 36px + afstand 14px). */
   .doc-card { flex-wrap: wrap; padding: 14px; }
   .doc-card-body { flex-basis: calc(100% - 50px); }
@@ -202,5 +180,4 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .skeleton-line { animation: none; }
 }

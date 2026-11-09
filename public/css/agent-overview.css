@@ -14,7 +14,7 @@
 .welcome.has-overview p { max-width: none; }
 
 .agent-overview { display: grid; gap: 14px; margin-top: 20px; animation: fade-in 0.25s ease backwards; }
-.agent-overview h2 { margin: 0; font-size: 14px; font-weight: 600; }
+.agent-overview h2 { margin: 0; font-size: 14px; font-weight: 500; }
 
 .kind-inquiries { --kind: var(--accent-blue); }
 .kind-quotes { --kind: var(--success); }
@@ -29,20 +29,20 @@
   padding: 12px 14px;
   border: 1px solid var(--card-border);
   border-top: 3px solid var(--kind);
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--card);
   box-shadow: var(--card-shadow);
 }
 .overview-tile.empty { border-top-color: var(--card-border); }
 .overview-tile.empty .overview-tile-count { color: var(--faint); }
-.overview-tile-count { font-family: var(--mono); font-size: 24px; font-weight: 600; line-height: 1.2; }
+.overview-tile-count { font-family: var(--mono); font-size: 24px; font-weight: 500; line-height: 1.2; }
 .overview-tile-label { color: var(--muted); font-size: 13px; }
 
 .overview-card {
   padding: 14px 16px 6px;
   border: 1px solid var(--card-border);
   border-left: 3px solid var(--kind);
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--card);
   box-shadow: var(--card-shadow);
 }

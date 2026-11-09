@@ -78,7 +78,7 @@ const SUGGESTED_ACTIONS = [
 ];
 
 function initActions(section) {
-  const { el, icon } = UiHelpers;
+  const { el, icon, skeletons, emptyState } = UiHelpers;
   const sourceBadge = (key) => {
     const badge = el("span", "action-source");
     if (key && CONNECTOR_META[key]) badge.append(connectorIcon(key, 14), CONNECTOR_META[key].name);
@@ -113,10 +113,19 @@ function initActions(section) {
     list(name).closest(".action-col").querySelector(".action-count").textContent = count === null ? "" : String(count);
   }
 
-  function showMessage(name, text) {
-    list(name).replaceChildren(el("li", "action-empty", text));
+  function showLoading(name) {
+    list(name).replaceChildren(...skeletons(2, "li"));
     setCount(name, null);
   }
+
+  // Tom tilstand eller fejl i en kolonne; options som UiHelpers.emptyState.
+  function showEmpty(name, options) {
+    list(name).replaceChildren(emptyState({ compact: true, tag: "li", ...options }));
+    setCount(name, null);
+    renderIcons();
+  }
+
+  const retry = (load) => ({ label: "Prøv igen", icon: "rotate-cw", onClick: load });
 
   // "13. okt kl. 14:32"
   const dateParts = new Intl.DateTimeFormat("da-DK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -163,15 +172,22 @@ function initActions(section) {
   // ---------- Igangværende: projekter med status i gang ----------
 
   async function loadRunning() {
-    showMessage("running", "Henter…");
+    showLoading("running");
     let projects;
     try {
       ({ projects } = await getJson("/api/projects?status=i_gang&sort=createdAt&order=asc"));
     } catch (err) {
       console.warn("Igangværende projekter kunne ikke hentes:", err);
-      return showMessage("running", err.message || "Igangværende projekter kunne ikke hentes.");
+      return showEmpty("running", { icon: "triangle-alert", title: "Kunne ikke hente projekter", text: err.message, action: retry(loadRunning) });
     }
-    if (!projects.length) return showMessage("running", "Ingen igangværende handlinger.");
+    if (!projects.length) {
+      return showEmpty("running", {
+        icon: "hammer",
+        title: "Ingen projekter i gang",
+        text: "Når et projekt sættes i gang, kan du følge det her.",
+        action: { label: "Se alle projekter", icon: "clipboard-list", onClick: () => (window.location.hash = "projects") },
+      });
+    }
     list("running").replaceChildren(
       ...projects.map((p) => {
         const li = el("li");
@@ -196,15 +212,22 @@ function initActions(section) {
   // ---------- Afsluttede: audit-loggen ----------
 
   async function loadCompleted() {
-    showMessage("done", "Henter…");
+    showLoading("done");
     let entries;
     try {
       ({ entries } = await getJson("/api/audit?limit=20"));
     } catch (err) {
       console.warn("Afsluttede handlinger kunne ikke hentes:", err);
-      return showMessage("done", err.message || "Afsluttede handlinger kunne ikke hentes.");
+      return showEmpty("done", { icon: "triangle-alert", title: "Kunne ikke hente handlinger", text: err.message, action: retry(loadCompleted) });
     }
-    if (!Array.isArray(entries) || !entries.length) return showMessage("done", "Ingen afsluttede handlinger endnu.");
+    if (!Array.isArray(entries) || !entries.length) {
+      return showEmpty("done", {
+        icon: "history",
+        title: "Ingen udførte handlinger endnu",
+        text: "Handlinger, du godkender i chatten, fx mails, fakturaer og rykkere, bliver logget her.",
+        action: { label: "Gå til chatten", icon: "message-square", onClick: () => (window.location.hash = "chat") },
+      });
+    }
     list("done").replaceChildren(
       ...entries.map((entry) => {
         const li = el("li", "action-row");

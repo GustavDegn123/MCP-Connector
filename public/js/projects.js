@@ -43,7 +43,7 @@ const ProjectUi = (() => {
 })();
 
 function initProjects(section) {
-  const { el, icon } = UiHelpers;
+  const { el, icon, emptyState } = UiHelpers;
   const brandName = () => document.getElementById("brand-name").textContent;
   const { dkk, number, date, percent, deviationClass } = ProjectUi;
 
@@ -272,20 +272,27 @@ function initProjects(section) {
   function renderBoard() {
     const board = listView.board;
     board.classList.remove("is-empty");
-    if (state.error) return board.replaceChildren(el("p", "projects-empty", state.error));
+    if (state.error) {
+      board.classList.add("is-empty");
+      board.replaceChildren(emptyState({ icon: "triangle-alert", title: "Projekterne kunne ikke hentes", text: state.error, action: { label: "Prøv igen", icon: "rotate-cw", onClick: loadProjects } }));
+      return renderIcons();
+    }
     if (!state.projects) {
       board.setAttribute("aria-busy", "true");
       return board.replaceChildren(...BOARD.map((def) => column(def, null)));
     }
     board.removeAttribute("aria-busy");
     if (!state.projects.length) {
-      const empty = el("div", "projects-empty");
-      const button = el("button", "button secondary small", "Importér historiske projekter i chatten");
-      button.type = "button";
-      button.addEventListener("click", () => ChatApp.draftInChat("Jeg vil importere mine historiske projekter fra en Excel-fil."));
-      empty.append(el("p", "", "Der er ingen projekter endnu. Opret et projekt eller importér dine historiske projekter."), button);
       board.classList.add("is-empty");
-      return board.replaceChildren(empty);
+      board.replaceChildren(
+        emptyState({
+          icon: "folder-plus",
+          title: "Ingen projekter endnu",
+          text: "Opret dit første projekt, eller importér dine historiske projekter fra Excel, så tilbud kan bygge på jeres egne priser.",
+          action: { label: "Opret dit første projekt", icon: "plus", onClick: newProject },
+        }),
+      );
+      return renderIcons();
     }
     const term = state.search.toLowerCase();
     const visible = term ? state.projects.filter((p) => matches(p, term)) : state.projects;
@@ -594,7 +601,17 @@ function initProjects(section) {
 
     const quotes = project.quotes.length
       ? detailSection("Tilbud", project.quotes.length, ...project.quotes.map(quoteBlock))
-      : detailSection("Tilbud", 0, el("div", "detail-card detail-muted", "Projektet har ingen tilbud endnu."));
+      : detailSection(
+          "Tilbud",
+          0,
+          emptyState({
+            compact: true,
+            icon: "file-text",
+            title: "Ingen tilbud endnu",
+            text: "Lad assistenten beregne et tilbud ud fra projektets oplysninger og jeres priser.",
+            action: { label: "Lav et tilbud i chatten", icon: "message-square", onClick: () => ChatApp.draftInChat(`Lav et tilbud til projektet "${project.title}", projekt-id ${project.id}. `) },
+          }),
+        );
 
     const page = el("div", "project-detail fade-in");
     page.append(...[backLink(), head, economyStrip(project), cards, quotes, invoicesSection(project), project.notes ? notesSection(project) : null, timelineSection(project)].filter(Boolean));
@@ -634,7 +651,10 @@ function initProjects(section) {
     } catch (err) {
       console.warn("Projektet kunne ikke hentes:", err);
       if (currentId() !== id) return;
-      scroll.replaceChildren(backLink(), el("p", "projects-empty", err.message || "Projektet kunne ikke hentes."));
+      scroll.replaceChildren(
+        backLink(),
+        emptyState({ icon: "triangle-alert", title: "Projektet kunne ikke hentes", text: err.message, action: { label: "Prøv igen", icon: "rotate-cw", onClick: () => loadDetail(id) } }),
+      );
       renderIcons();
     }
   }

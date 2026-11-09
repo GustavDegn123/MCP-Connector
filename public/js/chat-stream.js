@@ -105,7 +105,7 @@ const TOOL_LABELS = {
 
 export const DOTS = '<span class="dots" aria-hidden="true"><span></span><span></span><span></span></span>';
 // Roterende statustekster, mens AI'en tænker uden at køre et tool.
-const THINKING_LABELS = ["Analyserer dit spørgsmål...", "Finder den bedste tilgang...", "Forbereder svar..."];
+const THINKING_LABELS = ["Tænker...", "Analyserer dit spørgsmål...", "Forbereder svar..."];
 const AFTER_TOOL_LABELS = ["Gennemgår resultatet...", "Finder den bedste tilgang...", "Forbereder svar..."];
 const STATUS_ROTATE_MS = 2000;
 const STATUS_FADE_MS = 300;

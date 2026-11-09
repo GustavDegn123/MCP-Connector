@@ -1,7 +1,7 @@
 // Organisationen (kun platform admin): stamdata, personlige connectors, AI-instruktioner, tema og logo, samt API & integrationer.
 
 import { loadOrgContextOptions } from "./settings-main.js";
-import { $, api, CONNECTOR_NAMES, copyToClipboard, DEFAULT_THEME, el, isPlatformAdmin, notify, orgPath, PLAN_NAMES, run, state, validImage } from "./settings-common.js";
+import { $, api, CONNECTOR_NAMES, copyToClipboard, DEFAULT_THEME, el, emptyState, isPlatformAdmin, notify, orgPath, PLAN_NAMES, run, state, validImage } from "./settings-common.js";
 // =====================================================================
 // Organisation (kun platform admin, for den valgte org)
 // =====================================================================
@@ -250,7 +250,7 @@ function renderSharedConnectors(orgId, connectors) {
       remove,
     );
   });
-  $("shared-connectors").replaceChildren(...(items.length ? items : [el("p", { className: "empty", textContent: "Ingen delte connectors endnu." })]));
+  $("shared-connectors").replaceChildren(...(items.length ? items : [emptyState({ icon: "plug", title: "Ingen delte connectors endnu", text: "Delte forbindelser bruges af alle i organisationen og sættes op af platformen." })]));
 }
 
 $("copy-mcp").addEventListener("click", (event) => copyToClipboard($("mcp-url"), event.currentTarget));

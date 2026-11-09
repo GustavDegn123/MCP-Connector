@@ -7,7 +7,7 @@ const REPORT_STATS_TYPE = "fraflytning";
 const LATEST_COMPLETED = 10;
 
 function initReports(section) {
-  const { el } = UiHelpers;
+  const { el, emptyState } = UiHelpers;
   const brandName = () => document.getElementById("brand-name").textContent;
   const { dkk, percent, date, deviationClass } = ProjectUi;
 
@@ -41,7 +41,7 @@ function initReports(section) {
     const section = el("section", "report-section");
     section.append(el("h3", "report-h", `Seneste ${LATEST_COMPLETED} afsluttede projekter`));
     if (!projects.length) {
-      section.append(el("p", "reports-empty", "Der er ingen afsluttede projekter endnu."));
+      section.append(emptyState({ compact: true, icon: "flag", title: "Ingen afsluttede projekter endnu", text: "Når projekter afsluttes, ser du her, hvordan de faktiske tal holdt mod tilbuddet." }));
       return section;
     }
     const wrap = el("div", "report-table-wrap");
@@ -80,12 +80,29 @@ function initReports(section) {
   }
 
   function onboarding() {
-    const box = el("div", "reports-onboarding");
-    const button = el("button", "button", "Importér historiske projekter i chatten");
-    button.type = "button";
-    button.addEventListener("click", () => ChatApp.draftInChat("Jeg vil importere mine historiske projekter fra en Excel-fil."));
-    box.append(el("p", "", "Importér dine historiske projekter for at se rapporter her."), button);
-    return box;
+    return emptyState({
+      icon: "chart-column",
+      title: "Ingen rapporter endnu",
+      text: "Importér dine historiske projekter, så kan du se nøgletal, tilbudsværdi og afvigelser her.",
+      action: { label: "Importér projekter i chatten", icon: "upload", onClick: () => ChatApp.draftInChat("Jeg vil importere mine historiske projekter fra en Excel-fil.") },
+    });
+  }
+
+  // Skelet i rapportens form: fire nøgletal og en tabel.
+  function loading() {
+    const kpis = el("div", "kpi-grid");
+    for (let i = 0; i < 4; i++) {
+      const card = el("div", "kpi skeleton-card");
+      card.append(el("span", "skeleton skeleton-line short"), el("span", "skeleton skeleton-line tall"), el("span", "skeleton skeleton-line"));
+      kpis.append(card);
+    }
+    const table = el("div", "skeleton-card");
+    table.style.marginTop = "28px";
+    for (let i = 0; i < 5; i++) table.append(el("span", `skeleton skeleton-line${i ? "" : " short"}`));
+    const wrap = el("div");
+    wrap.setAttribute("aria-busy", "true");
+    wrap.append(kpis, table);
+    return wrap;
   }
 
   async function getJson(url) {
@@ -96,7 +113,7 @@ function initReports(section) {
   }
 
   async function load() {
-    scroll.replaceChildren(head(), el("p", "reports-empty", "Henter nøgletal…"));
+    scroll.replaceChildren(head(), loading());
     let projects, unbilled, stats;
     try {
       [{ projects }, unbilled, stats] = await Promise.all([
@@ -106,7 +123,8 @@ function initReports(section) {
       ]);
     } catch (err) {
       console.warn("Nøgletal kunne ikke hentes:", err);
-      scroll.replaceChildren(head(), el("p", "reports-empty", err.message || "Nøgletallene kunne ikke hentes."));
+      scroll.replaceChildren(head(), emptyState({ icon: "triangle-alert", title: "Nøgletallene kunne ikke hentes", text: err.message, action: { label: "Prøv igen", icon: "rotate-cw", onClick: load } }));
+      renderIcons();
       return;
     }
     if (!projects.length) {

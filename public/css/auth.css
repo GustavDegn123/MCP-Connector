@@ -51,7 +51,7 @@ h1 {
   margin: 0;
   color: var(--text);
   font-size: 26px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.03em;
 }
 .lead { margin: 8px 0 24px; }
@@ -73,7 +73,7 @@ input {
   color: var(--text);
   font: inherit;
   font-size: 16px;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 input::placeholder { color: var(--faint); }
@@ -89,7 +89,7 @@ button {
   font: inherit;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.15s, opacity 0.15s;
+  transition: background 0.2s ease, opacity 0.2s ease;
 }
 button:hover { background: var(--accent-hover); }
 button:not(:disabled):active { background: var(--accent-active); }

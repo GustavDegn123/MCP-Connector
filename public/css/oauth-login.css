@@ -23,7 +23,7 @@ input#code {
   color: var(--text);
   font: inherit;
   font-size: 16px;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 input[type="email"]:focus,
 input[type="password"]:focus,
@@ -44,7 +44,7 @@ button {
   font: inherit;
   font-weight: 700;
   cursor: pointer;
-  transition: background 0.15s, opacity 0.15s;
+  transition: background 0.2s ease, opacity 0.2s ease;
 }
 button:hover { background: var(--accent-hover); }
 button:not(:disabled):active { background: var(--brand-active); }

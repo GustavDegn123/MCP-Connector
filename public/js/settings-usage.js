@@ -1,12 +1,14 @@
 // Forbrug for organisationen og platform-statistik.
 
-import { $, api, dayFormat, el, emptyRow, formatTokens, formatUsd, notify, numberFormat, orgPath, orgQuery, stat, state, toolList, userCell } from "./settings-common.js";
+import { $, api, dayFormat, el, emptyRow, skeletonRows, skeletonStats, formatTokens, formatUsd, notify, numberFormat, orgPath, orgQuery, stat, state, toolList, userCell } from "./settings-common.js";
 // =====================================================================
 // Forbrug
 // =====================================================================
 
 export async function loadUsage() {
   const orgId = state.contextOrgId;
+  skeletonStats("usage-stats");
+  skeletonRows("usage-users", 5);
   const period = $("usage-period").value;
   const [data, { users }] = await Promise.all([
     api(orgPath(`/usage?period=${period}`)),
@@ -64,13 +66,15 @@ function renderUsage({ summary, usage }, users) {
             el("td", { className: "num", textContent: formatUsd(u?.estimatedCostUsd ?? 0) }),
           );
         })
-      : [emptyRow(5, "Intet forbrug i perioden.")]),
+      : [emptyRow(5, { icon: "chart", title: "Intet forbrug i perioden", text: "Når brugerne chatter med assistenten, ser du forbruget pr. bruger her." })]),
   );
 }
 
 $("usage-period").addEventListener("change", () => loadUsage().catch((err) => notify(err.message)));
 
 export async function loadPlatformStats() {
+  skeletonStats("platform-stats");
+  skeletonRows("platform-orgs", 4);
   const [stats, summary] = await Promise.all([
     api("/api/admin/platform-stats"),
     api("/api/admin/usage/summary").then((data) => data.summary),
@@ -96,6 +100,6 @@ export async function loadPlatformStats() {
           el("td", { className: "num", textContent: numberFormat.format(o.apiCalls) }),
           el("td", { className: "num", textContent: formatUsd(o.estimatedCostUsd) }),
         ))
-      : [emptyRow(4, "Intet forbrug denne måned.")]),
+      : [emptyRow(4, { icon: "chart", title: "Intet forbrug denne måned", text: "Forbruget pr. organisation vises her, når der er brugt tokens i måneden." })]),
   );
 }

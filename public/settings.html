@@ -118,11 +118,11 @@
             <h1 id="connections-title">Forbindelser</h1>
             <p>Forbind dine egne konti, så assistenten kan arbejde med dine data. Du kan afbryde når som helst.</p>
           </header>
-          <div class="connection-list" id="connection-list"></div>
+          <div class="connection-list" id="connection-list"><div class="skeleton-card skeleton-row" aria-hidden="true"><span class="skeleton skeleton-circle"></span><div><span class="skeleton skeleton-line wide"></span><span class="skeleton skeleton-line short"></span></div></div><div class="skeleton-card skeleton-row" aria-hidden="true"><span class="skeleton skeleton-circle"></span><div><span class="skeleton skeleton-line wide"></span><span class="skeleton skeleton-line short"></span></div></div><div class="skeleton-card skeleton-row" aria-hidden="true"><span class="skeleton skeleton-circle"></span><div><span class="skeleton skeleton-line wide"></span><span class="skeleton skeleton-line short"></span></div></div></div>
           <div class="card sync-card">
             <h2>Datasynkronisering</h2>
             <p class="hint">Fakturaer, kunder og produkter fra organisationens regnskabssystem.</p>
-            <div class="sync-list" id="sync-status"><p class="muted">Henter…</p></div>
+            <div class="sync-list" id="sync-status"><div class="skeleton-card skeleton-row" aria-hidden="true"><span class="skeleton skeleton-circle"></span><div><span class="skeleton skeleton-line wide"></span><span class="skeleton skeleton-line short"></span></div></div><div class="skeleton-card skeleton-row" aria-hidden="true"><span class="skeleton skeleton-circle"></span><div><span class="skeleton skeleton-line wide"></span><span class="skeleton skeleton-line short"></span></div></div></div>
             <p class="sync-note">Data synkroniseres automatisk 3 gange dagligt kl. 6, 12 og 18.</p>
           </div>
         </section>
@@ -248,8 +248,8 @@
                     <label class="field">Header baggrund<input name="headerBg" type="color" value="#ffffff"></label>
                     <label class="field">Header tekst<input name="headerText" type="color" value="#111827"></label>
                   </div>
-                  <label class="field">Velkomstbesked<textarea name="welcomeMessage" maxlength="1000" placeholder="Hvad kan jeg hjælpe med?"></textarea></label>
-                  <label class="field">Chat placeholder<input name="chatPlaceholder" maxlength="200" autocomplete="off" placeholder="Spørg mig om noget..."></label>
+                  <label class="field">Velkomstbesked<textarea name="welcomeMessage" maxlength="1000" placeholder="Jeg har adgang til dine projekter, økonomi, mails og dokumenter"></textarea></label>
+                  <label class="field">Chat placeholder<input name="chatPlaceholder" maxlength="200" autocomplete="off" placeholder="Skriv en besked..."></label>
                   <h3 class="subhead">Firmaoplysninger til tilbud</h3>
                   <p class="hint">Vises i header og footer på tilbud som PDF. Tomme felter udelades.</p>
                   <label class="field">Adresse<input name="companyAddress" maxlength="300" autocomplete="off" placeholder="Industrivej 1, 8000 Aarhus C"></label>

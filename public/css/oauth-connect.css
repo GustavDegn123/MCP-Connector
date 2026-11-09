@@ -75,7 +75,7 @@
   color: var(--text);
   font-weight: 700;
   text-decoration: none;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 .connect:hover { border-color: var(--accent); box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06); }
 .connect:focus-visible, .continue:focus-visible {
@@ -105,7 +105,7 @@
   font-size: 16px;
   font-weight: 700;
   text-decoration: none;
-  transition: background 0.15s, opacity 0.15s;
+  transition: background 0.2s ease, opacity 0.2s ease;
 }
 .continue:hover { background: var(--accent-hover); }
 .continue:active { background: var(--brand-active); }

@@ -14,7 +14,6 @@ const NAME_MAX_LENGTH = 80;
 const RESPONSE_LABELS = { accepted: "Accept", rejected: "Afslag", question: "Spørgsmål", unclear: "Uklart svar" };
 
 let overview = null;
-let settled = false;
 let loadedAt = 0;
 let controller = null;
 
@@ -177,18 +176,20 @@ function hasWork(data) {
   return [data.inquiries, data.quotes_draft, data.followups_needed, data.customer_responses, data.unbilled_work, data.overdue_invoices].some((group) => group.count > 0);
 }
 
+export const DEFAULT_WELCOME = "Jeg har adgang til dine projekter, økonomi, mails og dokumenter";
+// Orgens egen velkomst står under overskriften. Den tidligere standardtekst er nu selve overskriften og tæller som ikke sat.
+export function welcomeText(theme) {
+  const custom = theme?.welcomeMessage?.trim();
+  return custom && custom !== "Hvad kan jeg hjælpe med?" ? custom : DEFAULT_WELCOME;
+}
+
 // Tegner startskærmen ud fra de seneste data. Kaldes også, når brugerens navn og orgens velkomst er hentet.
 export function renderOverview() {
   const name = firstName(state.me);
-  $("welcome-title").textContent = name ? `${greeting()}, ${name}` : greeting();
-
-  const welcomeMessage = (state.me?.theme?.welcomeMessage ?? window.__ORG_THEME__?.welcomeMessage)?.trim() || "Hvad kan jeg hjælpe med?";
+  $("welcome-greeting").textContent = name ? `${greeting()}, ${name}` : greeting();
+  $("welcome-message").textContent = welcomeText(state.me?.theme ?? window.__ORG_THEME__);
   const busy = overview !== null && hasWork(overview);
-  // Kunne oversigten ikke hentes, vises den almindelige velkomst, ikke "ingen ventende opgaver".
-  $("welcome-message").textContent = busy ? "Dine agenter har forberedt arbejde." : overview ? `Ingen ventende opgaver. ${welcomeMessage}` : welcomeMessage;
   $("welcome").classList.toggle("has-overview", busy);
-  // Startskærmens almindelige forslag venter på svaret, så de ikke blinker, før oversigten erstatter dem.
-  $("chips").hidden = busy || !settled;
 
   const root = $("agent-overview");
   root.hidden = !busy;
@@ -223,7 +224,6 @@ export async function refreshOverview() {
     console.warn("Agent-oversigten kunne ikke hentes:", err);
     overview = null;
   }
-  settled = true;
   renderOverview();
 }
 
