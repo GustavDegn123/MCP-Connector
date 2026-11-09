@@ -2,13 +2,14 @@ import { type Response, Router } from "express";
 import * as z from "zod/v4";
 import { requireOrg } from "../auth/session.js";
 import { AgentActionError, agentActionViews, approveAgentAction, rejectAgentActionById } from "../connectors/inbox/agent-actions.js";
+import { FollowupError } from "../connectors/inbox/followups.js";
 import { QuoteEmailError } from "../connectors/inbox/quote-email.js";
 import { AGENT_ACTION_STATUSES, listAgentActions } from "../db/agent-actions.js";
 import type { User } from "../db/users.js";
 
 export const agentActionsRouter = Router();
 
-// Indbakke-agentens handlinger, der venter på godkendelse (connectors/inbox/agent-actions.ts): listen til Agenter-siden og
+// Salgsagentens handlinger, der venter på godkendelse (connectors/inbox/agent-actions.ts): listen til Agenter-siden og
 // sidebarens badge, og "Godkend" (sender mailen) og "Afvis". Alt i den indloggede brugers organisation.
 
 const listQuery = z.object({ status: z.enum(AGENT_ACTION_STATUSES).optional() });
@@ -30,7 +31,7 @@ agentActionsRouter.get("/api/agent-actions", requireOrg("Agent-handlingerne"), a
 // Forventelige stop svares med deres besked; true, hvis fejlen er besvaret.
 function sendError(res: Response, err: unknown): boolean {
   // Tilbuddet kan være ændret siden udkastet (fx accepteret eller uden pris); handlingen venter igen med fejlen.
-  const status = err instanceof AgentActionError ? err.status : err instanceof QuoteEmailError ? 409 : null;
+  const status = err instanceof AgentActionError ? err.status : err instanceof QuoteEmailError || err instanceof FollowupError ? 409 : null;
   if (!status) return false;
   res.status(status).json({ error: (err as Error).message });
   return true;

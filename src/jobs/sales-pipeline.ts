@@ -1,0 +1,243 @@
+import * as z from "zod/v4";
+import { applyQuoteResponse, AUTO_APPLY_CONFIDENCE, buildFollowupEmail, followupDue, markProjectLostIfNoOpenQuotes, type QuoteResponse } from "../connectors/inbox/followups.js";
+import { amountFormat, loadQuoteMailContext, type QuoteMailContext } from "../connectors/inbox/quote-email.js";
+import { type AgentAction, createAgentAction, listAgentActionsSince } from "../db/agent-actions.js";
+import { getInboxItemByQuote, type InboxItem, markProcessed } from "../db/inbox.js";
+import { estimatedLineTotal } from "../db/quote-items.js";
+import { getSentQuotes, markQuoteLost } from "../db/quote-followups.js";
+import { getSyncedContact, getSyncedInvoices, invoiceState, today } from "../db/sync.js";
+import { DEFAULT_TIME_ZONE } from "../lib/format.js";
+import { logWarning } from "../lib/log.js";
+import { quoteSender } from "../lib/quote-pdf.js";
+import { type AgentContext, askForJson, type EmailInput, isReply } from "./agent-common.js";
+
+// Salgsagentens trin 3-5 (kaldes fra jobs/inbox-scan.ts efter scanningen og leads):
+// 3. Kundesvar på sendte tilbud: accept og afslag ændrer status selv (med en notifikation); spørgsmål og forhandling får et svar-udkast.
+// 4. Opfølgning på ubesvarede tilbud (kun ved morgenkørslen og "Kør nu"): venlig opfølgning efter 3 dage, sidste efter 7, tabt efter 14.
+// 5. Betalingspåmindelser på fakturaer, der er 7+ dage over forfald (samme kørsler som trin 4).
+// Claude (Haiku) skriver al mailtekst ud fra henvendelsen, tilbuddets linjer og kunden. Intet sendes herfra: hver mail er en
+// agent-handling, der venter på brugerens godkendelse (connectors/inbox/agent-actions.ts). Status ændres uden godkendelse.
+
+const MAX_CONTEXT_CHARS = 1500;
+const MAX_REPLY_CHARS = 4000;
+const REMINDER_OVERDUE_DAYS = 7;
+// En påmindelse pr. faktura højst så ofte, og højst så mange pr. kørsel.
+const REMINDER_INTERVAL_DAYS = 7;
+const MAX_REMINDERS = 10;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const mailSchema = z.object({ body: z.string().trim().min(1) });
+
+const longDate = (date: Date) => new Intl.DateTimeFormat("da-DK", { weekday: "long", day: "numeric", month: "long", timeZone: DEFAULT_TIME_ZONE }).format(date);
+const validEmail = (value: string | null | undefined) => (value && z.email().safeParse(value.trim()).success ? value.trim() : null);
+const signature = (companyName: string) => `Slut med "Med venlig hilsen" og ${companyName} på hver sin linje. Ingen emnelinje, ingen pladsholdere i firkantede parenteser, ingen markdown.`;
+
+async function writeMail(prompt: string, ctx: AgentContext): Promise<string> {
+  return mailSchema.parse(await askForJson(`${prompt}\n\nSvar med præcis ét JSON-objekt: {"body": "mailens tekst"}`, 1200, ctx)).body;
+}
+
+// Det, Claude får at vide om tilbuddet: kunden, linjerne, totalen og den oprindelige henvendelse.
+async function quoteContext(orgId: string, context: QuoteMailContext): Promise<string> {
+  const inquiry = await getInboxItemByQuote(orgId, context.quote.quote.id);
+  const lines = context.quote.items.map((item) => `- ${item.description}: ${amountFormat.format(estimatedLineTotal(item))} kr.`);
+  return [
+    `Kunde: ${context.customerName} (kontaktperson: ${context.contactPerson})`,
+    `Opgave: ${context.projectType} — ${context.project.title}`,
+    `Tilbuddets linjer:\n${lines.join("\n")}`,
+    `Total: ${amountFormat.format(context.total)} kr. ekskl. moms`,
+    context.quote.quote.sentAt ? `Tilbuddet blev sendt: ${longDate(new Date(context.quote.quote.sentAt))}` : null,
+    inquiry?.bodyPreview ? `Kundens oprindelige henvendelse:\n${inquiry.bodyPreview.slice(0, MAX_CONTEXT_CHARS)}` : null,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+// --- Trin 3: kundesvar ---
+
+export type ResponseOutcome = { quoteStatus: "accepteret" | "afvist" | null; action: AgentAction | null };
+
+function statusUpdate(ctx: AgentContext, related: { quote_id: string; project_id: string; lead_id?: string }, to: string, subject: string, body: string) {
+  return createAgentAction(ctx.orgId, { mailboxUser: ctx.userId, inboxItemId: related.lead_id ?? null, actionType: "status_update", relatedIds: related, draft: { to, subject, body } });
+}
+
+export async function handleQuoteResponse(item: InboxItem, email: EmailInput, response: QuoteResponse | null, ctx: AgentContext): Promise<ResponseOutcome> {
+  if (!item.quoteId || !response) return { quoteStatus: null, action: null };
+  const context = await loadQuoteMailContext(ctx.orgId, item.quoteId);
+  if (!context) return { quoteStatus: null, action: null };
+  const related = { quote_id: item.quoteId, project_id: context.project.id, lead_id: item.id };
+  const amount = `${amountFormat.format(context.total)} kr. ekskl. moms`;
+
+  // Accept og afslag ændrer kun status, når Claude er sikker nok; ellers venter svaret på brugeren som hidtil.
+  if ((response.response_type === "accepted" || response.response_type === "rejected") && response.confidence >= AUTO_APPLY_CONFIDENCE) {
+    const quoteStatus = await applyQuoteResponse(ctx.orgId, item.quoteId, response);
+    if (!quoteStatus) return { quoteStatus: null, action: null };
+    await markProcessed(ctx.orgId, item.id, undefined, item.quoteId);
+    const action =
+      quoteStatus === "accepteret"
+        ? await statusUpdate(ctx, related, context.to ?? "", `Tilbud accepteret af ${context.customerName}`, `${context.customerName} har accepteret tilbuddet på ${context.projectType.toLowerCase()} (${amount}). Sagen er sat til accepteret.`)
+        : await statusUpdate(
+            ctx,
+            related,
+            context.to ?? "",
+            `Tilbud afvist af ${context.customerName}`,
+            `${context.customerName} har afvist tilbuddet på ${context.projectType.toLowerCase()} (${amount}).${response.lost_reason ? ` Årsag: ${response.lost_reason}.` : ""} Tilbuddet er markeret som tabt.`,
+          );
+    return { quoteStatus, action };
+  }
+
+  if (response.response_type !== "question" && response.response_type !== "negotiation") return { quoteStatus: null, action: null };
+  const to = validEmail(email.fromEmail) ?? context.to;
+  if (!to) return { quoteStatus: null, action: null };
+  const negotiation = response.response_type === "negotiation";
+  const body = await writeMail(
+    `Du skriver på vegne af den danske håndværkervirksomhed ${context.sender.companyName}. En kunde har svaret på vores tilbud ${negotiation ? "og vil forhandle pris eller omfang" : "med et spørgsmål"}.
+
+${await quoteContext(ctx.orgId, context)}
+
+Kundens svar:
+${email.body.slice(0, MAX_REPLY_CHARS)}
+
+Skriv et kort, venligt og naturligt dansk svar til ${context.contactPerson}, der ${
+      negotiation
+        ? "anerkender ønsket og foreslår, hvordan vi kan imødekomme det, fx ved at justere omfanget eller gennemgå tilbuddet sammen. Lov ALDRIG en bestemt rabat eller ny pris; skriv at vi vender tilbage med et revideret tilbud, hvis det er relevant."
+        : "besvarer spørgsmålet ud fra tilbuddet. Kan spørgsmålet ikke besvares ud fra oplysningerne, så skriv at vi vender tilbage hurtigst muligt. Opfind ikke fakta, priser eller datoer."
+    } ${signature(context.sender.companyName)}`,
+    ctx,
+  );
+  const action = await createAgentAction(ctx.orgId, {
+    mailboxUser: ctx.userId,
+    inboxItemId: item.id,
+    actionType: "reply_to_question",
+    relatedIds: related,
+    draft: { to, subject: isReply(item.subject) ? (item.subject ?? "") : `Re: ${item.subject ?? "Tilbud"}`, body, responseType: negotiation ? "negotiation" : "question" },
+  });
+  return { quoteStatus: null, action };
+}
+
+// --- Trin 4: opfølgning ---
+
+// Første fredag mindst tre dage frem: "Vi holder tilbuddet åbent til fredag den 20. november".
+export function holdOpenUntil(now: Date): Date {
+  const date = new Date(now.getTime() + 3 * DAY_MS);
+  while (new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: DEFAULT_TIME_ZONE }).format(date) !== "Fri") date.setTime(date.getTime() + DAY_MS);
+  return date;
+}
+
+export interface FollowupRunResult {
+  drafted: number;
+  lost: number;
+}
+
+// En opfølgning med samme nummer, der venter eller er afvist af brugeren, forberedes ikke igen.
+const handled = (existing: AgentAction[], quoteId: string, number: number) =>
+  existing.some((a) => a.relatedIds.quote_id === quoteId && a.draft.followupNumber === number && a.status !== "approved");
+
+export async function runFollowups(ctx: AgentContext, now = new Date()): Promise<FollowupRunResult> {
+  const result: FollowupRunResult = { drafted: 0, lost: 0 };
+  const [sent, existing] = await Promise.all([getSentQuotes(ctx.orgId), listAgentActionsSince(ctx.orgId, new Date(now.getTime() - 90 * DAY_MS).toISOString(), ["followup"])]);
+  for (const state of sent) {
+    const due = followupDue(state, now);
+    if (!due) continue;
+    try {
+      if (due.kind === "lost") {
+        const context = await loadQuoteMailContext(ctx.orgId, state.id);
+        await markQuoteLost(ctx.orgId, state.id, "Intet svar efter to opfølgninger");
+        const projectLost = await markProjectLostIfNoOpenQuotes(ctx.orgId, state.id);
+        await statusUpdate(
+          ctx,
+          { quote_id: state.id, project_id: state.projectId },
+          context?.to ?? "",
+          `Tilbud tabt: ${context?.customerName ?? "kunden"} har ikke svaret`,
+          `${context?.customerName ?? "Kunden"} har ikke svaret på tilbuddet efter to opfølgninger. Tilbuddet er markeret som tabt${projectLost ? ", og sagen er lukket" : ""}.`,
+        );
+        result.lost++;
+        continue;
+      }
+      if (handled(existing, state.id, due.number)) continue;
+      const [mail, context] = await Promise.all([buildFollowupEmail(ctx.orgId, { quote_id: state.id }), loadQuoteMailContext(ctx.orgId, state.id)]);
+      if (!context) continue;
+      const tone =
+        due.number === 1
+          ? `Det er første opfølgning. Tonen er venlig og uformel, fx "Jeg vil lige høre, om I har haft tid til at kigge på tilbuddet". Tilbyd at svare på spørgsmål.`
+          : `Det er anden og sidste opfølgning. Tonen er venlig, men lidt mere direkte: skriv at vi holder tilbuddet åbent til ${longDate(holdOpenUntil(now))}, og at de er velkomne til at ringe eller skrive.`;
+      const body = await writeMail(
+        `Du skriver på vegne af den danske håndværkervirksomhed ${context.sender.companyName}. Kunden har ikke svaret på vores tilbud. Skriv en kort opfølgningsmail til ${context.contactPerson}.
+
+${await quoteContext(ctx.orgId, context)}
+
+${tone} Den skal lyde naturlig og personlig, ikke som en standardtekst. Nævn opgaven kort, men gentag ikke alle linjerne. ${signature(context.sender.companyName)}`,
+        ctx,
+      );
+      await createAgentAction(ctx.orgId, {
+        mailboxUser: ctx.userId,
+        inboxItemId: null,
+        actionType: "followup",
+        relatedIds: { quote_id: state.id, project_id: state.projectId },
+        draft: { to: mail.to, subject: mail.subject, body, followupNumber: due.number, totalExclVat: mail.totalExclVat },
+      });
+      result.drafted++;
+    } catch (err) {
+      logWarning(`[Salgsagent] Opfølgning på tilbud ${state.id} fejlede`, err);
+    }
+  }
+  return result;
+}
+
+// --- Trin 5: betalingspåmindelser ---
+
+const isoDate = (date: Date) => date.toISOString().slice(0, 10);
+
+export async function runPaymentReminders(ctx: AgentContext, now = new Date()): Promise<number> {
+  const todayIso = today();
+  const cutoff = isoDate(new Date(new Date(`${todayIso}T00:00:00Z`).getTime() - REMINDER_OVERDUE_DAYS * DAY_MS));
+  const [invoices, existing, sender] = await Promise.all([
+    getSyncedInvoices(ctx.orgId, undefined, { lean: true }),
+    listAgentActionsSince(ctx.orgId, new Date(now.getTime() - 90 * DAY_MS).toISOString(), ["payment_reminder"]),
+    quoteSender(ctx.orgId),
+  ]);
+  const recent = new Date(now.getTime() - REMINDER_INTERVAL_DAYS * DAY_MS).toISOString();
+  const skip = new Set(existing.filter((a) => a.status === "pending_approval" || a.createdAt >= recent).map((a) => a.relatedIds.invoice_id));
+  const overdue = invoices
+    .filter((i) => i.dueDate && i.dueDate <= cutoff && invoiceState(i, todayIso) === "overdue" && !skip.has(i.id))
+    .sort((a, b) => a.dueDate!.localeCompare(b.dueDate!))
+    .slice(0, MAX_REMINDERS);
+
+  let drafted = 0;
+  for (const invoice of overdue) {
+    try {
+      const contact = invoice.contactExternalId ? await getSyncedContact(ctx.orgId, invoice.source, invoice.contactExternalId) : null;
+      const to = validEmail(contact?.email);
+      if (!contact || !to) continue;
+      const daysOverdue = Math.round((new Date(`${todayIso}T00:00:00Z`).getTime() - new Date(`${invoice.dueDate}T00:00:00Z`).getTime()) / DAY_MS);
+      const currency = invoice.currency ?? "DKK";
+      const amount = invoice.amount !== null && invoice.amount !== undefined ? `${amountFormat.format(invoice.amount)} ${currency === "DKK" ? "kr." : currency}` : "ukendt beløb";
+      const body = await writeMail(
+        `Du skriver på vegne af den danske håndværkervirksomhed ${sender.companyName}. En kunde har ikke betalt en faktura. Skriv en kort, venlig betalingspåmindelse til ${contact.contactPerson ?? contact.name}.
+
+Kunde: ${contact.name}
+Faktura: ${invoice.invoiceNumber ?? "(uden nummer)"}
+Beløb: ${amount} inkl. moms
+Forfaldsdato: ${longDate(new Date(`${invoice.dueDate}T12:00:00Z`))} (${daysOverdue} dage siden)
+
+Gå ud fra, at det er en forglemmelse. Bed venligt om betaling hurtigst muligt, og skriv at de kan se bort fra mailen, hvis beløbet allerede er betalt. ${signature(sender.companyName)}`,
+        ctx,
+      );
+      await createAgentAction(ctx.orgId, {
+        mailboxUser: ctx.userId,
+        inboxItemId: null,
+        actionType: "payment_reminder",
+        relatedIds: { invoice_id: invoice.id },
+        draft: {
+          to,
+          subject: `Påmindelse: faktura ${invoice.invoiceNumber ?? ""}`.trim(),
+          body,
+          invoice: { number: invoice.invoiceNumber ?? null, amount: invoice.amount ?? null, currency, dueDate: invoice.dueDate!, daysOverdue },
+        },
+      });
+      drafted++;
+    } catch (err) {
+      logWarning(`[Salgsagent] Betalingspåmindelse for faktura ${invoice.id} fejlede`, err);
+    }
+  }
+  return drafted;
+}

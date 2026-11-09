@@ -8,7 +8,7 @@ import { listPricingRules, type PricingRule } from "../db/pricing-rules.js";
 import type { QuoteItemInput } from "../db/quote-items.js";
 import { formatDKK } from "../lib/format.js";
 import { buildQuotePdf, quoteSender } from "../lib/quote-pdf.js";
-import { type AgentContext, askForJson, type EmailInput, isReply } from "./inbox-scan.js";
+import { type AgentContext, askForJson, type EmailInput, isReply } from "./agent-common.js";
 
 // Indbakke-agentens næste skridt efter et nyt lead (kaldes fra jobs/inbox-scan.ts): Claude vurderer, om mailen er nok til et tilbud.
 // Mangler der noget, skriver Claude et venligt svar, der beder om det. Ellers opretter agenten selv kunde, sag og tilbud

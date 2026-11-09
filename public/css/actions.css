@@ -1,4 +1,4 @@
-/* Agenter-modulet (actions.js): agent-kort i et grid og en samlet aktivitetslog.
+/* Agenter-modulet (actions.js): ventende mails, salgsagentens pipeline-kort, aktivitetslog og estimeringskortet.
    Bygger på platformens tokens fra common.css og layout.css. */
 
 .module-actions { position: relative; }
@@ -30,7 +30,7 @@
 .pending-lines td { padding: 5px 0; border-bottom: 1px solid var(--border); color: var(--text); vertical-align: top; }
 .pending-lines td.num { padding-left: 12px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .pending-lines tr.total td { border-bottom: 0; font-weight: 500; }
-.pending-links { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; }
+.pending-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; color: var(--muted); font-size: 12px; }
 .pending-mail { max-height: 260px; overflow: auto; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--hover); }
 .pending-subject { margin: 0 0 6px; color: var(--text); font-size: 12.5px; font-weight: 500; }
 .pending-body { margin: 0; color: var(--text); font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -40,12 +40,14 @@
 .pending-reject { display: flex; flex-wrap: wrap; gap: 8px; }
 .pending-reject input { flex: 1; min-width: 160px; height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--text); font: inherit; font-size: 12.5px; }
 
-/* ---------- Agent-kort ---------- */
-.agent-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-bottom: 36px; }
-@container (min-width: 720px) {
-  .agent-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-.agent-grid > .ui-empty { grid-column: 1 / -1; }
+/* ---------- Salgsagent og estimering ---------- */
+.sales-agent { margin-bottom: 36px; }
+.estimate-agent { margin-top: 36px; }
+.estimate-card { padding: 14px 18px; }
+.pipeline-stats { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 2px 0 0; padding: 0; list-style: none; color: var(--muted); font-size: 12.5px; }
+.pipeline-stat strong { margin-right: 5px; color: var(--text); font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.pipeline-stat.zero strong { color: var(--faint); }
+.pending-quoted { margin: 0; padding-left: 10px; border-left: 2px solid var(--border); color: var(--muted); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .agent-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 16px 18px; border: 1px solid var(--card-border); border-radius: 8px; background: var(--card); }
 .agent-card.skeleton-card { gap: 10px; min-height: 168px; }

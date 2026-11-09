@@ -1,40 +1,30 @@
-// Agenter-modulet: organisationens fire agenter som kort (status, seneste kørsel, "Kør nu" og historik) og en samlet
-// aktivitetslog fra GET /api/agents. Indbakke-agenten køres på serveren (POST /api/agents/inbox/run); de øvrige er tools i
-// chatten, så "Kør nu" åbner chatten, hvor skrivende handlinger stadig kræver brugerens bekræftelse.
-// Øverst står "Venter på godkendelse": mails, indbakke-agenten har forberedt (svar, der beder om flere oplysninger, eller tilbud
-// med PDF), som først sendes, når brugeren trykker "Godkend" (POST /api/agent-actions/:id/approve). Antallet står som badge på
-// Agenter i sidebaren. Mailtekst og henvendelser er upålidelig brugerdata og sættes kun som tekst.
+// Agenter-modulet (GET /api/agents): øverst "Venter på godkendelse" med de mails, salgsagenten har forberedt (svar, tilbud med
+// PDF, opfølgninger og betalingspåmindelser), som først sendes, når brugeren trykker "Godkend" (POST /api/agent-actions/:id/approve).
+// Derunder salgsagentens pipeline (status, seneste kørsel, tal og "Kør nu", POST /api/agents/sales/run), aktivitetsloggen og
+// nederst estimeringsagenten, som bruges i chatten. Antallet af ventende mails står som badge på Agenter i sidebaren.
+// Mailtekst og henvendelser er upålidelig brugerdata og sættes kun som tekst.
 // navigation.js kalder initActions(section) første gang modulet vises; data hentes igen ved hvert besøg.
 
-// Agenterne i den rækkefølge, de vises; nøglerne svarer til src/connectors/inbox/agents.ts.
-const AGENT_DEFINITIONS = {
-  inbox: {
-    name: "Indbakke-agent",
-    short: "Indbakke",
-    icon: "inbox",
-    description: "Scanner mails, klassificerer leads og læser henvendelser",
-  },
-  quote: {
-    name: "Tilbuds-agent",
-    short: "Tilbud",
-    icon: "file-text",
-    description: "Opretter tilbud fra leads og sender tilbudsmail med PDF",
-    prompt: "Gennemgå de nye kundehenvendelser og opret tilbud fra dem, der er klar.",
-  },
-  followup: {
-    name: "Opfølgnings-agent",
-    short: "Opfølgning",
-    icon: "bell-ring",
-    description: "Følger op på ubesvarede tilbud efter 3, 4 og 7 dage med stigende tone",
-    prompt: "Hvilke tilbud mangler opfølgning? Foreslå opfølgningsmails til dem.",
-  },
-  estimate: {
-    name: "Estimerings-agent",
-    short: "Estimering",
-    icon: "calculator",
-    description: "Beregner prisestimater ud fra jeres historik og prisregler",
-    draft: "Lav et prisestimat for ",
-  },
+// Slags i aktivitetsloggen (ActivityKind i src/connectors/inbox/agents.ts): ikon og filter-chip.
+const ACTIVITY_KINDS = {
+  scan: { label: "Kørsler", icon: "refresh-cw" },
+  quote: { label: "Tilbud", icon: "file-text" },
+  reply: { label: "Svar", icon: "reply" },
+  followup: { label: "Opfølgning", icon: "bell-ring" },
+  reminder: { label: "Betaling", icon: "receipt" },
+  status: { label: "Status", icon: "circle-check" },
+  estimate: { label: "Estimering", icon: "calculator" },
+};
+const AGENT_NAMES = { sales: "Salgsagent", estimate: "Estimeringsagent" };
+const ESTIMATE_EXAMPLE = "Hvad koster en badeværelsesrenovering på 8 m²?";
+
+// Hvert slags forberedt mail: ikon og overskrift på kortet.
+const PENDING_TYPES = {
+  quote_send: { icon: "file-text", title: (a, kr) => `Send tilbud${a.quote ? ` på ${kr(a.quote.totalExclVat)} ekskl. moms` : ""}` },
+  reply_draft: { icon: "mail-question", title: () => "Svar kunden og bed om flere oplysninger" },
+  reply_to_question: { icon: "reply", title: (a) => (a.mail.responseType === "negotiation" ? "Svar på kundens ønske om at forhandle" : "Besvar kundens spørgsmål") },
+  followup: { icon: "bell-ring", title: (a) => (a.mail.followupNumber === 2 ? "Send sidste opfølgning på tilbuddet" : "Følg op på tilbuddet") },
+  payment_reminder: { icon: "receipt", title: (a, kr) => `Send betalingspåmindelse${a.mail.invoice?.amount ? ` på ${kr(a.mail.invoice.amount)}` : ""}` },
 };
 
 // ---------- Badge i sidebaren ----------
@@ -90,7 +80,7 @@ function initActions(section) {
         <p class="agent-pending-note">Agenten har forberedt disse mails. Intet sendes til kunden, før du godkender.</p>
         <div class="agent-pending-list" aria-live="polite"></div>
       </section>
-      <div class="agent-grid" aria-live="polite"></div>
+      <div class="sales-agent" aria-live="polite"></div>
       <section class="agent-log" aria-labelledby="agent-log-title">
         <div class="agent-log-head">
           <h3 id="agent-log-title">Aktivitet</h3>
@@ -98,8 +88,10 @@ function initActions(section) {
         </div>
         <div class="agent-log-body"></div>
       </section>
+      <div class="estimate-agent"></div>
     </div>`;
-  const grid = section.querySelector(".agent-grid");
+  const salesBox = section.querySelector(".sales-agent");
+  const estimateBox = section.querySelector(".estimate-agent");
   const filters = section.querySelector(".agent-filters");
   const logBody = section.querySelector(".agent-log-body");
   const logSection = section.querySelector(".agent-log");
@@ -145,13 +137,14 @@ function initActions(section) {
 
   function pendingCard(action) {
     const isQuote = action.type === "quote_send";
+    const type = PENDING_TYPES[action.type] || PENDING_TYPES.reply_draft;
     const card = el("article", "pending-card");
     const head = el("div", "pending-head");
     const tile = el("span", "agent-icon");
-    tile.append(icon(isQuote ? "file-text" : "mail-question"));
+    tile.append(icon(type.icon));
     const heading = el("div", "pending-heading");
     heading.append(
-      el("h4", "pending-title", isQuote ? `Send tilbud${action.quote ? ` på ${kr(action.quote.totalExclVat)} ekskl. moms` : ""}` : "Svar kunden og bed om flere oplysninger"),
+      el("h4", "pending-title", type.title(action, kr)),
       el("p", "pending-meta", `Til ${recipient(action)} · forberedt ${when(action.createdAt)}`),
     );
     head.append(tile, heading);
@@ -159,8 +152,30 @@ function initActions(section) {
 
     if (action.lead) {
       const origin = el("p", "pending-origin");
-      origin.append(el("span", "pending-label", "Henvendelse"), `${action.lead.fromName || action.lead.fromEmail || "Ukendt"}: ${action.lead.subject || "(intet emne)"}`);
+      origin.append(el("span", "pending-label", action.lead.classification === "quote_response" ? "Kundens svar" : "Henvendelse"), `${action.lead.fromName || action.lead.fromEmail || "Ukendt"}: ${action.lead.subject || "(intet emne)"}`);
       card.append(origin);
+      if (action.type === "reply_to_question" && action.lead.preview) {
+        const quoted = el("p", "pending-quoted", action.lead.preview.slice(0, 600));
+        card.append(quoted);
+      }
+    }
+    if (action.mail.invoice) {
+      const inv = action.mail.invoice;
+      const line = el("p", "pending-origin");
+      line.append(el("span", "pending-label", "Faktura"), `${inv.number ? `Nr. ${inv.number} · ` : ""}${inv.amount !== null ? `${kr(inv.amount)} inkl. moms · ` : ""}${plural(inv.daysOverdue, "dag", "dage")} over forfald`);
+      card.append(line);
+    }
+    // Opfølgning og svar på kundesvar: tilbuddet, de handler om, kort.
+    if (!isQuote && action.quote) {
+      const line = el("div", "pending-links");
+      line.append(el("span", "", `Tilbud på ${kr(action.quote.totalExclVat)} ekskl. moms`));
+      if (action.project) {
+        const project = el("a", "agent-log-project");
+        project.href = `#projects/${encodeURIComponent(action.project.id)}`;
+        project.append(icon("clipboard-list"), action.project.title);
+        line.append(project);
+      }
+      card.append(line);
     }
     if (!isQuote && action.mail.missing?.length) {
       const missing = el("ul", "pending-missing");
@@ -279,7 +294,9 @@ function initActions(section) {
     renderIcons();
   }
 
-  // ---------- Agent-kort ----------
+  // ---------- Salgsagent og estimering ----------
+
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
   function statusBadge(agent) {
     const badge = el("span", agent.active ? "agent-status on" : "agent-status");
@@ -290,7 +307,7 @@ function initActions(section) {
 
   function lastRunLine(agent) {
     const line = el("p", "agent-last");
-    const result = agent.key === "inbox" && state.runResult;
+    const result = state.runResult;
     if (result) {
       line.classList.toggle("error", Boolean(result.error));
       line.append(el("span", "agent-last-label", "Lige nu"), result.error || result.summary);
@@ -305,107 +322,129 @@ function initActions(section) {
     return line;
   }
 
-  async function runInbox(button) {
+  async function runSales(button) {
     state.running = true;
     state.runResult = null;
     button.disabled = true;
-    button.replaceChildren(icon("loader-2", "spin"), "Scanner…");
+    button.replaceChildren(icon("loader-2", "spin"), "Kører…");
     renderIcons();
     try {
-      const res = await fetch("/api/agents/inbox/run", { method: "POST" });
+      const res = await fetch("/api/agents/sales/run", { method: "POST" });
       if (res.status === 401) return void (window.location.href = "/login");
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || `Scanningen fejlede (${res.status}).`);
+      if (!res.ok) throw new Error(data.error || `Kørslen fejlede (${res.status}).`);
       state.runResult = { summary: data.summary };
     } catch (err) {
-      state.runResult = { error: err.message || "Scanningen fejlede." };
+      state.runResult = { error: err.message || "Kørslen fejlede." };
     } finally {
       state.running = false;
     }
     await load({ keepRunResult: true });
   }
 
-  function runAgent(agent, button) {
-    const def = AGENT_DEFINITIONS[agent.key];
-    if (agent.key === "inbox") return runInbox(button);
-    if (def.prompt) return ChatApp.askInChat(def.prompt);
-    ChatApp.draftInChat(def.draft);
-  }
-
-  function showHistory(key) {
-    state.filter = key;
+  function showHistory() {
+    state.filter = "all";
     renderLog();
     logSection.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  function agentCard(agent) {
-    const def = AGENT_DEFINITIONS[agent.key];
-    const card = el("article", agent.active ? "agent-card" : "agent-card inactive");
+  function pipelineStats(stats) {
+    const list = el("ul", "pipeline-stats");
+    const stat = (value, label) => {
+      const li = el("li", value ? "pipeline-stat" : "pipeline-stat zero");
+      li.append(el("strong", "", String(value)), label);
+      return li;
+    };
+    list.append(
+      stat(stats.leadsInProgress, stats.leadsInProgress === 1 ? "lead i behandling" : "leads i behandling"),
+      stat(stats.quotesAwaitingReply, stats.quotesAwaitingReply === 1 ? "tilbud afventer svar" : "tilbud afventer svar"),
+      stat(stats.followupsSentToday, stats.followupsSentToday === 1 ? "opfølgning sendt i dag" : "opfølgninger sendt i dag"),
+    );
+    return list;
+  }
+
+  function salesCard(agent) {
+    const card = el("article", agent.active ? "agent-card sales-card" : "agent-card sales-card inactive");
     const head = el("div", "agent-card-head");
     const tile = el("span", "agent-icon");
-    tile.append(icon(def.icon));
-    head.append(tile, el("h4", "agent-name", def.name), statusBadge(agent));
-    card.append(head, el("p", "agent-desc", def.description));
+    tile.append(icon("workflow"));
+    head.append(tile, el("h4", "agent-name", AGENT_NAMES.sales), statusBadge(agent));
+    card.append(
+      head,
+      el("p", "agent-desc", "Scanner indbakken kl. 6, 12 og 18, opretter tilbud fra nye leads, håndterer kundesvar og følger op på ubesvarede tilbud hver morgen. Alt til kunderne venter på din godkendelse."),
+    );
     if (agent.reason) card.append(el("p", "agent-reason", agent.reason));
+    if (agent.stats) card.append(pipelineStats(agent.stats));
     card.append(lastRunLine(agent));
 
     const actions = el("div", "agent-actions");
     const run = el("button", "button small agent-run");
     run.type = "button";
-    if (agent.key === "inbox" && state.running) {
+    if (state.running) {
       run.disabled = true;
-      run.append(icon("loader-2", "spin"), "Scanner…");
-    } else {
-      run.append(icon("play"), "Kør nu");
-    }
+      run.append(icon("loader-2", "spin"), "Kører…");
+    } else run.append(icon("play"), "Kør nu");
     run.disabled ||= !agent.active;
-    if (agent.key !== "inbox") run.title = agent.key === "estimate" ? "Åbner chatten med beskeden klar" : "Åbner chatten; handlinger kræver din bekræftelse";
-    run.addEventListener("click", () => runAgent(agent, run));
+    run.title = "Kører hele pipelinen nu, inkl. opfølgning";
+    run.addEventListener("click", () => runSales(run));
     const history = el("button", "button secondary small", "Se historik");
     history.type = "button";
-    history.addEventListener("click", () => showHistory(agent.key));
+    history.addEventListener("click", showHistory);
     actions.append(run, history);
+    if (!agent.active) {
+      const connect = el("a", "button secondary small");
+      connect.href = "/settings#connections";
+      connect.append(icon("plug"), "Forbind Outlook");
+      actions.append(connect);
+    }
+    card.append(actions);
+    return card;
+  }
+
+  function estimateCard(agent) {
+    const card = el("article", "agent-card estimate-card");
+    const head = el("div", "agent-card-head");
+    const tile = el("span", "agent-icon");
+    tile.append(icon("calculator"));
+    head.append(tile, el("h4", "agent-name", AGENT_NAMES.estimate));
+    card.append(head, el("p", "agent-desc", `Brug chatten til at få prisestimater ud fra jeres prisregler og tidligere sager. Skriv fx "${ESTIMATE_EXAMPLE}"`));
+    if (agent?.reason) card.append(el("p", "agent-reason", agent.reason));
+    const actions = el("div", "agent-actions");
+    const ask = el("button", "button secondary small");
+    ask.type = "button";
+    ask.append(icon("message-square"), "Prøv i chatten");
+    ask.addEventListener("click", () => ChatApp.draftInChat(ESTIMATE_EXAMPLE));
+    actions.append(ask);
     card.append(actions);
     return card;
   }
 
   function renderAgents() {
     if (state.error) {
-      grid.replaceChildren(emptyState({ icon: "triangle-alert", title: "Agenterne kunne ikke hentes", text: state.error, action: { label: "Prøv igen", icon: "rotate-cw", onClick: () => load() } }));
+      salesBox.replaceChildren(emptyState({ icon: "triangle-alert", title: "Agenterne kunne ikke hentes", text: state.error, action: { label: "Prøv igen", icon: "rotate-cw", onClick: () => load() } }));
+      estimateBox.replaceChildren();
       return renderIcons();
     }
     if (!state.agents) {
-      grid.setAttribute("aria-busy", "true");
-      return grid.replaceChildren(
-        ...[1, 2, 3, 4].map(() => {
-          const card = el("div", "agent-card skeleton-card");
-          card.setAttribute("aria-hidden", "true");
-          card.append(el("span", "skeleton skeleton-circle"), el("span", "skeleton skeleton-line wide"), el("span", "skeleton skeleton-line"), el("span", "skeleton skeleton-line short"));
-          return card;
-        }),
-      );
+      salesBox.setAttribute("aria-busy", "true");
+      const card = el("div", "agent-card skeleton-card");
+      card.setAttribute("aria-hidden", "true");
+      card.append(el("span", "skeleton skeleton-circle"), el("span", "skeleton skeleton-line wide"), el("span", "skeleton skeleton-line"), el("span", "skeleton skeleton-line short"));
+      return salesBox.replaceChildren(card);
     }
-    grid.removeAttribute("aria-busy");
-    // Ingen agent er sat op: én samlet forklaring i stedet for fire inaktive kort.
-    if (!state.agents.length || state.agents.every((a) => !a.active)) {
-      grid.replaceChildren(
-        emptyState({
-          icon: "bot",
-          title: "Ingen agenter er sat op endnu",
-          text: "Forbind Outlook, så kan agenterne scanne indbakken, sende tilbud og følge op. Estimering kræver prisregler eller afsluttede projekter.",
-          action: { label: "Forbind Outlook", icon: "plug", onClick: () => (window.location.href = "/settings#connections") },
-        }),
-      );
-      return renderIcons();
-    }
-    grid.replaceChildren(...state.agents.filter((a) => AGENT_DEFINITIONS[a.key]).map(agentCard));
+    salesBox.removeAttribute("aria-busy");
+    const byKey = Object.fromEntries(state.agents.map((a) => [a.key, a]));
+    salesBox.replaceChildren(byKey.sales ? salesCard(byKey.sales) : "");
+    estimateBox.replaceChildren(estimateCard(byKey.estimate));
     renderIcons();
   }
 
   // ---------- Aktivitetslog ----------
 
   function renderFilters() {
-    const options = [["all", "Alle"], ...Object.entries(AGENT_DEFINITIONS).map(([key, def]) => [key, def.short])];
+    // Kun de slags, der er aktivitet for, får en chip.
+    const present = new Set((state.activity ?? []).map((e) => e.kind));
+    const options = [["all", "Alle"], ...Object.entries(ACTIVITY_KINDS).filter(([key]) => present.has(key) || state.filter === key).map(([key, def]) => [key, def.label])];
     filters.replaceChildren(
       ...options.map(([key, label]) => {
         const chip = el("button", "agent-filter", label);
@@ -421,13 +460,13 @@ function initActions(section) {
   }
 
   function logRow(entry) {
-    const def = AGENT_DEFINITIONS[entry.agent];
+    const kind = ACTIVITY_KINDS[entry.kind] || ACTIVITY_KINDS.scan;
     const row = el("li", entry.ok ? "agent-log-row" : "agent-log-row error");
     const marker = el("span", "agent-log-icon");
-    marker.append(icon(def.icon));
+    marker.append(icon(kind.icon));
     const body = el("div", "agent-log-text");
     const title = el("p", "agent-log-title");
-    title.append(el("span", "agent-log-agent", def.name), entry.title);
+    title.append(el("span", "agent-log-agent", AGENT_NAMES[entry.agent] || ""), entry.title);
     body.append(title);
     const meta = el("p", "agent-log-meta");
     if (entry.detail) meta.append(el("span", "", entry.detail));
@@ -452,15 +491,14 @@ function initActions(section) {
       list.append(...skeletons(4, "li"));
       return logBody.replaceChildren(list);
     }
-    const entries = state.filter === "all" ? state.activity : state.activity.filter((e) => e.agent === state.filter);
+    const entries = state.filter === "all" ? state.activity : state.activity.filter((e) => e.kind === state.filter);
     if (!entries.length) {
-      const name = state.filter === "all" ? null : AGENT_DEFINITIONS[state.filter].name;
       logBody.replaceChildren(
         emptyState({
           compact: true,
           icon: "history",
-          title: name ? `${name}en har ingen aktivitet endnu` : "Ingen aktivitet endnu",
-          text: "Her ser du, hvad agenterne har lavet de seneste 90 dage: scanninger, tilbud, opfølgninger og estimater.",
+          title: state.filter === "all" ? "Ingen aktivitet endnu" : `Ingen aktivitet under ${ACTIVITY_KINDS[state.filter].label.toLowerCase()}`,
+          text: "Her ser du, hvad agenterne har lavet de seneste 90 dage: kørsler, tilbud, svar, opfølgninger, statusopdateringer og estimater.",
         }),
       );
       return renderIcons();
