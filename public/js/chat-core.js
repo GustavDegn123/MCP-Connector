@@ -4,7 +4,7 @@
 import { addFileCard, clearAttachment, renderAttachment, uploadFile } from "./chat-upload.js";
 import { $, app, form, input, messagesEl, mobileQuery, scroller, sendButton, state } from "./chat-state.js";
 import { createTurn, streamInto } from "./chat-stream.js";
-import { askInChat, blockedWhileBusy, closeSearch, draftInChat, loadConversations, newConversation, openArtifactInChat, openConversation, search, setUrl, uploadInChat } from "./chat-history.js";
+import { askInChat, blockedWhileBusy, closeSearch, draftInChat, loadConversations, newConversation, openArtifactInChat, openConversation, search, setUrl } from "./chat-history.js";
 import { refreshOverview, renderOverview, welcomeText } from "./chat-overview.js";
 function escapeHtml(text) {
   return String(text)
@@ -888,4 +888,4 @@ if (startQuestion && !startId) send(startQuestion);
 else if (!opensConversation) refreshOverview();
 
 // Det, de klassiske scripts (Projekter, Agenter, Rapporter, Dokumenter, Præsentationer) bruger fra chatten.
-window.ChatApp = Object.freeze({ askInChat, draftInChat, openArtifactInChat, uploadInChat });
+window.ChatApp = Object.freeze({ askInChat, draftInChat, openArtifactInChat });

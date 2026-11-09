@@ -1,6 +1,6 @@
-// Dokumenter-modulet: en dedikeret søgeside på tværs af brugerens forbundne systemer.
-// Søgningen kører via /api/search (samme søgning som search_everywhere-toolet i chatten).
-// "Seneste dokumenter" er mock-data til demoen. navigation.js kalder initDocuments(section) første gang modulet vises.
+// Dokumenter-modulet: organisationens uploadede dokumenter (/api/documents, DocumentUi i document-ui.js) med upload,
+// filtre og projekt-kobling, og under dem en søgning på tværs af de forbundne systemer via /api/search (samme søgning
+// som search_everywhere-toolet i chatten). navigation.js kalder initDocuments(section) første gang modulet vises.
 
 const DOCUMENT_ICONS = {
   file: "file-text",
@@ -40,7 +40,22 @@ function initDocuments(section) {
     <div class="module-scroll documents-page">
       <div class="doc-hero">
         <h2 class="doc-title">Dokumenter</h2>
-        <p class="doc-subtitle">Søg på tværs af filer, mails, kontrakter og systemer</p>
+        <p class="doc-subtitle">Upload billeder fra opgaver, kontrakter og andet projektmateriale</p>
+        <div class="doc-upload"></div>
+      </div>
+      <section class="doc-library" aria-labelledby="doc-library-title">
+        <div class="doc-section-head">
+          <h3 class="doc-section-title" id="doc-library-title">Dine dokumenter</h3>
+          <div class="doc-filters">
+            <select class="doc-filter-kind" aria-label="Filtrér på filtype"><option value="">Alle typer</option></select>
+            <select class="doc-filter-project" aria-label="Filtrér på projekt"><option value="">Alle projekter</option><option value="none">Uden projekt</option></select>
+          </div>
+        </div>
+        <div class="doc-library-body" aria-live="polite"></div>
+      </section>
+      <section class="doc-search-section" aria-labelledby="doc-search-title">
+        <h3 class="doc-section-title" id="doc-search-title">Søg i forbundne systemer</h3>
+        <p class="doc-search-hint">Find filer, mails og kontrakter i Outlook, Google, e-conomic og Slack.</p>
         <form class="doc-search" role="search">
           <i data-lucide="search" class="doc-search-icon" aria-hidden="true"></i>
           <input type="search" name="q" placeholder="Søg i alle systemer..." aria-label="Søg i alle systemer" autocomplete="off" enterkeyhint="search" maxlength="200">
@@ -48,8 +63,8 @@ function initDocuments(section) {
           <button type="submit" class="doc-search-submit">Søg</button>
         </form>
         <div class="doc-sources" aria-label="Systemer der søges i"></div>
-      </div>
-      <div class="doc-results" aria-live="polite"></div>
+        <div class="doc-results" aria-live="polite"></div>
+      </section>
     </div>`;
 
   const form = section.querySelector(".doc-search");
@@ -59,6 +74,115 @@ function initDocuments(section) {
   const sourcesEl = section.querySelector(".doc-sources");
   let searchController = null;
   let searchedNames = [];
+
+  // ---------- Uploadede dokumenter ----------
+
+  const libraryBody = section.querySelector(".doc-library-body");
+  const kindFilter = section.querySelector(".doc-filter-kind");
+  const projectFilter = section.querySelector(".doc-filter-project");
+  kindFilter.append(...Object.entries(DocumentUi.KINDS).map(([key, kind]) => new Option(kind.label, key)));
+  const library = { docs: null, projects: [], error: null };
+
+  const zone = DocumentUi.uploadZone({
+    onUploaded: (doc) => {
+      library.docs = [doc, ...(library.docs || [])];
+      renderLibrary();
+    },
+  });
+  section.querySelector(".doc-upload").append(zone.element);
+
+  function visibleDocs() {
+    return library.docs.filter(
+      (d) =>
+        (!kindFilter.value || d.kind === kindFilter.value) &&
+        (!projectFilter.value || (projectFilter.value === "none" ? !d.project : d.project?.id === projectFilter.value)),
+    );
+  }
+
+  function renderLibrary() {
+    if (library.error) {
+      libraryBody.replaceChildren(emptyState({ icon: "triangle-alert", title: "Dokumenterne kunne ikke hentes", text: library.error, action: { label: "Prøv igen", icon: "rotate-cw", onClick: loadLibrary } }));
+      return renderIcons();
+    }
+    if (!library.docs) {
+      const grid = el("ul", "doc-grid");
+      grid.setAttribute("aria-busy", "true");
+      for (let i = 0; i < 4; i++) {
+        const tile = el("li", "doc-tile");
+        tile.setAttribute("aria-hidden", "true");
+        const body = el("div", "doc-tile-body");
+        body.append(el("span", "skeleton skeleton-line wide"), el("span", "skeleton skeleton-line short"));
+        tile.append(el("span", "doc-thumb skeleton"), body);
+        grid.append(tile);
+      }
+      return libraryBody.replaceChildren(grid);
+    }
+    if (!library.docs.length) {
+      libraryBody.replaceChildren(
+        emptyState({
+          icon: "image-up",
+          title: "Ingen dokumenter endnu",
+          text: "Upload billeder eller filer for at komme i gang.",
+          action: { label: "Vælg filer", icon: "upload", onClick: zone.choose },
+        }),
+      );
+      return renderIcons();
+    }
+    const docs = visibleDocs();
+    if (!docs.length) {
+      libraryBody.replaceChildren(emptyState({ compact: true, icon: "filter-x", title: "Ingen dokumenter matcher filteret" }));
+      return renderIcons();
+    }
+    const grid = el("ul", "doc-grid");
+    grid.append(
+      ...docs.map((doc) =>
+        DocumentUi.card(doc, {
+          projects: library.projects,
+          onChanged: (updated) => {
+            library.docs = library.docs.map((d) => (d.id === updated.id ? updated : d));
+            renderLibrary();
+          },
+          onDeleted: (deleted) => {
+            library.docs = library.docs.filter((d) => d.id !== deleted.id);
+            renderLibrary();
+          },
+        }),
+      ),
+    );
+    libraryBody.replaceChildren(grid);
+    renderIcons();
+  }
+
+  // Projekterne bruges til dropdown og filter (alfabetisk); fejler de, kan dokumenterne stadig vises.
+  async function loadProjects() {
+    try {
+      const res = await fetch("/api/projects?sort=title&order=asc");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      library.projects = (await res.json()).projects.map((p) => ({ id: p.id, title: p.title }));
+    } catch (err) {
+      console.warn("Projekter til dokumenterne kunne ikke hentes:", err);
+      library.projects = [];
+    }
+    const selected = projectFilter.value;
+    projectFilter.replaceChildren(new Option("Alle projekter", ""), new Option("Uden projekt", "none"), ...library.projects.map((p) => new Option(p.title, p.id)));
+    projectFilter.value = [...projectFilter.options].some((o) => o.value === selected) ? selected : "";
+  }
+
+  async function loadLibrary() {
+    library.error = null;
+    if (!library.docs) renderLibrary();
+    try {
+      const [docs] = await Promise.all([DocumentUi.list(), loadProjects()]);
+      library.docs = docs;
+    } catch (err) {
+      console.warn("Dokumenter kunne ikke hentes:", err);
+      library.error = err.message || "Dokumenterne kunne ikke hentes.";
+    }
+    renderLibrary();
+  }
+
+  kindFilter.addEventListener("change", renderLibrary);
+  projectFilter.addEventListener("change", renderLibrary);
 
   // ---------- Systemer under søgefeltet ----------
 
@@ -88,18 +212,10 @@ function initDocuments(section) {
     }
   }
 
-  // ---------- Før søgning ----------
+  // ---------- Før søgning: ingen resultater at vise ----------
 
   function renderStart() {
-    results.replaceChildren(
-      emptyState({
-        icon: "file-up",
-        title: "Ingen dokumenter endnu",
-        text: "Søg ovenfor på tværs af dine forbundne systemer, eller upload et dokument i chatten, så assistenten kan læse og analysere det.",
-        action: { label: "Upload dit første dokument", icon: "upload", onClick: () => ChatApp.uploadInChat() },
-      }),
-    );
-    renderIcons();
+    results.replaceChildren();
   }
 
   // ---------- Søgning ----------
@@ -263,11 +379,11 @@ function initDocuments(section) {
   document.addEventListener("modulechange", (event) => {
     if (event.detail.module !== "documents") return;
     setTitle();
-    if (!navMobileQuery.matches) field.focus();
+    // Dokumenter uploadet fra et projekt eller fra en anden fane kommer med, når man vender tilbage.
+    loadLibrary();
   });
   setTitle();
 
   renderStart();
   loadSources();
-  if (!navMobileQuery.matches) requestAnimationFrame(() => field.focus());
 }

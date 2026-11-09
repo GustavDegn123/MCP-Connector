@@ -528,6 +528,65 @@ function initProjects(section) {
     completed: { icon: "flag", text: () => "Projektet blev afsluttet", tone: "done" },
   };
 
+  // Dokumenter koblet til projektet (DocumentUi i document-ui.js): hentes efter resten af siden, så detaljen ikke venter på dem.
+  function documentsSection(project) {
+    const body = el("div", "detail-documents");
+    const node = detailSection("Dokumenter", null, body);
+    const title = node.querySelector(".detail-section-title");
+    let docs = null;
+
+    const render = () => {
+      title.querySelector(".detail-count")?.remove();
+      if (docs) title.append(el("span", "detail-count", String(docs.length)));
+      if (!docs) {
+        const grid = el("ul", "doc-grid");
+        for (let i = 0; i < 3; i++) {
+          const tile = el("li", "doc-tile");
+          tile.setAttribute("aria-hidden", "true");
+          tile.append(el("span", "doc-thumb skeleton"));
+          grid.append(tile);
+        }
+        return list.replaceChildren(grid);
+      }
+      if (!docs.length) return list.replaceChildren(el("p", "detail-muted", "Ingen dokumenter er koblet til projektet endnu."));
+      const grid = el("ul", "doc-grid");
+      grid.append(
+        ...docs.map((doc) =>
+          DocumentUi.card(doc, {
+            onDeleted: (deleted) => {
+              docs = docs.filter((d) => d.id !== deleted.id);
+              render();
+            },
+          }),
+        ),
+      );
+      list.replaceChildren(grid);
+      renderIcons();
+    };
+
+    const list = el("div");
+    const zone = DocumentUi.uploadZone({
+      projectId: project.id,
+      compact: true,
+      onUploaded: (doc) => {
+        docs = [doc, ...(docs || [])];
+        render();
+      },
+    });
+    body.append(list, zone.element);
+    render();
+    DocumentUi.list(`?projectId=${encodeURIComponent(project.id)}`)
+      .then((loaded) => {
+        docs = loaded;
+        render();
+      })
+      .catch((err) => {
+        console.warn("Projektets dokumenter kunne ikke hentes:", err);
+        list.replaceChildren(el("p", "detail-muted", err.message || "Dokumenterne kunne ikke hentes."));
+      });
+    return node;
+  }
+
   function timelineSection(project) {
     const list = el("ol", "timeline");
     for (const event of project.timeline || []) {
@@ -614,7 +673,7 @@ function initProjects(section) {
         );
 
     const page = el("div", "project-detail fade-in");
-    page.append(...[backLink(), head, economyStrip(project), cards, quotes, invoicesSection(project), project.notes ? notesSection(project) : null, timelineSection(project)].filter(Boolean));
+    page.append(...[backLink(), head, economyStrip(project), cards, quotes, invoicesSection(project), project.notes ? notesSection(project) : null, documentsSection(project), timelineSection(project)].filter(Boolean));
     scroll.replaceChildren(page);
     renderIcons();
   }

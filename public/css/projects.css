@@ -145,6 +145,9 @@ a.info-value { color: var(--link); text-decoration: none; }
 .notes-meta { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; padding-top: 10px; border-top: 1px solid var(--border); color: var(--faint); font-size: 11.5px; }
 .notes-meta svg { width: 13px; height: 13px; }
 
+/* Dokumenter: grid og upload fra document-ui.js / documents.css */
+.detail-documents { display: grid; gap: 12px; }
+
 /* Tidslinje */
 .timeline { position: relative; margin: 0; padding: 4px 0 0; list-style: none; }
 .timeline-item { --tone: var(--accent); position: relative; display: flex; gap: 14px; padding-bottom: 18px; }

@@ -299,14 +299,6 @@ export function askInChat(text) {
   send(text);
 }
 
-// Ny samtale med filvælgeren åben, så brugeren kan uploade et dokument (fx fra Dokumenters tomme tilstand).
-// Kaldes direkte fra et klik, så browseren tillader at åbne filvælgeren.
-export function uploadInChat() {
-  if (blockedWhileBusy()) return;
-  newConversation();
-  $("file-input").click();
-}
-
 // Som askInChat, men beskeden står klar i feltet, så brugeren kan rette den og selv sende (fx fra Agenter).
 export function draftInChat(text) {
   if (blockedWhileBusy()) return;
