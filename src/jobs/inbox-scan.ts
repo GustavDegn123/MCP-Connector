@@ -181,12 +181,26 @@ async function quoteResponseData(email: EmailInput, messageId: string, ctx: Agen
   }
 }
 
+// Svar-præfikser på dansk, engelsk og tysk (Re:, SV:, AW:, VS:), også gentaget ("Re: SV: …").
+const REPLY_PREFIX = /^\s*(re|sv|aw|vs|antw)\s*:/i;
+export const isReply = (subject: string | null) => REPLY_PREFIX.test(subject ?? "");
+
 // Klassificerer og gemmer én mail; leads får også udtrukket deres detaljer. Fejler parsingen, gemmes mailen uden dem.
 async function processMessage(message: ReceivedMessage, ctx: AgentContext): Promise<Processed | null> {
   const email: EmailInput = { fromName: message.fromName, fromEmail: message.fromEmail, subject: message.subject, body: message.body };
-  const { classification } = await classifyEmail(email, ctx);
+  let { classification } = await classifyEmail(email, ctx);
   let parsedData: ParsedLead | QuoteResponse | null = null;
   let quoteId: string | null = null;
+  // Et svar ("Re: Tilbud …") fra en kunde med et sendt tilbud er et kundesvar, også hvis Claude har set det som en ny henvendelse,
+  // fx fordi kunden stiller et spørgsmål. Ellers ville svaret blive en ny sag i stedet for at blive koblet til tilbuddet.
+  if (classification !== "quote_response" && classification !== "invoice" && isReply(email.subject)) {
+    const reply = await quoteResponseData(email, message.id, ctx);
+    if (reply.quoteId) {
+      classification = "quote_response";
+      quoteId = reply.quoteId;
+      parsedData = reply.response;
+    }
+  }
   if (classification === "lead") {
     try {
       parsedData = await parseLead(email, ctx);
@@ -194,7 +208,7 @@ async function processMessage(message: ReceivedMessage, ctx: AgentContext): Prom
       logWarning(`[Inbox] Parsing af lead ${message.id} fejlede`, err);
     }
   }
-  if (classification === "quote_response") {
+  if (classification === "quote_response" && !quoteId) {
     const { quoteId: matched, response } = await quoteResponseData(email, message.id, ctx);
     quoteId = matched;
     parsedData = response;
@@ -228,7 +242,7 @@ async function processMessage(message: ReceivedMessage, ctx: AgentContext): Prom
   return { classification, quoteStatus };
 }
 
-type OrgScanResult = Omit<InboxScanSummary, "orgs">;
+export type OrgScanResult = Omit<InboxScanSummary, "orgs">;
 
 // Én organisations postkasser. Kaster aldrig; fejl tælles og står i sync-jobbet.
 export async function scanOrganization(orgId: string, userIds: string[]): Promise<OrgScanResult> {
@@ -283,10 +297,30 @@ export async function scanOrganization(orgId: string, userIds: string[]): Promis
 }
 
 let running: Promise<InboxScanSummary> | null = null;
+// Organisationer, der scannes manuelt lige nu (agent-sidens "Kør nu").
+const scanningOrgs = new Set<string>();
+
+export class NoMailboxError extends Error {}
+
+// "Kør nu" fra agent-siden: kun den ene organisations postkasser. null, hvis en scanning allerede kører (manuel eller planlagt).
+// Kaster NoMailboxError, hvis ingen i organisationen har forbundet Outlook (eller Outlook ikke er slået til).
+export async function scanOrganizationNow(orgId: string): Promise<OrgScanResult | null> {
+  if (running || scanningOrgs.has(orgId)) return null;
+  scanningOrgs.add(orgId);
+  try {
+    const userIds = (await listOutlookMailboxes()).filter((m) => m.orgId === orgId).map((m) => m.userId);
+    if (!userIds.length) throw new NoMailboxError("Ingen i organisationen har forbundet en Outlook-indbakke.");
+    const result = await scanOrganization(orgId, userIds);
+    log(`Manuel scanning af org ${orgId}: ${result.scanned} nye mails, ${result.leads} leads, ${result.failed} fejl`);
+    return result;
+  } finally {
+    scanningOrgs.delete(orgId);
+  }
+}
 
 // Alle postkasser, én organisation ad gangen. null, hvis en scanning allerede kører.
 export async function scanAllInboxes(): Promise<InboxScanSummary | null> {
-  if (running) return null;
+  if (running || scanningOrgs.size) return null;
   running = (async () => {
     const mailboxes = await listOutlookMailboxes();
     const byOrg = new Map<string, string[]>();

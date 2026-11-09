@@ -179,7 +179,7 @@ function initPresentations(section) {
     }
   }
 
-  const setTitle = () => (document.title = `Præsentationer · ${document.getElementById("brand-name").textContent}`);
+  const setTitle = () => (document.title = `Præsentationer · ${APP_NAME}`);
   document.addEventListener("modulechange", (event) => {
     if (event.detail.module !== "presentations") return;
     setTitle();

@@ -172,7 +172,7 @@ createOrg.addEventListener("submit", (event) => {
     slugEdited = false;
     await loadOrgContextOptions(organization.id);
     openOrgContext(organization.id);
-    notify(`${organization.name} er oprettet. Tilføj delte connectors under API & integrationer og invitér en org admin under Brugere.`, "success");
+    notify(`${organization.name} er oprettet. Tilføj delte connectors under API & integrationer og invitér en administrator under Brugere.`, "success");
   });
 });
 

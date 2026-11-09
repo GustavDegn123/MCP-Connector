@@ -401,7 +401,10 @@ messagesEl.addEventListener("click", (event) => {
 export function addMeta(el, { sources = [], actions = [], artifacts: refs = [] }) {
   el.querySelector(":scope > .message-meta")?.remove();
   const badges = sources.filter((s) => CONNECTOR_META[s]);
-  const buttons = actions.filter((a) => a.type === "tool_call" || (a.type === "external_link" && safeActionUrl(a.payload?.url)));
+  const isProjectId = (id) => typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id);
+  const buttons = actions.filter(
+    (a) => a.type === "tool_call" || (a.type === "external_link" && safeActionUrl(a.payload?.url)) || (a.type === "open_project" && isProjectId(a.payload?.projectId)),
+  );
   if (!badges.length && !buttons.length && !refs.length) return;
 
   const meta = document.createElement("div");
@@ -428,7 +431,14 @@ export function addMeta(el, { sources = [], actions = [], artifacts: refs = [] }
     const row = document.createElement("div");
     row.className = "quick-actions";
     for (const action of buttons) {
-      if (action.type === "external_link") {
+      if (action.type === "open_project") {
+        // Projektet åbnes i samme fane; samtalen ligger stadig i sidebaren.
+        const link = document.createElement("a");
+        link.className = "quick-action";
+        link.href = `#projects/${encodeURIComponent(action.payload.projectId)}`;
+        link.textContent = action.label;
+        row.append(link);
+      } else if (action.type === "external_link") {
         const link = document.createElement("a");
         link.className = "quick-action";
         link.href = safeActionUrl(action.payload.url);
@@ -653,10 +663,10 @@ function applyTheme(theme = {}) {
   // Præsentationernes accentfarve (titelslide og grafer, se chat.css og artifacts.js).
   if (theme.accentColor) document.documentElement.style.setProperty("--org-accent", theme.accentColor);
 
-  state.brandTitle = theme.companyName?.trim() || "G&A";
+  state.brandTitle = theme.companyName?.trim() || APP_NAME;
   $("brand-name").textContent = state.brandTitle;
   // De andre moduler sætter selv fanetitlen.
-  if (platformNav.current() === "chat") document.title = `${state.currentId ? $("title").textContent : "Chat"} · ${state.brandTitle}`;
+  if (platformNav.current() === "chat") document.title = `${state.currentId ? $("title").textContent : "Chat"} · ${APP_NAME}`;
 
   // Lille mærke i sidebaren: logoet, ellers forbogstavet i navnet.
   const mark = $("brand-mark");
@@ -702,7 +712,7 @@ fetch("/api/me")
     const isAdmin = ["platform_admin", "org_admin"].includes(data.role);
     $("admin-link").hidden = !isAdmin;
     $("admin-link").href = data.role === "platform_admin" ? "/settings#all-orgs" : "/settings#users";
-    $("admin-label").textContent = data.role === "org_admin" ? "Brugere" : "Admin";
+    $("admin-label").textContent = data.role === "org_admin" ? "Brugere" : "Administration";
 
     const orgName = data.organization?.name?.trim();
     $("user-org").textContent = orgName || "";
@@ -866,7 +876,7 @@ const RESULT_MESSAGES = {
   dinero: {
     connected: ["success", "Dinero er forbundet. Du kan nu spørge til fakturaer, kontakter, produkter og saldobalance."],
   },
-  error: { admin: ["error", "Admin-siden kræver administrator-adgang."] },
+  error: { admin: ["error", "Administrationen kræver administratoradgang."] },
 };
 const params = new URLSearchParams(window.location.search);
 for (const [param, messages] of Object.entries(RESULT_MESSAGES)) {

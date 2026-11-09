@@ -1,0 +1,47 @@
+/* Mail-rækker på projektdetaljen (mail-ui.js): klassificering, kundens svar, status og mailens tekst.
+   Bygger på tokens fra common.css og layout.css. */
+
+/* ---------- Mail-rækker ---------- */
+.mail-list { margin: 0; padding: 0; border: 1px solid var(--card-border); border-radius: 8px; background: var(--card); list-style: none; }
+.mail-row + .mail-row { border-top: 1px solid var(--border); }
+.mail-head { display: flex; gap: 16px; width: 100%; padding: 12px 14px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.mail-row.open .mail-head { background: var(--hover); }
+.mail-main { display: grid; flex: 1; gap: 3px; min-width: 0; }
+.mail-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mail-from { color: var(--text); font-size: 13px; font-weight: 500; }
+.mail-row:not(.processed) .mail-from::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 7px; border-radius: 50%; background: var(--accent); vertical-align: middle; }
+.mail-subject { overflow: hidden; color: var(--text); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.mail-summary { overflow: hidden; color: var(--muted); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.mail-project { display: inline-flex; align-items: center; gap: 4px; color: var(--link); font-size: 12px; }
+.mail-project svg { width: 12px; height: 12px; }
+.mail-side { display: grid; flex: none; justify-items: end; align-content: start; gap: 4px; }
+.mail-time { color: var(--faint); font-size: 11.5px; white-space: nowrap; }
+.mail-state { color: var(--accent-text); font-size: 11px; }
+.mail-state.done { color: var(--faint); }
+
+/* Klassificering og kundesvar: farvekodede badges ud fra platformens farver. */
+.mail-badge, .mail-response, .mail-urgency { padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 500; line-height: 16px; }
+.mail-badge { --tone: var(--faint); border: 1px solid color-mix(in srgb, var(--tone) 35%, transparent); background: color-mix(in srgb, var(--tone) 10%, transparent); color: color-mix(in srgb, var(--tone) 85%, var(--text)); }
+.mail-badge.tone-lead { --tone: var(--accent); }
+.mail-badge.tone-response { --tone: var(--warning); }
+.mail-badge.tone-invoice { --tone: var(--success); }
+.mail-response { background: var(--hover); color: var(--muted); }
+.mail-response.accepted { color: var(--success); }
+.mail-response.rejected { color: var(--danger-text); }
+.mail-response.question { color: var(--warning); }
+.mail-urgency.urgent { background: var(--danger-soft); color: var(--danger-text); }
+.mail-urgency.flexible { background: var(--hover); color: var(--muted); }
+
+.mail-body { display: grid; gap: 10px; padding: 0 14px 14px; background: var(--hover); }
+.mail-address { margin: 0; color: var(--faint); font-size: 12px; }
+.mail-preview { max-height: 260px; margin: 0; overflow: auto; padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--text); font-size: 12.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mail-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.mail-actions .button { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+.mail-actions svg { width: 14px; height: 14px; }
+
+@media (hover: hover) {
+  .mail-head:hover { background: var(--hover); }
+}
+@media (max-width: 767px) {
+  .mail-head { gap: 10px; }
+}

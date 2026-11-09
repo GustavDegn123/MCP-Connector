@@ -72,11 +72,19 @@ export interface ReceivedMessage {
 }
 
 // Til indbakke-agenten (jobs/inbox-scan.ts): mails i indbakken modtaget efter since, nyeste først, højst max.
+// Tidspunkter i Graph-filtre skrives som UTC med "Z". Databasens "+00:00" ville stå urlencoded i filteret, hvor "+" læses som
+// mellemrum, så Graph afviser tidspunktet som værende uden tidszone.
+export function graphDateTime(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) throw new Error(`Ugyldigt tidspunkt: ${value}`);
+  return date.toISOString();
+}
+
 export async function listMessagesSince(accessToken: string, since: string, max: number): Promise<ReceivedMessage[]> {
   const res = await createGraphClient(accessToken)
     .api("/me/mailFolders/Inbox/messages")
     .header("Prefer", 'outlook.body-content-type="text"')
-    .filter(`receivedDateTime gt ${since}`)
+    .filter(`receivedDateTime gt ${graphDateTime(since)}`)
     .orderby("receivedDateTime desc")
     .top(max)
     .select("id,subject,from,receivedDateTime,body")

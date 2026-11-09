@@ -105,7 +105,7 @@ const BODY_TOP = 1.55;
 const BODY_BOTTOM = 6.75;
 // Højst så mange tabelrækker pr. slide; resten fortsætter på et nyt slide med samme header.
 const ROWS_PER_SLIDE = 12;
-const DEFAULT_COMPANY = "G&A";
+const DEFAULT_COMPANY = "NAVAI";
 // Platformens standardfarver, når orgen ikke har et tema (samme regler som artifacts.js og chat.css i webvisningen).
 export const CHART_PALETTE = ["6B9E8A", "1E3A2F", "E8DCC8", "4A7A68", "2D5A47", "C4B5A0"];
 // Mørke slides: samme farver, men de lyse først; de mørkeste grønne forsvinder ellers mod baggrunden.

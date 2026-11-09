@@ -2,8 +2,13 @@ import { Router } from "express";
 import * as z from "zod/v4";
 import { requireOrg } from "../auth/session.js";
 import { getAgentOverview } from "../connectors/inbox/agent-overview.js";
-import { INBOX_CLASSIFICATIONS, listInboxItems } from "../db/inbox.js";
-import { scanAllInboxes } from "../jobs/inbox-scan.js";
+import { getAgentsPage, manualScanSummary } from "../connectors/inbox/agents.js";
+import { INBOX_CLASSIFICATIONS, listInboxItems, listInboxItemsForProject, setInboxItemProcessed } from "../db/inbox.js";
+import { getProject } from "../db/projects.js";
+import { getQuotes } from "../db/quotes.js";
+import { inboxItemViews } from "../connectors/inbox/inbox-view.js";
+import type { User } from "../db/users.js";
+import { NoMailboxError, scanAllInboxes, scanOrganizationNow } from "../jobs/inbox-scan.js";
 import { validSyncKey } from "./sync.js";
 
 export const inboxAgentRouter = Router();
@@ -46,6 +51,63 @@ inboxAgentRouter.get("/api/agents/overview", requireOrg("Agent-oversigten"), asy
   try {
     res.set("Cache-Control", "private, no-store");
     res.json(await getAgentOverview(res.locals.orgId as string));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Agent-siden: organisationens agenter med status og seneste kørsel, og en samlet aktivitetslog.
+inboxAgentRouter.get("/api/agents", requireOrg("Agenterne"), async (_req, res, next) => {
+  try {
+    res.set("Cache-Control", "private, no-store");
+    res.json(await getAgentsPage(res.locals.user as User, res.locals.orgId as string));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// "Kør nu" for indbakke-agenten: scanner kun den indloggede brugers organisation og svarer, når den er færdig.
+// 409, hvis en scanning allerede kører; 400, hvis ingen i organisationen har forbundet Outlook.
+inboxAgentRouter.post("/api/agents/inbox/run", requireOrg("Indbakke-agenten"), async (_req, res, next) => {
+  try {
+    const result = await scanOrganizationNow(res.locals.orgId as string);
+    if (!result) return void res.status(409).json({ error: "Indbakken bliver allerede scannet. Prøv igen om lidt." });
+    res.json({ ...result, summary: manualScanSummary(result) });
+  } catch (err) {
+    if (err instanceof NoMailboxError) return void res.status(400).json({ error: err.message });
+    next(err);
+  }
+});
+
+// Mails om én sag til projektdetaljen: henvendelsen, sagen blev oprettet fra, og kundesvar på dens tilbud. Nyeste først.
+inboxAgentRouter.get("/api/projects/:id/mails", requireOrg("Indbakken"), async (req, res, next) => {
+  const projectId = z.uuid().safeParse(req.params.id);
+  if (!projectId.success) return void res.status(404).json({ error: "Sagen findes ikke." });
+  try {
+    const orgId = res.locals.orgId as string;
+    if (!(await getProject(orgId, projectId.data))) return void res.status(404).json({ error: "Sagen findes ikke." });
+    const quoteIds = (await getQuotes(orgId, { projectId: projectId.data })).map((q) => q.id);
+    const items = await listInboxItemsForProject(orgId, projectId.data, quoteIds);
+    res.set("Cache-Control", "private, no-store");
+    res.json({ items: await inboxItemViews(orgId, items) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+const processedBody = z.object({ processed: z.boolean() });
+
+// Markér en mail som håndteret (eller ventende igen): afvis en henvendelse eller et kundesvar på startskærmen, eller fra projektdetaljen.
+inboxAgentRouter.patch("/api/inbox/:id", requireOrg("Indbakken"), async (req, res, next) => {
+  const id = z.uuid().safeParse(req.params.id);
+  const body = processedBody.safeParse(req.body);
+  if (!id.success) return void res.status(404).json({ error: "Mailen findes ikke." });
+  if (!body.success) return void res.status(400).json({ error: "Angiv processed: true eller false." });
+  try {
+    const orgId = res.locals.orgId as string;
+    const item = await setInboxItemProcessed(orgId, id.data, body.data.processed);
+    if (!item) return void res.status(404).json({ error: "Mailen findes ikke." });
+    res.json({ item: (await inboxItemViews(orgId, [item]))[0] });
   } catch (err) {
     next(err);
   }

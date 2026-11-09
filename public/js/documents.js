@@ -378,7 +378,7 @@ function initDocuments(section) {
   });
   clear.addEventListener("click", reset);
 
-  const setTitle = () => (document.title = `Dokumenter · ${document.getElementById("brand-name").textContent}`);
+  const setTitle = () => (document.title = `Dokumenter · ${APP_NAME}`);
   document.addEventListener("modulechange", (event) => {
     if (event.detail.module !== "documents") return;
     setTitle();

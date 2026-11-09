@@ -209,3 +209,12 @@ describe("org-isolation", () => {
     expect(await getUnprocessedItems(ORG_B)).toEqual([]);
   });
 });
+
+describe("graphDateTime", () => {
+  it("skriver databasens tidspunkter som UTC med Z, så Graph-filteret ikke får et urlencoded +", async () => {
+    const { graphDateTime } = await import("../connectors/microsoft/mail.js");
+    expect(graphDateTime("2026-11-02T18:39:07.022+00:00")).toBe("2026-11-02T18:39:07.022Z");
+    expect(graphDateTime("2026-11-02T20:39:07+02:00")).toBe("2026-11-02T18:39:07.000Z");
+    expect(() => graphDateTime("ikke en dato")).toThrow();
+  });
+});

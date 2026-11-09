@@ -99,6 +99,19 @@ export async function insertInboxItem(orgId: string, item: InboxItemData): Promi
 }
 
 // De af id'erne, der allerede er gemt (i alle organisationer, fordi outlook_message_id er unik på tværs).
+// Hvornår og som hvad organisationens mails er gemt siden et tidspunkt; agent-siden tæller dem pr. scanning.
+export async function listInboxClassificationsSince(orgId: string, since: string): Promise<{ classification: string; createdAt: string }[]> {
+  const { data, error } = await supabase()
+    .from("inbox_items")
+    .select("classification, created_at")
+    .eq("org_id", orgId)
+    .gte("created_at", since)
+    .order("created_at", { ascending: false })
+    .range(0, 999);
+  if (error) throw new Error(`Kunne ikke hente indbakke-elementer: ${error.message}`);
+  return (data ?? []).map((row: any) => ({ classification: row.classification, createdAt: row.created_at }));
+}
+
 export async function getKnownMessageIds(outlookMessageIds: string[]): Promise<Set<string>> {
   if (!outlookMessageIds.length) return new Set();
   const { data, error } = await supabase().from("inbox_items").select("outlook_message_id").in("outlook_message_id", outlookMessageIds);
@@ -140,6 +153,28 @@ export async function getInboxItemByQuote(orgId: string, quoteId: string): Promi
     .maybeSingle();
   if (error) throw new Error(`Kunne ikke hente indbakke-element: ${error.message}`);
   return data ? toItem(data) : null;
+}
+
+// Markerer elementet som håndteret (eller igen som ventende) uden at ændre koblingerne; fx et lead, der ikke skal være en sag,
+// eller et kundesvar med et spørgsmål, brugeren har besvaret. null, hvis elementet ikke findes i organisationen.
+export async function setInboxItemProcessed(orgId: string, id: string, processed: boolean): Promise<InboxItem | null> {
+  const { data, error } = await supabase().from("inbox_items").update({ processed }).eq("org_id", orgId).eq("id", id).select(COLUMNS);
+  if (error) throw new Error(`Kunne ikke opdatere indbakke-element: ${error.message}`);
+  return data?.[0] ? toItem(data[0]) : null;
+}
+
+// Mails om en sag: henvendelsen, sagen blev oprettet fra (project_id), og kundesvar på sagens tilbud (quote_id). Nyeste først.
+export async function listInboxItemsForProject(orgId: string, projectId: string, quoteIds: string[]): Promise<InboxItem[]> {
+  const queries = [supabase().from("inbox_items").select(COLUMNS).eq("org_id", orgId).eq("project_id", projectId).limit(LIST_LIMIT)];
+  if (quoteIds.length) queries.push(supabase().from("inbox_items").select(COLUMNS).eq("org_id", orgId).in("quote_id", quoteIds).limit(LIST_LIMIT));
+  const results = await Promise.all(queries);
+  const items = new Map<string, InboxItem>();
+  for (const { data, error } of results) {
+    if (error) throw new Error(`Kunne ikke hente sagens mails: ${error.message}`);
+    for (const row of data ?? []) items.set(row.id, toItem(row));
+  }
+  const time = (i: InboxItem) => i.receivedAt ?? i.createdAt;
+  return [...items.values()].sort((a, b) => time(b).localeCompare(time(a)));
 }
 
 // Markerer elementet som behandlet og kobler det evt. til den sag og det tilbud, det blev til. null, hvis det ikke findes i organisationen.

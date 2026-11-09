@@ -44,7 +44,6 @@ const ProjectUi = (() => {
 
 function initProjects(section) {
   const { el, icon, emptyState } = UiHelpers;
-  const brandName = () => document.getElementById("brand-name").textContent;
   const { dkk, number, date, percent, deviationClass } = ProjectUi;
 
   function deviationBadge(pct) {
@@ -528,6 +527,49 @@ function initProjects(section) {
     completed: { icon: "flag", text: () => "Projektet blev afsluttet", tone: "done" },
   };
 
+  // Mails om projektet (InboxUi i mail-ui.js): henvendelsen, det blev oprettet fra, og kundesvar på dets tilbud.
+  function mailsSection(project) {
+    const list = el("div");
+    const node = detailSection("Mails", null, list);
+    const title = node.querySelector(".detail-section-title");
+    let items = null;
+    const render = () => {
+      title.querySelector(".detail-count")?.remove();
+      if (items) title.append(el("span", "detail-count", String(items.length)));
+      if (!items) {
+        const skeleton = el("ul", "skeleton-list");
+        skeleton.append(...UiHelpers.skeletons(2, "li"));
+        return list.replaceChildren(skeleton);
+      }
+      if (!items.length) return list.replaceChildren(el("p", "detail-muted", "Ingen mails er koblet til projektet. Projekter, der er oprettet fra en henvendelse, viser mailen her sammen med kundens svar."));
+      const ul = el("ul", "mail-list");
+      ul.append(
+        ...items.map((item) =>
+          InboxUi.row(item, {
+            showProject: false,
+            onChanged: (updated) => {
+              items = items.map((i) => (i.id === updated.id ? updated : i));
+              render();
+            },
+          }),
+        ),
+      );
+      list.replaceChildren(ul);
+      renderIcons();
+    };
+    render();
+    InboxUi.listForProject(project.id)
+      .then((loaded) => {
+        items = loaded;
+        render();
+      })
+      .catch((err) => {
+        console.warn("Projektets mails kunne ikke hentes:", err);
+        list.replaceChildren(el("p", "detail-muted", err.message || "Mailene kunne ikke hentes."));
+      });
+    return node;
+  }
+
   // Dokumenter koblet til projektet (DocumentUi i document-ui.js): hentes efter resten af siden, så detaljen ikke venter på dem.
   function documentsSection(project) {
     const body = el("div", "detail-documents");
@@ -673,7 +715,7 @@ function initProjects(section) {
         );
 
     const page = el("div", "project-detail fade-in");
-    page.append(...[backLink(), head, economyStrip(project), cards, quotes, invoicesSection(project), project.notes ? notesSection(project) : null, documentsSection(project), timelineSection(project)].filter(Boolean));
+    page.append(...[backLink(), head, economyStrip(project), cards, quotes, invoicesSection(project), project.notes ? notesSection(project) : null, mailsSection(project), documentsSection(project), timelineSection(project)].filter(Boolean));
     scroll.replaceChildren(page);
     renderIcons();
   }
@@ -706,14 +748,17 @@ function initProjects(section) {
       if (!res.ok) throw new Error(data.error || `Projektet kunne ikke hentes (${res.status}).`);
       if (currentId() !== id) return;
       renderDetail(data);
-      document.title = `${data.title} · ${brandName()}`;
+      document.title = `${data.title} · ${APP_NAME}`;
     } catch (err) {
       console.warn("Projektet kunne ikke hentes:", err);
       if (currentId() !== id) return;
-      scroll.replaceChildren(
+      // Samme opbygning som detaljesiden, så tilbage-linket står samme sted.
+      const page = el("div", "project-detail");
+      page.append(
         backLink(),
         emptyState({ icon: "triangle-alert", title: "Projektet kunne ikke hentes", text: err.message, action: { label: "Prøv igen", icon: "rotate-cw", onClick: () => loadDetail(id) } }),
       );
+      scroll.replaceChildren(page);
       renderIcons();
     }
   }
@@ -732,7 +777,7 @@ function initProjects(section) {
       loadDetail(id);
     } else {
       renderList();
-      document.title = `Projekter · ${brandName()}`;
+      document.title = `Projekter · ${APP_NAME}`;
       // Tallene opdateres, når man vender tilbage fra et projekt eller fra chatten.
       loadProjects();
     }

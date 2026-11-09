@@ -55,6 +55,13 @@
 .overview-row-text span { overflow: hidden; color: var(--muted); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
 .overview-amount { flex: none; font-family: var(--mono); font-size: 12.5px; white-space: nowrap; }
 .overview-row .quick-action { flex: none; }
+/* Afvis en henvendelse eller et kundesvar: diskret, ved siden af handlingen. */
+.overview-dismiss { display: grid; flex: none; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--faint); cursor: pointer; }
+.overview-dismiss svg { width: 14px; height: 14px; }
+.overview-dismiss:disabled { opacity: 0.4; cursor: default; }
+@media (hover: hover) {
+  .overview-dismiss:hover { background: var(--hover); color: var(--text); }
+}
 .overview-more {
   display: block;
   margin: 0 0 8px;
@@ -105,6 +112,7 @@
   .overview-row-text { flex-basis: 100%; }
   .overview-row-text strong, .overview-row-text span { white-space: normal; overflow-wrap: anywhere; }
   .overview-row .quick-action { min-height: 44px; margin-left: auto; }
+  .overview-dismiss { width: 44px; height: 44px; }
   .overview-finance { min-height: 44px; }
 }
 

@@ -1,5 +1,8 @@
 // Delte hjælpere. Login- og OAuth-siderne bruger showNotice; chat og indstillinger resten.
 
+// Produktets navn i fanetitler og som standardnavn, når organisationen ikke har sit eget.
+const APP_NAME = "NAVAI";
+
 // Viser en besked i #notice; kind er "success" eller "error".
 function showNotice(kind, text) {
   const notice = document.getElementById("notice");

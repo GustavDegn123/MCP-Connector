@@ -1,10 +1,12 @@
 import { DEFAULT_TIME_ZONE } from "../lib/format.js";
 
 // Hurtighandlinger under et chat-svar, udledt af de tools svaret brugte og de data, de returnerede.
-// tool_call kører et tool med brugerens bekræftelse (POST /api/chat/action); external_link åbnes i et nyt vindue.
+// tool_call kører et tool med brugerens bekræftelse (POST /api/chat/action); external_link åbnes i et nyt vindue;
+// open_project åbner sagen i Projekter-modulet i samme fane.
 export type QuickAction =
   | { label: string; type: "tool_call"; payload: { tool: ActionTool; input: Record<string, unknown> } }
-  | { label: string; type: "external_link"; payload: { url: string } };
+  | { label: string; type: "external_link"; payload: { url: string } }
+  | { label: string; type: "open_project"; payload: { projectId: string } };
 
 // Kun disse tools kan startes fra en knap; de kræver alle bekræftelse i chatten.
 export const ACTION_TOOLS = ["send_payment_reminder", "send_quote_email", "send_quote_followup"] as const;
@@ -47,12 +49,32 @@ function sendQuoteAction(quoteId: unknown): QuickAction[] {
   return typeof quoteId === "string" ? [{ label: "Send tilbud", type: "tool_call", payload: { tool: "send_quote_email", input: { quote_id: quoteId } } }] : [];
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Sagen, et tool har oprettet eller arbejdet på, så man kan gå fra chatten til projektet.
+function openProjectAction(projectId: unknown): QuickAction[] {
+  return typeof projectId === "string" && UUID.test(projectId) ? [{ label: "Åbn projekt", type: "open_project", payload: { projectId } }] : [];
+}
+
 function actionsForTool(tool: string, input: Record<string, any>, data: Record<string, any> | null): QuickAction[] {
   switch (tool) {
     case "create_quote_from_lead":
-      return data && typeof data.amountExclVat === "number" && data.amountExclVat > 0 ? sendQuoteAction(data.quoteId) : [];
+      return [
+        ...(data && typeof data.amountExclVat === "number" && data.amountExclVat > 0 ? sendQuoteAction(data.quoteId) : []),
+        ...openProjectAction(data?.projectId),
+      ];
+    case "create_project":
+    case "update_project":
+      return openProjectAction(data?.project?.id);
+    case "create_quote":
+      return openProjectAction(data?.quote?.projectId);
+    case "get_project":
+      return openProjectAction(data?.id);
     case "update_quote_item":
-      return data?.quote?.status === "udkast" && data.quote.totals?.total > 0 ? sendQuoteAction(data.quote.id) : [];
+      return [
+        ...(data?.quote?.status === "udkast" && data.quote.totals?.total > 0 ? sendQuoteAction(data.quote.id) : []),
+        ...openProjectAction(data?.quote?.projectId),
+      ];
     // Én knap pr. tilbud, der mangler opfølgning (kortet viser mailen, før noget sendes).
     case "list_pending_followups":
       return (Array.isArray(data?.groups) ? data.groups : [])

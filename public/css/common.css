@@ -12,10 +12,11 @@
 /* Brandfarven defineres kun her; app-, login- og OAuth-siderne bygger deres accent-variabler på den.
    Orgens tema kan stadig overstyre --primary og --accent i chatten. */
 :root {
-  --brand: #6b9e8a;
-  --brand-hover: #5a8a77;
-  --brand-active: #4d7a6a;
-  --brand-soft: #6b9e8a1a;
+  /* NAVAI: dæmpet grafit, samme primærfarve som knapperne i appen (layout.css). */
+  --brand: #2f3237;
+  --brand-hover: #45474d;
+  --brand-active: #1f2023;
+  --brand-soft: rgba(47, 50, 55, 0.08);
 }
 
 /* App-tema for chat og indstillinger (sider med data-theme på <html>; theme-init.js sætter mørkt tema).
@@ -73,11 +74,14 @@
   --header-bg: #1c1d20;
   --header-text: #e6e6e6;
   --header-border: rgba(255, 255, 255, 0.08);
+  --primary: #d9d9d9;
+  --accent: #d9d9d9;
   --accent-base: var(--primary);
-  --accent-hover: var(--brand-hover);
-  --accent-active: var(--brand-active);
-  --accent-text: var(--brand);
-  --accent-soft: var(--brand-soft);
+  --accent-hover: #c4c5c9;
+  --accent-active: #b0b2b7;
+  --accent-text: #e6e6e6;
+  --accent-soft: rgba(255, 255, 255, 0.08);
+  --on-accent: #1c1d20;
   --bubble-ai: #222326;
   --card: #222326;
   --card-border: rgba(255, 255, 255, 0.08);

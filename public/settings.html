@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Indstillinger · G&amp;A</title>
+  <title>Indstillinger · NAVAI</title>
   <meta name="color-scheme" content="light dark">
   <meta name="robots" content="noindex">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%236b9e8a'/%3E%3Cpath d='M12 7v6M20 7v6M9 13h14v3a7 7 0 0 1-14 0zM16 23v3' stroke='white' stroke-width='2.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2327282C'/%3E%3Cpath d='M10 23V9l12 14V9' stroke='white' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <script src="/js/theme-init.js"></script>
   <link rel="stylesheet" href="/css/common.css">
   <link rel="stylesheet" href="/css/settings.css">
@@ -17,7 +17,7 @@
       <button type="button" class="icon-button menu-button" id="menu" aria-label="Vis menu" aria-controls="nav" aria-expanded="false">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
-      <a class="logo" href="/chat" id="brand-link"><span id="brand-name">G&amp;A</span></a>
+      <a class="logo" href="/chat" id="brand-link"><span id="brand-name">NAVAI</span></a>
       <span class="topbar-title">Indstillinger</span>
       <span class="topbar-spacer"></span>
       <a class="back-link" href="/chat">
@@ -215,7 +215,7 @@
               <p class="hint">Tilpas chatten for organisationen. Tomme felter bruger standardtemaet.</p>
               <form id="org-theme" class="branding-layout" novalidate>
                 <div class="branding-fields">
-                  <label class="field">Firmanavn<input name="companyName" maxlength="200" autocomplete="off" placeholder="G&amp;A"></label>
+                  <label class="field">Firmanavn<input name="companyName" maxlength="200" autocomplete="off" placeholder="NAVAI"></label>
                   <div class="field">
                     <span>Logo</span>
                     <input type="hidden" name="logoUrl">
@@ -249,7 +249,7 @@
                     <label class="field">Header tekst<input name="headerText" type="color" value="#111827"></label>
                   </div>
                   <label class="field">Velkomstbesked<textarea name="welcomeMessage" maxlength="1000" placeholder="Jeg har adgang til dine projekter, økonomi, mails og dokumenter"></textarea></label>
-                  <label class="field">Chat placeholder<input name="chatPlaceholder" maxlength="200" autocomplete="off" placeholder="Skriv en besked..."></label>
+                  <label class="field">Pladsholdertekst i chatten<input name="chatPlaceholder" maxlength="200" autocomplete="off" placeholder="Skriv en besked..."></label>
                   <h3 class="subhead">Firmaoplysninger til tilbud</h3>
                   <p class="hint">Vises i header og footer på tilbud som PDF. Tomme felter udelades.</p>
                   <label class="field">Adresse<input name="companyAddress" maxlength="300" autocomplete="off" placeholder="Industrivej 1, 8000 Aarhus C"></label>
@@ -264,8 +264,8 @@
                     <button type="submit" class="secondary">Gem tema</button>
                   </div>
                 </div>
-                <div class="theme-preview" aria-label="Live preview">
-                  <div class="theme-preview-head" id="theme-preview-head"><span>G&amp;A</span></div>
+                <div class="theme-preview" aria-label="Forhåndsvisning">
+                  <div class="theme-preview-head" id="theme-preview-head"><span>NAVAI</span></div>
                   <div class="theme-preview-body">
                     <div class="theme-preview-bubble" id="theme-preview-bubble">Hej, hvordan kan jeg hjælpe?</div>
                     <div class="theme-preview-input" id="theme-preview-input">Spørg mig om noget...</div>
@@ -304,7 +304,7 @@
                 <input name="displayName" placeholder="Navn (valgfrit)" aria-label="Navn" autocomplete="off">
                 <select name="role" aria-label="Rolle">
                   <option value="user">Bruger</option>
-                  <option value="org_admin">Org admin</option>
+                  <option value="org_admin">Administrator</option>
                 </select>
                 <button type="submit">Send invitation</button>
               </form>
@@ -342,7 +342,7 @@
         <section class="section" id="section-api" aria-labelledby="api-title" hidden>
           <header class="section-head">
             <h1 id="api-title">API &amp; integrationer</h1>
-            <p>AI-model, Anthropic API key, forbindelsen til Claude og hvilke connectors brugerne må bruge.</p>
+            <p>AI-model, Anthropic API-nøgle, forbindelsen til Claude og hvilke connectors brugerne må bruge.</p>
           </header>
           <p class="empty-state" data-needs-org>Vælg en organisation i menuen til venstre.</p>
           <div data-org-content>
@@ -357,30 +357,30 @@
 
             <section class="card" aria-labelledby="ai-config-title">
               <h2 id="ai-config-title">AI-konfiguration</h2>
-              <p class="hint" id="ai-config-hint">Tomme felter bruger platformens standard (Haiku 4.5, 4096 tokens og vores API key).</p>
+              <p class="hint" id="ai-config-hint">Tomme felter bruger platformens standard (Haiku 4.5, 4096 tokens og platformens API-nøgle).</p>
               <form id="ai-config" class="form-stack" novalidate>
                 <fieldset class="toggles">
                   <legend class="field-label">Tier</legend>
                   <label class="toggle"><input type="radio" name="tier" value="hosted"><span><strong>Hosted</strong><small>Vi administrerer</small></span></label>
-                  <label class="toggle"><input type="radio" name="tier" value="byo"><span><strong>BYO</strong><small>Kundens egen key</small></span></label>
+                  <label class="toggle"><input type="radio" name="tier" value="byo"><span><strong>BYO</strong><small>Kundens egen nøgle</small></span></label>
                 </fieldset>
                 <div class="field">
-                  <span>Anthropic API key · <strong class="mono" id="ai-key-status">Ikke sat</strong></span>
+                  <span>Anthropic API-nøgle · <strong class="mono" id="ai-key-status">Ikke sat</strong></span>
                   <div class="copy-row" data-platform-only hidden>
-                    <input name="apiKey" type="password" placeholder="sk-ant-..." aria-label="Ny API key" autocomplete="new-password">
-                    <button type="button" class="secondary" id="ai-key-update">Opdater key</button>
+                    <input name="apiKey" type="password" placeholder="sk-ant-..." aria-label="Ny API-nøgle" autocomplete="new-password">
+                    <button type="button" class="secondary" id="ai-key-update">Opdater nøgle</button>
                   </div>
-                  <small class="muted">Keyen vises aldrig i fuld længde.</small>
+                  <small class="muted">Nøglen vises aldrig i fuld længde.</small>
                 </div>
                 <label class="field">Model
                   <select name="model">
-                    <option value="">Platform default</option>
+                    <option value="">Platformens standard</option>
                     <option value="claude-haiku-4-5-20251001">Haiku 4.5 (billigst)</option>
                     <option value="claude-sonnet-5">Sonnet 5 (balanceret)</option>
                     <option value="claude-opus-5-5">Opus 5.5 (kraftigst)</option>
                   </select>
                 </label>
-                <label class="field">Max tokens<input name="maxTokens" type="number" min="1024" max="8192" step="1" placeholder="4096"></label>
+                <label class="field">Maks. tokens<input name="maxTokens" type="number" min="1024" max="8192" step="1" placeholder="4096"></label>
                 <div class="actions" data-platform-only hidden><button type="submit" class="secondary">Gem</button></div>
               </form>
             </section>
@@ -463,7 +463,7 @@
           </header>
           <section class="card" aria-labelledby="create-org-title">
             <h2 id="create-org-title">Opret organisation</h2>
-            <p class="hint">Opret orgen, tilføj delte connectors, og invitér derefter en org admin.</p>
+            <p class="hint">Opret orgen, tilføj delte connectors, og invitér derefter en administrator.</p>
             <form class="form-row org" id="create-org" novalidate>
               <label class="field">Navn<input name="name" required maxlength="200" autocomplete="off" placeholder="Firma A/S"></label>
               <label class="field">Slug<input name="slug" required maxlength="100" autocomplete="off" placeholder="firma" pattern="[a-z0-9]+(-[a-z0-9]+)*"></label>
