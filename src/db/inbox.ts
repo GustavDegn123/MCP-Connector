@@ -155,6 +155,28 @@ export async function getInboxItemByQuote(orgId: string, quoteId: string): Promi
   return data ? toItem(data) : null;
 }
 
+// Markerer elementet som håndteret (eller igen som ventende) uden at ændre koblingerne; fx et lead, der ikke skal være en sag,
+// eller et kundesvar med et spørgsmål, brugeren har besvaret. null, hvis elementet ikke findes i organisationen.
+export async function setInboxItemProcessed(orgId: string, id: string, processed: boolean): Promise<InboxItem | null> {
+  const { data, error } = await supabase().from("inbox_items").update({ processed }).eq("org_id", orgId).eq("id", id).select(COLUMNS);
+  if (error) throw new Error(`Kunne ikke opdatere indbakke-element: ${error.message}`);
+  return data?.[0] ? toItem(data[0]) : null;
+}
+
+// Mails om en sag: henvendelsen, sagen blev oprettet fra (project_id), og kundesvar på sagens tilbud (quote_id). Nyeste først.
+export async function listInboxItemsForProject(orgId: string, projectId: string, quoteIds: string[]): Promise<InboxItem[]> {
+  const queries = [supabase().from("inbox_items").select(COLUMNS).eq("org_id", orgId).eq("project_id", projectId).limit(LIST_LIMIT)];
+  if (quoteIds.length) queries.push(supabase().from("inbox_items").select(COLUMNS).eq("org_id", orgId).in("quote_id", quoteIds).limit(LIST_LIMIT));
+  const results = await Promise.all(queries);
+  const items = new Map<string, InboxItem>();
+  for (const { data, error } of results) {
+    if (error) throw new Error(`Kunne ikke hente sagens mails: ${error.message}`);
+    for (const row of data ?? []) items.set(row.id, toItem(row));
+  }
+  const time = (i: InboxItem) => i.receivedAt ?? i.createdAt;
+  return [...items.values()].sort((a, b) => time(b).localeCompare(time(a)));
+}
+
 // Markerer elementet som behandlet og kobler det evt. til den sag og det tilbud, det blev til. null, hvis det ikke findes i organisationen.
 export async function markProcessed(orgId: string, id: string, projectId?: string, quoteId?: string): Promise<InboxItem | null> {
   const patch: Record<string, unknown> = { processed: true };

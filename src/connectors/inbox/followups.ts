@@ -2,7 +2,7 @@ import * as z from "zod/v4";
 import { type InboxItem, listInboxItems } from "../../db/inbox.js";
 import { getProject, updateProject } from "../../db/projects.js";
 import { getFollowupState, getSentQuotes, markQuoteLost, MAX_FOLLOWUPS, type QuoteFollowupState, recordFollowup } from "../../db/quote-followups.js";
-import { updateQuoteStatus } from "../../db/quotes.js";
+import { getQuote, getQuotes, updateQuoteStatus } from "../../db/quotes.js";
 import { DEFAULT_TIME_ZONE } from "../../lib/format.js";
 import { errorMessage, logWarning } from "../../lib/log.js";
 import { sendMessage, sendMessageSchema } from "../microsoft/mail.js";
@@ -60,6 +60,19 @@ export async function findQuoteForResponse(orgId: string, fromEmail: string): Pr
   return null;
 }
 
+// Et afvist tilbud gør sagen tabt ("annulleret"), når sagen ikke har andre åbne tilbud og endnu ikke er sat i gang.
+// Uden det ville sagen blive stående som "tilbud sendt" under Leads. Returnerer true, hvis sagen blev markeret som tabt.
+export async function markProjectLostIfNoOpenQuotes(orgId: string, quoteId: string): Promise<boolean> {
+  const quote = await getQuote(orgId, quoteId);
+  if (!quote) return false;
+  const project = await getProject(orgId, quote.projectId);
+  if (!project || (project.status !== "ny" && project.status !== "tilbud_sendt")) return false;
+  const open = (await getQuotes(orgId, { projectId: project.id })).some((q) => q.id !== quoteId && q.status !== "afvist");
+  if (open) return false;
+  await updateProject(orgId, project.id, { status: "annulleret" });
+  return true;
+}
+
 // Accept eller afslag ændrer tilbuddets status; spørgsmål og uklare svar venter på brugeren. Kun et tilbud, der stadig er sendt,
 // ændres. Returnerer den nye status, eller null, hvis intet blev ændret.
 export async function applyQuoteResponse(orgId: string, quoteId: string, response: QuoteResponse): Promise<"accepteret" | "afvist" | null> {
@@ -73,6 +86,7 @@ export async function applyQuoteResponse(orgId: string, quoteId: string, respons
   }
   if (response.response_type === "rejected") {
     await markQuoteLost(orgId, quoteId, response.lost_reason?.trim() || null);
+    await markProjectLostIfNoOpenQuotes(orgId, quoteId);
     return "afvist";
   }
   return null;
@@ -280,9 +294,11 @@ export async function markQuoteLostTool(orgId: string, input: MarkQuoteLostInput
   const details = await markQuoteLostDetails(orgId, input);
   const state = await markQuoteLost(orgId, input.quote_id, input.reason ?? null);
   if (!state) throw new FollowupError("Tilbuddet findes ikke.");
+  const projectLost = await markProjectLostIfNoOpenQuotes(orgId, input.quote_id);
   return {
     updated: true,
-    message: `Tilbuddet til ${details.customer} er markeret som tabt.${state.lostReason ? ` Årsag: ${state.lostReason}.` : ""}`,
+    message: `Tilbuddet til ${details.customer} er markeret som tabt.${state.lostReason ? ` Årsag: ${state.lostReason}.` : ""}${projectLost ? " Sagen er også markeret som tabt." : ""}`,
+    projectLost,
     quoteId: state.id,
     status: state.status,
     lostReason: state.lostReason,

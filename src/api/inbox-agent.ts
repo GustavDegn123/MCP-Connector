@@ -3,7 +3,10 @@ import * as z from "zod/v4";
 import { requireOrg } from "../auth/session.js";
 import { getAgentOverview } from "../connectors/inbox/agent-overview.js";
 import { getAgentsPage, manualScanSummary } from "../connectors/inbox/agents.js";
-import { INBOX_CLASSIFICATIONS, listInboxItems } from "../db/inbox.js";
+import { INBOX_CLASSIFICATIONS, listInboxItems, listInboxItemsForProject, setInboxItemProcessed } from "../db/inbox.js";
+import { getProject } from "../db/projects.js";
+import { getQuotes } from "../db/quotes.js";
+import { inboxItemViews } from "../connectors/inbox/inbox-view.js";
 import type { User } from "../db/users.js";
 import { NoMailboxError, scanAllInboxes, scanOrganizationNow } from "../jobs/inbox-scan.js";
 import { validSyncKey } from "./sync.js";
@@ -72,6 +75,40 @@ inboxAgentRouter.post("/api/agents/inbox/run", requireOrg("Indbakke-agenten"), a
     res.json({ ...result, summary: manualScanSummary(result) });
   } catch (err) {
     if (err instanceof NoMailboxError) return void res.status(400).json({ error: err.message });
+    next(err);
+  }
+});
+
+// Mails om én sag til projektdetaljen: henvendelsen, sagen blev oprettet fra, og kundesvar på dens tilbud. Nyeste først.
+inboxAgentRouter.get("/api/projects/:id/mails", requireOrg("Indbakken"), async (req, res, next) => {
+  const projectId = z.uuid().safeParse(req.params.id);
+  if (!projectId.success) return void res.status(404).json({ error: "Sagen findes ikke." });
+  try {
+    const orgId = res.locals.orgId as string;
+    if (!(await getProject(orgId, projectId.data))) return void res.status(404).json({ error: "Sagen findes ikke." });
+    const quoteIds = (await getQuotes(orgId, { projectId: projectId.data })).map((q) => q.id);
+    const items = await listInboxItemsForProject(orgId, projectId.data, quoteIds);
+    res.set("Cache-Control", "private, no-store");
+    res.json({ items: await inboxItemViews(orgId, items) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+const processedBody = z.object({ processed: z.boolean() });
+
+// Markér en mail som håndteret (eller ventende igen): afvis en henvendelse eller et kundesvar på startskærmen, eller fra projektdetaljen.
+inboxAgentRouter.patch("/api/inbox/:id", requireOrg("Indbakken"), async (req, res, next) => {
+  const id = z.uuid().safeParse(req.params.id);
+  const body = processedBody.safeParse(req.body);
+  if (!id.success) return void res.status(404).json({ error: "Mailen findes ikke." });
+  if (!body.success) return void res.status(400).json({ error: "Angiv processed: true eller false." });
+  try {
+    const orgId = res.locals.orgId as string;
+    const item = await setInboxItemProcessed(orgId, id.data, body.data.processed);
+    if (!item) return void res.status(404).json({ error: "Mailen findes ikke." });
+    res.json({ item: (await inboxItemViews(orgId, [item]))[0] });
+  } catch (err) {
     next(err);
   }
 });

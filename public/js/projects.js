@@ -528,6 +528,49 @@ function initProjects(section) {
     completed: { icon: "flag", text: () => "Projektet blev afsluttet", tone: "done" },
   };
 
+  // Mails om projektet (InboxUi i mail-ui.js): henvendelsen, det blev oprettet fra, og kundesvar på dets tilbud.
+  function mailsSection(project) {
+    const list = el("div");
+    const node = detailSection("Mails", null, list);
+    const title = node.querySelector(".detail-section-title");
+    let items = null;
+    const render = () => {
+      title.querySelector(".detail-count")?.remove();
+      if (items) title.append(el("span", "detail-count", String(items.length)));
+      if (!items) {
+        const skeleton = el("ul", "skeleton-list");
+        skeleton.append(...UiHelpers.skeletons(2, "li"));
+        return list.replaceChildren(skeleton);
+      }
+      if (!items.length) return list.replaceChildren(el("p", "detail-muted", "Ingen mails er koblet til projektet. Projekter, der er oprettet fra en henvendelse, viser mailen her sammen med kundens svar."));
+      const ul = el("ul", "mail-list");
+      ul.append(
+        ...items.map((item) =>
+          InboxUi.row(item, {
+            showProject: false,
+            onChanged: (updated) => {
+              items = items.map((i) => (i.id === updated.id ? updated : i));
+              render();
+            },
+          }),
+        ),
+      );
+      list.replaceChildren(ul);
+      renderIcons();
+    };
+    render();
+    InboxUi.listForProject(project.id)
+      .then((loaded) => {
+        items = loaded;
+        render();
+      })
+      .catch((err) => {
+        console.warn("Projektets mails kunne ikke hentes:", err);
+        list.replaceChildren(el("p", "detail-muted", err.message || "Mailene kunne ikke hentes."));
+      });
+    return node;
+  }
+
   // Dokumenter koblet til projektet (DocumentUi i document-ui.js): hentes efter resten af siden, så detaljen ikke venter på dem.
   function documentsSection(project) {
     const body = el("div", "detail-documents");
@@ -673,7 +716,7 @@ function initProjects(section) {
         );
 
     const page = el("div", "project-detail fade-in");
-    page.append(...[backLink(), head, economyStrip(project), cards, quotes, invoicesSection(project), project.notes ? notesSection(project) : null, documentsSection(project), timelineSection(project)].filter(Boolean));
+    page.append(...[backLink(), head, economyStrip(project), cards, quotes, invoicesSection(project), project.notes ? notesSection(project) : null, mailsSection(project), documentsSection(project), timelineSection(project)].filter(Boolean));
     scroll.replaceChildren(page);
     renderIcons();
   }

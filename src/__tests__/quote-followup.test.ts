@@ -194,11 +194,17 @@ describe("send_quote_followup", () => {
 });
 
 describe("mark_quote_lost", () => {
-  it("sætter status til afvist og gemmer årsagen", async () => {
+  it("sætter status til afvist, gemmer årsagen og markerer sagen som tabt, når den ikke har andre åbne tilbud", async () => {
     const quoteId = seedQuote();
     const result = await markQuoteLostTool(ORG_A, { quote_id: quoteId, reason: "valgte anden leverandør" });
-    expect(result).toMatchObject({ status: "afvist", lostReason: "valgte anden leverandør", message: "Tilbuddet til Hansen Byg er markeret som tabt. Årsag: valgte anden leverandør." });
+    expect(result).toMatchObject({
+      status: "afvist",
+      lostReason: "valgte anden leverandør",
+      projectLost: true,
+      message: "Tilbuddet til Hansen Byg er markeret som tabt. Årsag: valgte anden leverandør. Sagen er også markeret som tabt.",
+    });
     expect(fake.db.rows("construction.quotes")[0]).toMatchObject({ status: "afvist", lost_reason: "valgte anden leverandør" });
+    expect(fake.db.rows("construction.projects")[0]).toMatchObject({ status: "annulleret" });
   });
 
   it("afviser et accepteret tilbud", async () => {

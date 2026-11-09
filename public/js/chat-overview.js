@@ -90,14 +90,42 @@ function identify(items, nameOf, detailOf) {
   };
 }
 
-function row(title, meta, amount, button) {
+function row(title, meta, amount, button, dismiss = null) {
   return el(
     "li",
     "overview-row",
     el("div", "overview-row-text", el("strong", null, title), meta ? el("span", null, meta) : null),
     amount === null || amount === undefined ? null : el("span", "overview-amount", kroner(amount)),
     button,
+    dismiss,
   );
+}
+
+// Afviser en mail fra indbakken (spam, et lead der ikke skal være en sag, et besvaret kundesvar): den markeres som håndteret
+// (PATCH /api/inbox/:id) og forsvinder fra oversigten. Rækken fjernes med det samme; tallene hentes igen bagefter.
+function dismissButton(id, what) {
+  const button = el("button", "overview-dismiss", icon("x"));
+  button.type = "button";
+  button.title = `Afvis ${what}`;
+  button.setAttribute("aria-label", `Afvis ${what}`);
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    try {
+      const res = await fetch(`/api/inbox/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ processed: true }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      button.closest(".overview-row")?.remove();
+    } catch (err) {
+      console.warn("Mailen kunne ikke afvises:", err);
+      button.disabled = false;
+      return;
+    }
+    refreshOverview();
+  });
+  return button;
 }
 
 function section(kind, iconName, title, data, rows, morePrompt) {
@@ -118,7 +146,7 @@ function inquiriesSection({ inquiries }) {
   const rows = inquiries.items.map((i) => {
     const type = oneLine(i.project_type);
     const meta = [type.charAt(0).toUpperCase() + type.slice(1), oneLine(i.subject)].filter(Boolean).join(" · ");
-    return row(nameOf(i), meta, null, actionButton("Opret projekt", `Opret projekt fra henvendelsen fra ${label(i)}`));
+    return row(nameOf(i), meta, null, actionButton("Opret projekt", `Opret projekt fra henvendelsen fra ${label(i)}`), dismissButton(i.id, `henvendelsen fra ${nameOf(i)}`));
   });
   return section("kind-inquiries", "mail", "Henvendelser", inquiries, rows, "Vis alle nye henvendelser");
 }
@@ -147,7 +175,7 @@ function responsesSection({ customer_responses: responses }) {
   const label = identify(responses.items, nameOf, (r) => oneLine(r.subject));
   const rows = responses.items.map((r) => {
     const meta = [RESPONSE_LABELS[r.response_type], oneLine(r.subject)].filter(Boolean).join(" · ");
-    return row(nameOf(r), meta, null, actionButton("Se svar", `Vis kundesvaret fra ${label(r)}`));
+    return row(nameOf(r), meta, null, actionButton("Se svar", `Vis kundesvaret fra ${label(r)}`), dismissButton(r.id, `kundesvaret fra ${nameOf(r)}`));
   });
   return section("kind-responses", "message-circle", "Kundesvar", responses, rows, "Hvilke kundesvar venter på mig?");
 }

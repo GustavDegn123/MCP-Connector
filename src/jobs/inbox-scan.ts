@@ -181,12 +181,26 @@ async function quoteResponseData(email: EmailInput, messageId: string, ctx: Agen
   }
 }
 
+// Svar-præfikser på dansk, engelsk og tysk (Re:, SV:, AW:, VS:), også gentaget ("Re: SV: …").
+const REPLY_PREFIX = /^\s*(re|sv|aw|vs|antw)\s*:/i;
+export const isReply = (subject: string | null) => REPLY_PREFIX.test(subject ?? "");
+
 // Klassificerer og gemmer én mail; leads får også udtrukket deres detaljer. Fejler parsingen, gemmes mailen uden dem.
 async function processMessage(message: ReceivedMessage, ctx: AgentContext): Promise<Processed | null> {
   const email: EmailInput = { fromName: message.fromName, fromEmail: message.fromEmail, subject: message.subject, body: message.body };
-  const { classification } = await classifyEmail(email, ctx);
+  let { classification } = await classifyEmail(email, ctx);
   let parsedData: ParsedLead | QuoteResponse | null = null;
   let quoteId: string | null = null;
+  // Et svar ("Re: Tilbud …") fra en kunde med et sendt tilbud er et kundesvar, også hvis Claude har set det som en ny henvendelse,
+  // fx fordi kunden stiller et spørgsmål. Ellers ville svaret blive en ny sag i stedet for at blive koblet til tilbuddet.
+  if (classification !== "quote_response" && classification !== "invoice" && isReply(email.subject)) {
+    const reply = await quoteResponseData(email, message.id, ctx);
+    if (reply.quoteId) {
+      classification = "quote_response";
+      quoteId = reply.quoteId;
+      parsedData = reply.response;
+    }
+  }
   if (classification === "lead") {
     try {
       parsedData = await parseLead(email, ctx);
@@ -194,7 +208,7 @@ async function processMessage(message: ReceivedMessage, ctx: AgentContext): Prom
       logWarning(`[Inbox] Parsing af lead ${message.id} fejlede`, err);
     }
   }
-  if (classification === "quote_response") {
+  if (classification === "quote_response" && !quoteId) {
     const { quoteId: matched, response } = await quoteResponseData(email, message.id, ctx);
     quoteId = matched;
     parsedData = response;
