@@ -11,7 +11,7 @@ vi.mock("../db/supabase.js", async (importOriginal) => ({
   syncDb: () => fake.db.client("sync"),
 }));
 
-const { listProjectOverviews } = await import("../db/project-overview.js");
+const { getProjectDetail, listProjectOverviews } = await import("../db/project-overview.js");
 const { invoicingTotals } = await import("../db/project-invoices.js");
 
 const ORG_A = "00000000-0000-0000-0000-00000000000a";
@@ -61,5 +61,31 @@ describe("listProjectOverviews", () => {
     const byTitle = Object.fromEntries(overviews.map((p) => [p.title, p]));
     expect(byTitle.Faktureret?.invoicing).toMatchObject({ invoiced: 12_500, paid: 12_500, outstanding: 0 });
     expect(byTitle.Ufaktureret?.invoicing).toBeNull();
+  });
+});
+
+describe("getProjectDetail: tidslinje", () => {
+  beforeEach(() => {
+    fake.db = new FakeDatabase();
+  });
+
+  it("samler oprettelse, tilbud, opfølgning, faktura og afslutning, nyeste først", async () => {
+    const [project] = fake.db.seed("construction.projects", [
+      { org_id: ORG_A, title: "Bad", status: "afsluttet", source: "inbox", created_at: "2026-09-01T08:00:00Z", completed_at: "2026-10-20T15:00:00Z" },
+    ]);
+    const [quote] = fake.db.seed("construction.quotes", [
+      { org_id: ORG_A, project_id: project!.id, version: 1, status: "accepteret", total_amount: 50_000, created_at: "2026-09-02T09:00:00Z", sent_at: "2026-09-02T10:00:00Z", accepted_at: "2026-09-10T12:00:00Z" },
+    ]);
+    fake.db.seed("construction.quote_followups", [{ org_id: ORG_A, quote_id: quote!.id, followup_number: 1, sent_at: "2026-09-07T09:00:00Z" }]);
+    const [invoice] = fake.db.seed("sync.invoices", [
+      { org_id: ORG_A, source: "dinero", external_id: "a1", invoice_number: "1042", amount: 62_500, status: "paid", invoice_date: "2026-10-21", paid_date: "2026-10-30" },
+    ]);
+    fake.db.seed("construction.project_invoice_links", [{ org_id: ORG_A, project_id: project!.id, invoice_id: invoice!.id, linked_by: "manual" }]);
+
+    const detail = await getProjectDetail(ORG_A, project!.id as string);
+    expect(detail?.source).toBe("inbox");
+    expect(detail?.timeline.map((e) => e.kind)).toEqual(["invoice_paid", "invoice", "completed", "quote_accepted", "followup", "quote_sent", "quote_created", "created"]);
+    expect(detail?.timeline.find((e) => e.kind === "followup")).toMatchObject({ quoteVersion: 1, followupNumber: 1 });
+    expect(detail?.invoicing).toMatchObject({ invoiced: 62_500, outstanding: 0 });
   });
 });
