@@ -11,6 +11,7 @@ type Result = { data: unknown; error: { message: string; code?: string } | null;
 const RELATIONS: Record<string, { table: string; kind: "many" | "one"; localKey: string; foreignKey: string }> = {
   "construction.quotes>quote_items": { table: "construction.quote_items", kind: "many", localKey: "id", foreignKey: "quote_id" },
   "construction.quote_items>quotes": { table: "construction.quotes", kind: "one", localKey: "quote_id", foreignKey: "id" },
+  "public.users>organizations": { table: "organizations", kind: "one", localKey: "org_id", foreignKey: "id" },
 };
 
 export class FakeDatabase {

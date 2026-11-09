@@ -5,6 +5,7 @@ import { addFileCard, clearAttachment, renderAttachment, uploadFile } from "./ch
 import { $, app, form, input, messagesEl, mobileQuery, scroller, sendButton, state } from "./chat-state.js";
 import { createTurn, streamInto } from "./chat-stream.js";
 import { askInChat, blockedWhileBusy, closeSearch, draftInChat, loadConversations, newConversation, openArtifactInChat, openConversation, search, setUrl } from "./chat-history.js";
+import { refreshOverview, renderOverview } from "./chat-overview.js";
 function escapeHtml(text) {
   return String(text)
     .replace(/&/g, "&amp;")
@@ -642,13 +643,6 @@ function renderConnectorRows(connectors, enabled) {
   set("sql", Boolean(sql.personal || sql.shared), sqlText, false);
 }
 
-function firstName(data) {
-  const name = data.displayName?.trim().split(/\s+/)[0];
-  if (name) return name;
-  const local = (data.email || "").split("@")[0].split(/[._-]/)[0];
-  return local ? local[0].toUpperCase() + local.slice(1) : "";
-}
-
 function applyTheme(theme = {}) {
   // Platformens farver er neutrale (layout.css); orgen styrer kun primærfarven (accent-bjælke og send-knap).
   if (theme.primaryColor) {
@@ -707,8 +701,11 @@ fetch("/api/me")
     $("admin-link").href = data.role === "platform_admin" ? "/settings#all-orgs" : "/settings#users";
     $("admin-label").textContent = data.role === "org_admin" ? "Brugere" : "Admin";
 
-    const name = firstName(data);
-    $("welcome-title").textContent = name ? `Hej, ${name}` : "Hej";
+    const orgName = data.organization?.name?.trim();
+    $("user-org").textContent = orgName || "";
+    $("user-org").hidden = !orgName;
+    // Hilsenen har brugerens navn, og velkomsten kan komme fra orgens tema.
+    renderOverview();
 
     const enabled = data.enabledPersonalConnectors || [];
     renderConnectors(data.connectors, enabled);
@@ -894,14 +891,18 @@ for (const [param, messages] of Object.entries(RESULT_MESSAGES)) {
 }
 
 updateWelcome();
+renderOverview();
 loadSuggestions();
 loadConversations();
 const startId = params.get("c");
-if (startId && /^[0-9a-f-]{36}$/i.test(startId)) openConversation(startId, { navigate: false });
+const opensConversation = Boolean(startId && /^[0-9a-f-]{36}$/i.test(startId));
+if (opensConversation) openConversation(startId, { navigate: false });
 else setUrl();
 // Et forslag valgt i velkomstguiden (/chat?q=…) stilles med det samme i en ny samtale.
 const startQuestion = params.get("q")?.trim().slice(0, 500);
 if (startQuestion && !startId) send(startQuestion);
+// Oversigten hører til den tomme samtale; åbnes en bestemt samtale, hentes den først ved "Ny samtale".
+else if (!opensConversation) refreshOverview();
 
 // Det, de klassiske scripts (Sager, Handlinger, Rapporter, Dokumenter, Præsentationer) bruger fra chatten.
 window.ChatApp = Object.freeze({ askInChat, draftInChat, openArtifactInChat });

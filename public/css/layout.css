@@ -1,64 +1,99 @@
-/* Platform-layoutet: sort sidebar med moduler til venstre, det aktive modul til højre (navigation.js).
-   Indlæses efter chat.css og sætter platformens neutrale standardfarver (Harvey/Legora-stil). Orgens tema styrer
-   kun logo, navn, velkomst, placeholder og --org-primary (accent-bjælken og send-knappen), se pages.ts og chat.js. */
+/* Platform-layoutet: navy sidebar med moduler til venstre, det aktive modul til højre (navigation.js).
+   Indlæses efter chat.css og sætter platformens standardfarver. Orgens tema styrer kun logo, navn, velkomst,
+   placeholder og --org-primary (accent-bjælken og send- og handlingsknapperne), se pages.ts og chat.js. */
 
 :root[data-theme] {
   --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --nav-w: 240px;
   --nav-rail-w: 60px;
-  --nav-bg: #111111;
+  --primary-navy: #0f172a;
+  --accent-blue: #2563eb;
+  --primary: var(--accent-blue);
+  --success: #059669;
+  --warning: #d97706;
+  --danger: #dc2626;
+  --nav-bg: var(--primary-navy);
   /* Accent-bjælken på det aktive modul; send- og handlingsknapper. */
-  --nav-accent: var(--org-primary, #6b9e8a);
-  --action: var(--org-primary, #111111);
+  --nav-accent: var(--org-primary, var(--accent-blue));
+  --action: var(--org-primary, var(--accent-blue));
   --on-action: #ffffff;
+  --header-bg: var(--primary-navy);
+  --header-text: #f8fafc;
+  --header-border: transparent;
+  --bubble-user: var(--accent-blue);
+  --on-bubble-user: #ffffff;
 }
 
-/* Lyst tema: varm lys grå flade, hvide kort og bobler, neutrale grå i stedet for grønne accenter. */
+/* Lyst tema: lys grå flade, hvide kort og bobler. */
 :root[data-theme="light"] {
-  --bg: #f7f7f5;
-  --sidebar: #efefec;
-  --border: #e5e5e3;
-  --text: #111111;
-  --muted: #666666;
-  --faint: #9a9a96;
-  --accent: #b5b5b0;
-  --accent-text: #111111;
-  --accent-soft: rgba(0, 0, 0, 0.04);
-  --header-bg: transparent;
-  --header-text: #111111;
-  --header-border: transparent;
-  --bubble-user: #ffffff;
-  --on-bubble-user: #111111;
+  --bg: #f8fafc;
+  --sidebar: #f1f5f9;
+  --border: #e2e8f0;
+  --text: #1e293b;
+  --muted: #64748b;
+  --faint: #94a3b8;
+  --accent: var(--accent-blue);
+  --accent-text: #1d4ed8;
+  --accent-soft: rgba(37, 99, 235, 0.08);
+  --link: #1d4ed8;
   --bubble-ai: #ffffff;
-  --bubble-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --bubble-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
   --card: #ffffff;
-  --card-border: #e5e5e3;
-  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --card-border: #e2e8f0;
+  --card-shadow: 0 1px 3px rgba(15, 23, 42, 0.07), 0 1px 2px rgba(15, 23, 42, 0.04);
   --composer-bg: #ffffff;
   --chip-bg: #ffffff;
-  --chip-border-hover: #cccccc;
-  --hover: rgba(0, 0, 0, 0.04);
-  --active: rgba(0, 0, 0, 0.06);
-  --code-bg: #efefed;
-  --table-head: #f3f3f1;
-  --focus-ring: rgba(17, 17, 17, 0.35);
-  --scroll-thumb: rgba(0, 0, 0, 0.1);
+  --chip-border-hover: #cbd5e1;
+  --hover: rgba(15, 23, 42, 0.04);
+  --active: rgba(15, 23, 42, 0.07);
+  --code-bg: #f1f5f9;
+  --table-head: #f1f5f9;
+  --danger-text: #b91c1c;
+  --focus-ring: rgba(37, 99, 235, 0.55);
+  --scroll-thumb: rgba(15, 23, 42, 0.12);
 }
-/* Mørkt tema beholder common.css' flader; kun accenterne gøres neutrale. */
+/* Mørkt tema: samme slate-familie som sidebaren. */
 :root[data-theme="dark"] {
-  --nav-bg: #0d0d0d;
-  --action: var(--org-primary, #3f3f46);
-  --accent: #52525b;
-  --accent-text: #f4f4f5;
-  --accent-soft: rgba(255, 255, 255, 0.06);
-  --bubble-user: #26272b;
-  --on-bubble-user: #f9fafb;
+  --bg: #0b1120;
+  --sidebar: #111827;
+  --border: rgba(148, 163, 184, 0.18);
+  --text: #f1f5f9;
+  --muted: #94a3b8;
+  --faint: #64748b;
+  --header-border: rgba(148, 163, 184, 0.14);
+  --accent: #60a5fa;
+  --accent-text: #93c5fd;
+  --accent-soft: rgba(96, 165, 250, 0.12);
+  --link: #93c5fd;
+  --success: #34d399;
+  --warning: #fbbf24;
+  --danger: #f87171;
+  --bubble-ai: #172033;
   --bubble-shadow: none;
-  --composer-bg: #141416;
+  --card: #172033;
+  --card-border: rgba(148, 163, 184, 0.18);
+  --composer-bg: #172033;
   --chip-bg: transparent;
-  --chip-border-hover: rgba(255, 255, 255, 0.25);
-  --focus-ring: rgba(255, 255, 255, 0.45);
-  --scroll-thumb: rgba(255, 255, 255, 0.12);
+  --chip-border-hover: rgba(148, 163, 184, 0.4);
+  --code-bg: #0f172a;
+  --table-bg: #172033;
+  --table-head: #1e293b;
+  --focus-ring: rgba(147, 197, 253, 0.6);
+  --scroll-thumb: rgba(148, 163, 184, 0.25);
+}
+
+/* Headerne er navy som sidebaren: det, der står på dem, skal være lyst. */
+.topbar, .artifact-head {
+  --muted: rgba(248, 250, 252, 0.7);
+  --hover: rgba(248, 250, 252, 0.1);
+  --active: rgba(248, 250, 252, 0.16);
+  --accent-soft: rgba(248, 250, 252, 0.1);
+  --focus-ring: rgba(248, 250, 252, 0.6);
+}
+/* Knapper med kortets baggrund i artefakt-headeren beholder den, også ved hover (teksten er mørk i lyst tema). */
+@media (hover: hover) {
+  .artifact-head .artifact-button:not(.icon-only):hover { background: var(--card); opacity: 0.88; }
 }
 
 body { font-size: 14px; line-height: 1.5; }
@@ -78,11 +113,11 @@ main, .artifact-body { scrollbar-width: thin; scrollbar-color: var(--scroll-thum
   --muted: rgba(255, 255, 255, 0.5);
   --faint: rgba(255, 255, 255, 0.4);
   --nav-label: rgba(255, 255, 255, 0.7);
-  --border: rgba(255, 255, 255, 0.06);
+  --border: rgba(148, 163, 184, 0.16);
   --hover: rgba(255, 255, 255, 0.06);
   --active: rgba(255, 255, 255, 0.1);
   --bg: rgba(255, 255, 255, 0.05);
-  --card: #1c1c1c;
+  --card: #1e293b;
   --card-border: rgba(255, 255, 255, 0.1);
   --card-shadow: none;
   --menu-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.7);
@@ -96,7 +131,7 @@ main, .artifact-body { scrollbar-width: thin; scrollbar-color: var(--scroll-thum
   flex-direction: column;
   width: var(--nav-w);
   overflow: hidden;
-  border-right: 1px solid rgba(255, 255, 255, 0.06);
+  border-right: 1px solid rgba(148, 163, 184, 0.12);
   background: var(--nav-bg);
   color: var(--text);
   transition: width 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.3s ease;
@@ -316,6 +351,9 @@ main, .artifact-body { scrollbar-width: thin; scrollbar-color: var(--scroll-thum
   color: var(--faint);
 }
 .conversation-delete svg { width: 14px; height: 14px; }
+/* Datogrupper i samtalelisten (I dag, I går, Sidste 7 dage, Ældre). */
+.conversation-group { padding: 10px 10px 4px; color: var(--faint); font-size: 11.5px; font-weight: 500; }
+.conversation-group:first-child { padding-top: 2px; }
 .list-empty { margin: 6px 10px; color: var(--faint); font-size: 12.5px; }
 
 /* Forbindelser: kompakt linje med de forbundne systemer; klik åbner den fulde liste over sidebaren. */
@@ -364,7 +402,7 @@ main, .artifact-body { scrollbar-width: thin; scrollbar-color: var(--scroll-thum
   padding: 4px 10px;
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.92);
-  color: #111111;
+  color: #0f172a;
   font-size: 12px;
   font-weight: 500;
   text-decoration: none;
@@ -404,6 +442,9 @@ button.connect-link { border: 0; font: inherit; font-size: 12px; font-weight: 50
   font-weight: 500;
 }
 .nav-foot .user-menu-button > span:not(.avatar) { opacity: 1; }
+.user-menu-text { display: grid; min-width: 0; line-height: 1.25; text-align: left; }
+.user-menu-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.user-menu-org { color: var(--faint); font-size: 11.5px; font-weight: 400; }
 .nav-foot .avatar { width: 26px; height: 26px; background: rgba(255, 255, 255, 0.12); color: #ffffff; font-size: 11px; font-weight: 600; }
 .nav-foot .user-menu-list { top: auto; right: auto; bottom: calc(100% + 6px); left: 0; min-width: 210px; border-radius: 10px; }
 .user-menu-list svg { width: 16px; height: 16px; color: var(--muted); stroke-width: 1.75; }
@@ -432,7 +473,7 @@ button.connect-link { border: 0; font: inherit; font-size: 12px; font-weight: 50
   .app.collapsed .nav-item span,
   .app.collapsed .nav-scroll,
   .app.collapsed .connections,
-  .app.collapsed .user-menu-label,
+  .app.collapsed .user-menu-text,
   .app.collapsed .settings-link { display: none; }
   .app.collapsed .nav-modules { padding: 4px 10px 14px; }
   .app.collapsed .nav-item { justify-content: center; padding: 0; }
@@ -494,5 +535,5 @@ button.connect-link { border: 0; font: inherit; font-size: 12px; font-weight: 50
   .search input { height: 38px; font-size: 16px; }
   /* common.css skjuler navnet i headerens brugermenu på mobil; i skuffen er der plads til det. */
   .nav-foot .user-menu-button { height: 44px; }
-  .nav-foot .user-menu-button > span:not(.avatar) { display: inline; }
+  .nav-foot .user-menu-button > span:not(.avatar) { display: grid; }
 }

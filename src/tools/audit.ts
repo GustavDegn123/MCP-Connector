@@ -47,6 +47,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "quote.view": "Tilbud vist",
   "quote.compare": "Tilbud sammenlignet med faktiske tal",
   "quote_item.actuals": "Registrerede faktiske tal",
+  "agent.overview": "Viste agent-oversigten",
   "sync.status": "Tjekkede sync-status",
   "sync.invoices": "Hentede synkede fakturaer",
   "sync.contacts": "Hentede synkede kontakter",

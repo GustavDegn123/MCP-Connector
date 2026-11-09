@@ -3,14 +3,25 @@
 import { clearAttachment } from "./chat-upload.js";
 import { addMessage, addMeta, autoresize, scrollToBottom, send, toast, updateWelcome } from "./chat-core.js";
 import { $, input, messagesEl, state } from "./chat-state.js";
+import { refreshOverview } from "./chat-overview.js";
 // ---------- Samtaler ----------
 
 const dayFormat = new Intl.DateTimeFormat("da-DK", { day: "numeric", month: "short" });
 const dayYearFormat = new Intl.DateTimeFormat("da-DK", { day: "numeric", month: "short", year: "numeric" });
+const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+const daysAgo = (date) => Math.round((startOfDay(new Date()) - startOfDay(date)) / 86_400_000);
+
+// Datogruppen i sidebarens samtaleliste.
+function dateGroup(value) {
+  const days = daysAgo(new Date(value));
+  if (days <= 0) return "I dag";
+  if (days === 1) return "I går";
+  return days <= 7 ? "Sidste 7 dage" : "Ældre";
+}
+
 function relativeDate(value) {
   const date = new Date(value);
-  const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const days = Math.round((startOfDay(new Date()) - startOfDay(date)) / 86_400_000);
+  const days = daysAgo(date);
   if (days <= 0) return "I dag";
   if (days === 1) return "I går";
   const format = date.getFullYear() === new Date().getFullYear() ? dayFormat : dayYearFormat;
@@ -133,8 +144,15 @@ function renderConversationList() {
   $("conversation-list").classList.remove("search-results");
   $("list-empty").textContent = "Ingen samtaler endnu.";
   const list = $("conversation-list");
+  // Listen er sorteret efter seneste aktivitet, så en ny gruppe starter, hver gang gruppen skifter.
+  let group = null;
   list.replaceChildren(
-    ...state.conversations.map((c) => {
+    ...state.conversations.flatMap((c) => {
+      const heading = [];
+      if (dateGroup(c.updatedAt) !== group) {
+        group = dateGroup(c.updatedAt);
+        heading.push(Object.assign(document.createElement("li"), { className: "conversation-group", textContent: group }));
+      }
       const li = document.createElement("li");
       li.className = c.id === state.currentId ? "conversation-item active" : "conversation-item";
 
@@ -160,7 +178,7 @@ function renderConversationList() {
       del.addEventListener("click", () => removeConversation(c));
 
       li.append(open, del);
-      return li;
+      return [...heading, li];
     }),
   );
   $("list-empty").hidden = state.conversations.length > 0;
@@ -234,6 +252,7 @@ export function newConversation() {
   renderConversationList();
   closeSidebarOnMobile();
   input.focus();
+  refreshOverview();
 }
 
 // navigate: false ved sideindlæsning, så et andet modul i URL'en (fx #reports) bliver stående.

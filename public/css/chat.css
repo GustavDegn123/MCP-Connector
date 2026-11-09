@@ -238,10 +238,14 @@ main {
   align-self: flex-start;
   /* Samme højde som tænke-indikatoren, så boblen ikke hopper, når første tekst kommer. */
   min-height: 46px;
+  border: 1px solid var(--card-border);
   border-radius: 20px 20px 20px 6px;
   background: var(--bubble-ai);
   box-shadow: var(--bubble-shadow);
 }
+/* Nye beskeder og kort toner blidt frem. */
+.message, .confirm, .file-card { animation: fade-in 0.22s ease backwards; }
+@keyframes fade-in { from { opacity: 0; transform: translateY(4px); } }
 /* Tekst der er streamet ind, men endnu ikke renderet som markdown */
 /* Blinkende cursor for enden af teksten, mens svaret streamer (sættes ind af chat.js). */
 .stream-cursor {
@@ -301,7 +305,7 @@ main {
 .md ul, .md ol { margin: 0 0 10px; padding-left: 22px; }
 .md li + li { margin-top: 3px; }
 .md hr { margin: 14px 0; border: 0; border-top: 1px solid var(--border); }
-.md a { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 30%, transparent); text-underline-offset: 2px; }
+.md a { color: var(--link, inherit); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 30%, transparent); text-underline-offset: 2px; }
 .md code {
   padding: 1px 5px;
   border-radius: 5px;
@@ -1024,6 +1028,7 @@ textarea::placeholder { color: var(--faint); }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .message, .confirm, .file-card { animation: none; }
   .dots span { animation: none; opacity: 0.7; }
   .stream-cursor { animation: none; }
   *, *::before, *::after { transition: none !important; }

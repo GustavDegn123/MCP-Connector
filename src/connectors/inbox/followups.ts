@@ -113,10 +113,13 @@ function responseEntry(item: InboxItem, customers: Map<string, string>) {
 export async function listPendingFollowups(orgId: string, now = new Date()) {
   const sent = await getSentQuotes(orgId);
   const contexts = new Map<string, QuoteMailContext>();
-  for (const state of sent) {
-    const context = await loadQuoteMailContext(orgId, state.id);
-    if (context) contexts.set(state.id, context);
-  }
+  // Samtidigt: agent-oversigten på chattens startskærm venter på svaret.
+  await Promise.all(
+    sent.map(async (state) => {
+      const context = await loadQuoteMailContext(orgId, state.id);
+      if (context) contexts.set(state.id, context);
+    }),
+  );
 
   const groups = [0, 1, 2].map((count) => ({ label: GROUP_LABELS[count]!, nextFollowup: count + 1, quotes: [] as ReturnType<typeof quoteEntry>[] }));
   const awaitingReply: (ReturnType<typeof quoteEntry> & { note: string })[] = [];
