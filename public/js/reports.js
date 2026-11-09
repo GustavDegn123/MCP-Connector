@@ -1,4 +1,4 @@
-// Rapporter-modulet: nøgletal for organisationens sager og en tabel over de seneste afsluttede sager med faktisk afvigelse.
+// Rapporter-modulet: nøgletal for organisationens projekter og en tabel over de seneste afsluttede projekter med faktisk afvigelse.
 // Data fra /api/projects, /api/projects/unbilled og /api/projects/stats; formatering og afvigelsesfarver fra ProjectUi (projects.js).
 // navigation.js kalder initReports(section) første gang modulet vises; tallene hentes igen, hver gang modulet åbnes.
 
@@ -23,11 +23,11 @@ function initReports(section) {
 
   function head() {
     const wrap = el("div", "reports-head");
-    wrap.append(el("h2", "reports-title", "Rapporter"), el("p", "reports-subtitle", "Nøgletal på tværs af dine sager"));
+    wrap.append(el("h2", "reports-title", "Rapporter"), el("p", "reports-subtitle", "Nøgletal på tværs af dine projekter"));
     return wrap;
   }
 
-  // href gør kortet til et link (fx til Sager-modulet).
+  // href gør kortet til et link (fx til Projekter-modulet).
   function kpi({ label, value, unit, note, href }) {
     const card = el(href ? "a" : "div", "kpi");
     if (href) card.href = href;
@@ -39,15 +39,15 @@ function initReports(section) {
 
   function latestTable(projects) {
     const section = el("section", "report-section");
-    section.append(el("h3", "report-h", `Seneste ${LATEST_COMPLETED} afsluttede sager`));
+    section.append(el("h3", "report-h", `Seneste ${LATEST_COMPLETED} afsluttede projekter`));
     if (!projects.length) {
-      section.append(el("p", "reports-empty", "Der er ingen afsluttede sager endnu."));
+      section.append(el("p", "reports-empty", "Der er ingen afsluttede projekter endnu."));
       return section;
     }
     const wrap = el("div", "report-table-wrap");
     const table = el("table", "report-table");
     const headRow = el("tr");
-    [["Sag"], ["Kunde"], ["Afsluttet"], ["Tilbud", 1], ["Faktisk kostpris", 1], ["Afvigelse", 1]].forEach(([label, numeric]) => headRow.append(el("th", numeric ? "num" : "", label)));
+    [["Projekt"], ["Kunde"], ["Afsluttet"], ["Tilbud", 1], ["Faktisk kostpris", 1], ["Afvigelse", 1]].forEach(([label, numeric]) => headRow.append(el("th", numeric ? "num" : "", label)));
     const thead = el("thead");
     thead.append(headRow);
     const tbody = el("tbody");
@@ -81,10 +81,10 @@ function initReports(section) {
 
   function onboarding() {
     const box = el("div", "reports-onboarding");
-    const button = el("button", "button", "Importér historiske sager i chatten");
+    const button = el("button", "button", "Importér historiske projekter i chatten");
     button.type = "button";
-    button.addEventListener("click", () => ChatApp.draftInChat("Jeg vil importere mine historiske sager fra en Excel-fil."));
-    box.append(el("p", "", "Importér dine historiske sager for at se rapporter her."), button);
+    button.addEventListener("click", () => ChatApp.draftInChat("Jeg vil importere mine historiske projekter fra en Excel-fil."));
+    box.append(el("p", "", "Importér dine historiske projekter for at se rapporter her."), button);
     return box;
   }
 
@@ -122,17 +122,17 @@ function initReports(section) {
     kpis.append(el("h3", "report-h", "Nøgletal"));
     const grid = el("div", "kpi-grid");
     grid.append(
-      kpi({ label: "Aktive sager", value: String(active.length), note: "Nye, med tilbud og i gang", href: "#projects" }),
-      kpi({ label: "Tilbudsværdi på aktive sager", value: dkk(activeValue), note: "Ekskl. moms" }),
+      kpi({ label: "Aktive projekter", value: String(active.length), note: "Nye, med tilbud og i gang", href: "#projects" }),
+      kpi({ label: "Tilbudsværdi på aktive projekter", value: dkk(activeValue), note: "Ekskl. moms" }),
       kpi({
         label: "Ufaktureret arbejde",
         value: dkk(unbilled.total),
-        note: unbilled.count === 1 ? "1 sag uden faktura" : `${unbilled.count} sager uden faktura`,
+        note: unbilled.count === 1 ? "1 projekt uden faktura" : `${unbilled.count} projekter uden faktura`,
       }),
       kpi({
         label: `Pris pr. m², ${REPORT_STATS_TYPE}`,
         value: perM2?.value != null ? dkk(perM2.value) : "–",
-        note: perM2?.basedOnProjects ? `Gennemsnit af ${perM2.basedOnProjects} afsluttede sager` : "Ingen afsluttede sager af typen endnu",
+        note: perM2?.basedOnProjects ? `Gennemsnit af ${perM2.basedOnProjects} afsluttede projekter` : "Ingen afsluttede projekter af typen endnu",
       }),
     );
     kpis.append(grid);

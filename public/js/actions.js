@@ -1,6 +1,6 @@
-// Handlinger-modulet: foreslåede handlinger, igangværende sager og afsluttede handlinger.
+// Agenter-modulet: foreslåede handlinger, igangværende projekter og afsluttede handlinger.
 // Foreslåede er faste forslag (SUGGESTED_ACTIONS); knappen åbner chatten med en forudfyldt besked, så det rigtige tool kører
-// med bekræftelse og audit-log. Igangværende er sager med status i gang (/api/projects), afsluttede kommer fra audit-loggen
+// med bekræftelse og audit-log. Igangværende er projekter med status i gang (/api/projects), afsluttede kommer fra audit-loggen
 // (/api/audit). navigation.js kalder initActions(section) første gang modulet vises; listerne hentes igen ved hvert besøg.
 
 // Foreslåede handlinger til en håndværkervirksomhed. Hver prompt kører i chatten med de systemer, brugeren har forbundet.
@@ -8,7 +8,7 @@ const SUGGESTED_ACTIONS = [
   {
     id: "unbilled",
     title: "Tjek ufaktureret arbejde",
-    description: "Find sager, der er udført eller i gang, men ikke faktureret endnu, med beløb.",
+    description: "Find projekter, der er udført eller i gang, men ikke faktureret endnu, med beløb.",
     icon: "receipt",
     category: "Fakturering",
     source: "construction",
@@ -27,13 +27,13 @@ const SUGGESTED_ACTIONS = [
   },
   {
     id: "import",
-    title: "Importér historiske sager",
-    description: "Upload et Excel-ark med tidligere sager, så tilbud kan bygge på jeres egne priser og timer.",
+    title: "Importér historiske projekter",
+    description: "Upload et Excel-ark med tidligere projekter, så tilbud kan bygge på jeres egne priser og timer.",
     icon: "upload",
-    category: "Sager",
+    category: "Projekter",
     source: "construction",
     button: "Importér",
-    prompt: "Jeg vil importere mine historiske sager fra en Excel-fil.",
+    prompt: "Jeg vil importere mine historiske projekter fra en Excel-fil.",
   },
   {
     id: "reminders",
@@ -63,17 +63,17 @@ const SUGGESTED_ACTIONS = [
     category: "Materialer",
     source: "outlook",
     button: "Lav overblik",
-    prompt: "Find ordrebekræftelser og leveringsmails fra leverandører de seneste 14 dage og lav en tabel med leverandør, materialer, sag og leveringsdato.",
+    prompt: "Find ordrebekræftelser og leveringsmails fra leverandører de seneste 14 dage og lav en tabel med leverandør, materialer, projekt og leveringsdato.",
   },
   {
     id: "week-plan",
-    title: "Planlæg ugens sager",
+    title: "Planlæg ugens projekter",
     description: "Gennemgå kalender og mails for ugen, og få en oversigt over aftaler med kunder og underentreprenører.",
     icon: "calendar-clock",
-    category: "Sagsstyring",
+    category: "Projektstyring",
     source: "outlook",
     button: "Planlæg",
-    prompt: "Gennemgå min kalender og mails for denne uge og lav en oversigt pr. sag: aftaler med kunder og underentreprenører, og hvad der mangler opfølgning.",
+    prompt: "Gennemgå min kalender og mails for denne uge og lav en oversigt pr. projekt: aftaler med kunder og underentreprenører, og hvad der mangler opfølgning.",
   },
 ];
 
@@ -93,12 +93,12 @@ function initActions(section) {
       <button type="button" class="icon-button menu-button" data-nav-toggle aria-label="Vis menu" aria-controls="sidebar" aria-expanded="false">
         <i data-lucide="menu" aria-hidden="true"></i>
       </button>
-      <h1 class="module-title">Handlinger</h1>
+      <h1 class="module-title">Agenter</h1>
     </header>
     <div class="module-scroll actions-page">
       <div class="actions-head">
-        <h2 class="actions-title">Handlinger</h2>
-        <p class="actions-subtitle">Forslag, igangværende sager og udførte handlinger</p>
+        <h2 class="actions-title">Agenter</h2>
+        <p class="actions-subtitle">Forslag, igangværende projekter og udførte handlinger</p>
       </div>
       <div class="action-board">
         <section class="action-col" aria-labelledby="col-suggested"><header><h3 id="col-suggested">Foreslåede</h3><span class="action-count"></span></header><ul class="action-list" data-list="suggested"></ul></section>
@@ -160,7 +160,7 @@ function initActions(section) {
     renderIcons();
   }
 
-  // ---------- Igangværende: sager med status i gang ----------
+  // ---------- Igangværende: projekter med status i gang ----------
 
   async function loadRunning() {
     showMessage("running", "Henter…");
@@ -168,8 +168,8 @@ function initActions(section) {
     try {
       ({ projects } = await getJson("/api/projects?status=i_gang&sort=createdAt&order=asc"));
     } catch (err) {
-      console.warn("Igangværende sager kunne ikke hentes:", err);
-      return showMessage("running", err.message || "Igangværende sager kunne ikke hentes.");
+      console.warn("Igangværende projekter kunne ikke hentes:", err);
+      return showMessage("running", err.message || "Igangværende projekter kunne ikke hentes.");
     }
     if (!projects.length) return showMessage("running", "Ingen igangværende handlinger.");
     list("running").replaceChildren(
@@ -227,7 +227,7 @@ function initActions(section) {
   // navigation.js sender modulechange lige efter init og ved hvert skift hertil.
   document.addEventListener("modulechange", (event) => {
     if (event.detail.module !== "actions") return;
-    document.title = `Handlinger · ${brandName()}`;
+    document.title = `Agenter · ${brandName()}`;
     loadRunning();
     loadCompleted();
   });

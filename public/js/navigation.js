@@ -5,8 +5,8 @@
 // Chatten ligger i siden fra start; de øvrige moduler bygger selv deres indhold (og fanetitel) første gang de vises.
 const MODULES = {
   chat: { label: "Chat" },
-  projects: { label: "Sager", init: (section) => initProjects(section) },
-  actions: { label: "Handlinger", init: (section) => initActions(section) },
+  projects: { label: "Projekter", init: (section) => initProjects(section) },
+  actions: { label: "Agenter", init: (section) => initActions(section) },
   reports: { label: "Rapporter", init: (section) => initReports(section) },
   presentations: { label: "Præsentationer", init: (section) => initPresentations(section) },
   documents: { label: "Dokumenter", init: (section) => initDocuments(section) },

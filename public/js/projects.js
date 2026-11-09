@@ -1,5 +1,5 @@
-// Sager-modulet: organisationens sager fra /api/projects med statusfiltre, søgning og sortérbar tabel, og en
-// detaljevisning pr. sag (#projects/<id>) med tilbud, linjeposter mod faktiske tal og koblede fakturaer.
+// Projekter-modulet: organisationens projekter fra /api/projects med statusfiltre, søgning og sortérbar tabel, og en
+// detaljevisning pr. projekt (#projects/<id>) med tilbud, linjeposter mod faktiske tal og koblede fakturaer.
 // navigation.js kalder initProjects(section) første gang modulet vises. ProjectUi bruges også af reports.js og actions.js.
 
 const ProjectUi = (() => {
@@ -58,7 +58,7 @@ function initProjects(section) {
       <button type="button" class="icon-button menu-button" data-nav-toggle aria-label="Vis menu" aria-controls="sidebar" aria-expanded="false">
         <i data-lucide="menu" aria-hidden="true"></i>
       </button>
-      <h1 class="module-title">Sager</h1>
+      <h1 class="module-title">Projekter</h1>
     </header>
     <div class="module-scroll projects" id="projects-scroll"></div>`;
   const scroll = section.querySelector("#projects-scroll");
@@ -66,7 +66,7 @@ function initProjects(section) {
   // ---------- Oversigt ----------
 
   const COLUMNS = [
-    { key: "title", label: "Sag" },
+    { key: "title", label: "Projekt" },
     { key: "customer", label: "Kunde" },
     { key: "type", label: "Type" },
     { key: "squareMeters", label: "m²", numeric: true },
@@ -92,18 +92,18 @@ function initProjects(section) {
   const matches = (p, term) => [p.title, p.address, p.customer?.name, p.type].some((v) => v?.toLowerCase().includes(term));
 
   function newProject() {
-    ChatApp.draftInChat("Opret en ny sag: ");
+    ChatApp.draftInChat("Opret et nyt projekt: ");
   }
 
   // Overskrift, filtre og søgning bygges én gang, så søgefeltet beholder fokus; kun tællere og tabel bygges om.
   function buildListView() {
     const head = el("div", "projects-head");
     const titles = el("div");
-    titles.append(el("h2", "reports-title", "Sager"), el("p", "reports-subtitle", "Organisationens sager, tilbud og faktiske tal"));
+    titles.append(el("h2", "reports-title", "Projekter"), el("p", "reports-subtitle", "Organisationens projekter, tilbud og faktiske tal"));
     const create = el("button", "button");
     create.type = "button";
     create.title = "Åbner chatten med beskeden klar til at sende";
-    create.append(icon("plus"), "Opret ny sag");
+    create.append(icon("plus"), "Opret nyt projekt");
     create.addEventListener("click", newProject);
     head.append(titles, create);
 
@@ -115,7 +115,7 @@ function initProjects(section) {
     const input = el("input");
     input.type = "search";
     input.placeholder = "Søg i adresse, kunde eller type";
-    input.setAttribute("aria-label", "Søg i sager");
+    input.setAttribute("aria-label", "Søg i projekter");
     input.autocomplete = "off";
     input.value = state.search;
     input.addEventListener("input", () => {
@@ -206,13 +206,13 @@ function initProjects(section) {
 
   function renderTable() {
     if (state.error) return listView.body.replaceChildren(el("p", "projects-empty", state.error));
-    if (!state.projects) return listView.body.replaceChildren(el("p", "projects-empty", "Henter sager…"));
+    if (!state.projects) return listView.body.replaceChildren(el("p", "projects-empty", "Henter projekter…"));
     if (!state.projects.length) {
       const empty = el("div", "projects-empty");
-      const button = el("button", "button secondary small", "Importér historiske sager i chatten");
+      const button = el("button", "button secondary small", "Importér historiske projekter i chatten");
       button.type = "button";
-      button.addEventListener("click", () => ChatApp.draftInChat("Jeg vil importere mine historiske sager fra en Excel-fil."));
-      empty.append(el("p", "", "Der er ingen sager endnu. Opret en sag eller importér dine historiske sager."), button);
+      button.addEventListener("click", () => ChatApp.draftInChat("Jeg vil importere mine historiske projekter fra en Excel-fil."));
+      empty.append(el("p", "", "Der er ingen projekter endnu. Opret et projekt eller importér dine historiske projekter."), button);
       return listView.body.replaceChildren(empty);
     }
     const term = state.search.toLowerCase();
@@ -230,7 +230,7 @@ function initProjects(section) {
     tbody.append(...visible.map(row));
     table.append(thead, tbody);
     wrap.append(table);
-    listView.body.replaceChildren(visible.length ? wrap : el("p", "projects-empty", "Ingen sager matcher filteret."));
+    listView.body.replaceChildren(visible.length ? wrap : el("p", "projects-empty", "Ingen projekter matcher filteret."));
     renderIcons();
   }
 
@@ -238,13 +238,13 @@ function initProjects(section) {
     try {
       const res = await fetch("/api/projects");
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || `Sagerne kunne ikke hentes (${res.status}).`);
+      if (!res.ok) throw new Error(data.error || `Projekterne kunne ikke hentes (${res.status}).`);
       state.projects = data.projects;
       state.counts = data.counts;
       state.error = null;
     } catch (err) {
-      console.warn("Sager kunne ikke hentes:", err);
-      state.error = err.message || "Sagerne kunne ikke hentes.";
+      console.warn("Projekter kunne ikke hentes:", err);
+      state.error = err.message || "Projekterne kunne ikke hentes.";
     }
     if (currentId() === null) {
       renderChips();
@@ -338,7 +338,7 @@ function initProjects(section) {
   }
 
   function invoicesTable(invoices) {
-    if (!invoices.length) return el("p", "projects-empty", "Ingen fakturaer er koblet til sagen. Bed chatten om at koble en faktura, eller kør automatisk kobling.");
+    if (!invoices.length) return el("p", "projects-empty", "Ingen fakturaer er koblet til projektet. Bed chatten om at koble en faktura, eller kør automatisk kobling.");
     const wrap = el("div", "report-table-wrap");
     const table = el("table", "report-table");
     const headRow = el("tr");
@@ -367,7 +367,7 @@ function initProjects(section) {
   function renderDetail(project) {
     const back = el("a", "report-back");
     back.href = "#projects";
-    back.append(icon("arrow-left"), "Tilbage til sager");
+    back.append(icon("arrow-left"), "Tilbage til projekter");
 
     const head = el("div", "project-detail-head");
     const titles = el("div");
@@ -377,7 +377,7 @@ function initProjects(section) {
     chat.type = "button";
     chat.append(icon("message-square"), "Åbn i chat");
     chat.addEventListener("click", () =>
-      ChatApp.draftInChat(`Jeg vil arbejde videre med sagen "${project.title}"${project.address ? ` (${project.address})` : ""}, sags-id ${project.id}. `),
+      ChatApp.draftInChat(`Jeg vil arbejde videre med projektet "${project.title}"${project.address ? ` (${project.address})` : ""}, projekt-id ${project.id}. `),
     );
     actions.append(chat);
     const representative = project.quotes.find((q) => q.isRepresentative);
@@ -400,7 +400,7 @@ function initProjects(section) {
     const quotes = el("section", "project-section");
     quotes.append(el("h3", "report-h", `Tilbud (${project.quotes.length})`));
     if (project.quotes.length) quotes.append(...project.quotes.map(quoteBlock));
-    else quotes.append(el("p", "projects-empty", "Sagen har ingen tilbud endnu."));
+    else quotes.append(el("p", "projects-empty", "Projektet har ingen tilbud endnu."));
 
     const invoices = el("section", "project-section");
     invoices.append(el("h3", "report-h", `Koblede fakturaer (${project.invoices.length})`), invoicesTable(project.invoices));
@@ -413,21 +413,21 @@ function initProjects(section) {
   }
 
   async function loadDetail(id) {
-    scroll.replaceChildren(el("p", "projects-empty", "Henter sagen…"));
+    scroll.replaceChildren(el("p", "projects-empty", "Henter projektet…"));
     try {
       const res = await fetch(`/api/projects/${encodeURIComponent(id)}`);
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || `Sagen kunne ikke hentes (${res.status}).`);
+      if (!res.ok) throw new Error(data.error || `Projektet kunne ikke hentes (${res.status}).`);
       if (currentId() !== id) return;
       renderDetail(data);
       document.title = `${data.title} · ${brandName()}`;
     } catch (err) {
-      console.warn("Sagen kunne ikke hentes:", err);
+      console.warn("Projektet kunne ikke hentes:", err);
       if (currentId() !== id) return;
       const back = el("a", "report-back");
       back.href = "#projects";
-      back.append(icon("arrow-left"), "Tilbage til sager");
-      scroll.replaceChildren(back, el("p", "projects-empty", err.message || "Sagen kunne ikke hentes."));
+      back.append(icon("arrow-left"), "Tilbage til projekter");
+      scroll.replaceChildren(back, el("p", "projects-empty", err.message || "Projektet kunne ikke hentes."));
       renderIcons();
     }
   }
@@ -446,8 +446,8 @@ function initProjects(section) {
       loadDetail(id);
     } else {
       renderList();
-      document.title = `Sager · ${brandName()}`;
-      // Tallene opdateres, når man vender tilbage fra en sag eller fra chatten.
+      document.title = `Projekter · ${brandName()}`;
+      // Tallene opdateres, når man vender tilbage fra et projekt eller fra chatten.
       loadProjects();
     }
     scroll.scrollTop = 0;

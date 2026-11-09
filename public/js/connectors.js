@@ -7,7 +7,7 @@ const CONNECTOR_META = {
   economic: { name: "e-conomic", services: "Kunder, fakturaer og varer", connectUrl: "/auth/economic/login" },
   dinero: { name: "Dinero", services: "Fakturaer, kontakter, produkter og saldobalance", connectUrl: "/auth/dinero/login" },
   sql: { name: "SQL Server" },
-  construction: { name: "Sager og tilbud" },
+  construction: { name: "Projekter og tilbud" },
   web: { name: "Web" },
   files: { name: "Uploadet fil" },
   "cross-system": { name: "Søgning på tværs" },

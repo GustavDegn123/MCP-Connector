@@ -1,4 +1,4 @@
-// Bekræftelseskort før handlinger med sideeffekter (mails, fakturaer, sager …): tekster pr. tool og selve kortet.
+// Bekræftelseskort før handlinger med sideeffekter (mails, fakturaer, projekter …): tekster pr. tool og selve kortet.
 
 import { streamInto } from "./chat-stream.js";
 import { scrollToBottom, setBusy, setInputLocked, updateWelcome } from "./chat-core.js";
@@ -19,7 +19,7 @@ function formatAmount(value) {
   return new Intl.NumberFormat("da-DK", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
 }
 
-// Sager og tilbud: beløb i DKK, tidsmål i timer, datoer som YYYY-MM-DD.
+// Projekter og tilbud: beløb i DKK, tidsmål i timer, datoer som YYYY-MM-DD.
 const formatDkk = (value) => (typeof value === "number" ? `${formatAmount(value)} kr.` : "");
 const formatHours = (value) => (typeof value === "number" ? `${new Intl.NumberFormat("da-DK", { maximumFractionDigits: 2 }).format(value)} t` : "");
 const formatDate = (value) => (value ? new Intl.DateTimeFormat("da-DK", { dateStyle: "long" }).format(new Date(`${value}T12:00:00`)) : "");
@@ -27,7 +27,7 @@ const PROJECT_STATUS_NAMES = { ny: "Ny", tilbud_sendt: "Tilbud sendt", acceptere
 const projectStatusName = (status) => PROJECT_STATUS_NAMES[status] || status || "";
 const QUOTE_STATUS_NAMES = { udkast: "Udkast", sendt: "Sendt", accepteret: "Accepteret", afvist: "Afvist" };
 const quoteStatusName = (status) => QUOTE_STATUS_NAMES[status] || status || "";
-// "Sag · tilbud v2" for kortene om tilbud og linjeposter.
+// "Projekt · tilbud v2" for kortene om tilbud og linjeposter.
 const quoteLabel = (d, version) => [d.project, version ? `tilbud v${version}` : ""].filter(Boolean).join(" · ");
 // "gammel → ny" for et felt, der ændres; tom, hvis feltet ikke ændres.
 function formatChange(field, format, empty) {
@@ -172,8 +172,8 @@ const CONFIRMATIONS = {
     note: (ok) => (ok ? "[Brugeren bekræftede bogføringen af fakturaen i e-conomic.]" : "[Brugeren annullerede bogføringen af fakturaen i e-conomic.]"),
   },
   confirm_create_project: {
-    title: "Opret denne sag?",
-    confirmLabel: "Opret sag",
+    title: "Opret dette projekt?",
+    confirmLabel: "Opret projekt",
     rows: (d) => [
       ["Titel", d.title],
       ["Kunde", d.customer],
@@ -183,21 +183,21 @@ const CONFIRMATIONS = {
       ["Deadline", formatDate(d.deadline)],
     ],
     body: (d) => d.notes || null,
-    outcome: (ok) => (ok ? "Du bekræftede oprettelsen af sagen." : "Du annullerede oprettelsen."),
-    note: (ok) => (ok ? "[Brugeren bekræftede oprettelsen af sagen.]" : "[Brugeren annullerede oprettelsen af sagen.]"),
+    outcome: (ok) => (ok ? "Du bekræftede oprettelsen af projektet." : "Du annullerede oprettelsen."),
+    note: (ok) => (ok ? "[Brugeren bekræftede oprettelsen af projektet.]" : "[Brugeren annullerede oprettelsen af projektet.]"),
   },
   confirm_update_project: {
-    title: "Opdater denne sag?",
+    title: "Opdater dette projekt?",
     confirmLabel: "Opdater",
     rows: (d) => [
-      ["Sag", d.project],
+      ["Projekt", d.project],
       ["Status", formatChange(d.status, projectStatusName, "–")],
       ["Deadline", formatChange(d.deadline, formatDate, "Ingen")],
       ["Noter", d.notes ? (d.notes.to ? "Erstattes med teksten nedenfor" : "Fjernes") : ""],
     ],
     body: (d) => d.notes?.to || null,
-    outcome: (ok) => (ok ? "Du bekræftede ændringen af sagen." : "Du annullerede ændringen."),
-    note: (ok) => (ok ? "[Brugeren bekræftede ændringen af sagen.]" : "[Brugeren annullerede ændringen af sagen.]"),
+    outcome: (ok) => (ok ? "Du bekræftede ændringen af projektet." : "Du annullerede ændringen."),
+    note: (ok) => (ok ? "[Brugeren bekræftede ændringen af projektet.]" : "[Brugeren annullerede ændringen af projektet.]"),
   },
   confirm_create_project_customer: {
     title: "Opret denne kunde?",
@@ -210,7 +210,7 @@ const CONFIRMATIONS = {
   confirm_create_quote: {
     title: "Opret dette tilbud?",
     confirmLabel: "Opret tilbud",
-    rows: (d) => [["Sag", d.project], ["Adresse", d.address], ["Timer i alt", formatHours(d.totalHours)], ["Total", formatDkk(d.total)]],
+    rows: (d) => [["Projekt", d.project], ["Adresse", d.address], ["Timer i alt", formatHours(d.totalHours)], ["Total", formatDkk(d.total)]],
     body: (d) =>
       Array.isArray(d.lines)
         ? [
@@ -226,28 +226,28 @@ const CONFIRMATIONS = {
     note: (ok) => (ok ? "[Brugeren bekræftede oprettelsen af tilbuddet.]" : "[Brugeren annullerede oprettelsen af tilbuddet.]"),
   },
   confirm_create_quote_from_lead: {
-    title: "Opret sag og tilbud fra henvendelsen?",
-    confirmLabel: "Opret sag og tilbud",
+    title: "Opret projekt og tilbud fra henvendelsen?",
+    confirmLabel: "Opret projekt og tilbud",
     rows: (d) => [
       ["Kunde", d.customerStatus ? `${d.customer} · ${d.customerStatus}` : d.customer],
       ["Kontaktperson", d.contactPerson],
       ["Email", d.email],
       ["Telefon", d.phone],
-      ["Sag", d.project],
+      ["Projekt", d.project],
       ["Projekttype", d.type],
       ["Areal", typeof d.squareMeters === "number" ? `${new Intl.NumberFormat("da-DK").format(d.squareMeters)} m²` : ""],
       ["Beløb ekskl. moms", typeof d.amount === "number" ? formatDkk(d.amount) : d.amountText],
     ],
     body: (d) => [d.description, d.notes].filter(Boolean).join("\n\n") || null,
-    outcome: (ok) => (ok ? "Du bekræftede oprettelsen af sag og tilbud." : "Du annullerede oprettelsen."),
-    note: (ok) => (ok ? "[Brugeren bekræftede oprettelsen af sag og tilbud fra henvendelsen.]" : "[Brugeren annullerede oprettelsen af sag og tilbud fra henvendelsen.]"),
+    outcome: (ok) => (ok ? "Du bekræftede oprettelsen af projekt og tilbud." : "Du annullerede oprettelsen."),
+    note: (ok) => (ok ? "[Brugeren bekræftede oprettelsen af projekt og tilbud fra henvendelsen.]" : "[Brugeren annullerede oprettelsen af projekt og tilbud fra henvendelsen.]"),
   },
   confirm_send_quote_email: {
     title: "Send tilbuddet til kunden?",
     confirmLabel: "Send tilbud",
     rows: (d) => [
       ["Kunde", d.customer],
-      ["Sag", d.project],
+      ["Projekt", d.project],
       ["Til", d.to],
       ["Emne", d.subject],
       ["Tilbudssum ekskl. moms", formatDkk(d.totalExclVat)],
@@ -264,7 +264,7 @@ const CONFIRMATIONS = {
     rows: (d) => [
       ["Opfølgning", d.followup],
       ["Kunde", d.customer],
-      ["Sag", d.project],
+      ["Projekt", d.project],
       ["Til", d.to],
       ["Emne", d.subject],
       ["Tilbudssum ekskl. moms", formatDkk(d.totalExclVat)],
@@ -279,7 +279,7 @@ const CONFIRMATIONS = {
     confirmLabel: "Markér som tabt",
     rows: (d) => [
       ["Kunde", d.customer],
-      ["Sag", d.project],
+      ["Projekt", d.project],
       ["Tilbudssum ekskl. moms", formatDkk(d.totalExclVat)],
       ["Status", d.status ? `${quoteStatusName(d.status)} → Afvist` : ""],
       ["Årsag", d.reason || "Ingen angivet"],
@@ -289,16 +289,16 @@ const CONFIRMATIONS = {
     note: (ok) => (ok ? "[Brugeren bekræftede, at tilbuddet markeres som tabt.]" : "[Brugeren annullerede markeringen af tilbuddet som tabt.]"),
   },
   confirm_import_projects: {
-    title: "Importér disse sager?",
+    title: "Importér disse projekter?",
     confirmLabel: "Importér",
     rows: (d) => [
       ["Fil", d.fileName],
-      ["Sager", typeof d.projects === "number" ? `${d.projects} (importeres som afsluttede)` : ""],
+      ["Projekter", typeof d.projects === "number" ? `${d.projects} (importeres som afsluttede)` : ""],
       ["Linjeposter", typeof d.lineItems === "number" ? String(d.lineItems) : ""],
       ["Kunder", typeof d.newCustomers === "number" ? `${d.newCustomers} nye, ${d.existingCustomers || 0} findes allerede` : ""],
       ["Kolonner", d.mapping],
       ["Sprunget over", d.skippedRows ? `${d.skippedRows} rækker uden adresse` : ""],
-      ["Bemærk", d.possibleDuplicates ? `${d.possibleDuplicates} adresser findes allerede på sager; de importeres igen` : ""],
+      ["Bemærk", d.possibleDuplicates ? `${d.possibleDuplicates} adresser findes allerede på projekter; de importeres igen` : ""],
     ],
     body: (d) =>
       [
@@ -312,14 +312,14 @@ const CONFIRMATIONS = {
         ...(Array.isArray(d.warnings) && d.warnings.length ? ["", ...d.warnings] : []),
       ].join("\n") || null,
     outcome: (ok) => (ok ? "Du bekræftede importen." : "Du annullerede importen."),
-    note: (ok) => (ok ? "[Brugeren bekræftede importen af sagerne.]" : "[Brugeren annullerede importen af sagerne.]"),
+    note: (ok) => (ok ? "[Brugeren bekræftede importen af projekterne.]" : "[Brugeren annullerede importen af projekterne.]"),
   },
   confirm_record_actuals: {
     title: "Registrér faktiske tal?",
     confirmLabel: "Registrér",
     rows: (d) => [
       ["Linjepost", d.trade ? `${d.item} (${d.trade})` : d.item],
-      ["Sag", d.quoteVersion ? `${d.project || ""} · tilbud v${d.quoteVersion}`.replace(/^ · /, "") : d.project],
+      ["Projekt", d.quoteVersion ? `${d.project || ""} · tilbud v${d.quoteVersion}`.replace(/^ · /, "") : d.project],
       ["Faktiske timer", d.hours ? `${formatChange(d.hours, formatHours, "Ikke registreret")}${typeof d.hours.estimated === "number" ? ` (estimat ${formatHours(d.hours.estimated)})` : ""}` : ""],
       [
         "Faktiske materialer",
@@ -334,7 +334,7 @@ const CONFIRMATIONS = {
     title: "Ændr tilbudsstatus?",
     confirmLabel: "Ændr status",
     rows: (d) => [
-      ["Sag", quoteLabel(d, d.version)],
+      ["Projekt", quoteLabel(d, d.version)],
       ["Adresse", d.address],
       ["Beløb", typeof d.amount === "number" ? `${formatDkk(d.amount)} ekskl. moms` : ""],
       ["Status", formatChange(d.status, quoteStatusName, "–")],
@@ -348,7 +348,7 @@ const CONFIRMATIONS = {
     confirmLabel: "Opdater",
     rows: (d) => [
       ["Linjepost", d.item],
-      ["Sag", quoteLabel(d, d.quoteVersion)],
+      ["Projekt", quoteLabel(d, d.quoteVersion)],
       ["Tekst", d.description ? "Erstattes med teksten nedenfor" : ""],
       ["Fag", formatChange(d.trade, (v) => v, "Intet")],
       ["Timer", formatChange(d.estimatedHours, formatHours, "–")],
@@ -366,7 +366,7 @@ const CONFIRMATIONS = {
     confirmLabel: "Slet linjepost",
     rows: (d) => [
       ["Linjepost", d.trade ? `${d.item} (${d.trade})` : d.item],
-      ["Sag", quoteLabel(d, d.quoteVersion)],
+      ["Projekt", quoteLabel(d, d.quoteVersion)],
       ["Linjetotal", formatDkk(d.lineTotal)],
       ["Tilbuddets total", formatChange(d.quoteTotal, formatDkk, "–")],
       ["Tilbage", typeof d.remainingItems === "number" ? `${d.remainingItems} linjeposter` : ""],
@@ -376,12 +376,12 @@ const CONFIRMATIONS = {
     note: (ok) => (ok ? "[Brugeren bekræftede sletningen af linjeposten.]" : "[Brugeren annullerede sletningen af linjeposten.]"),
   },
   confirm_link_invoice: {
-    title: "Kobl fakturaen til sagen?",
+    title: "Kobl fakturaen til projektet?",
     confirmLabel: "Kobl faktura",
     rows: (d) => [
-      ["Sag", d.project],
+      ["Projekt", d.project],
       ["Adresse", d.address],
-      ["Sagens kunde", d.projectCustomer],
+      ["Projektets kunde", d.projectCustomer],
       ["Faktura", d.invoice?.number ? `Nr. ${d.invoice.number}` : ""],
       ["Fakturaens kunde", d.invoice?.customer],
       ["Beløb", typeof d.invoice?.amountInclVat === "number" ? `${formatDkk(d.invoice.amountInclVat)} inkl. moms` : ""],
@@ -389,14 +389,14 @@ const CONFIRMATIONS = {
     ],
     body: () => null,
     outcome: (ok) => (ok ? "Du bekræftede koblingen." : "Du annullerede koblingen."),
-    note: (ok) => (ok ? "[Brugeren bekræftede koblingen af fakturaen til sagen.]" : "[Brugeren annullerede koblingen af fakturaen til sagen.]"),
+    note: (ok) => (ok ? "[Brugeren bekræftede koblingen af fakturaen til projektet.]" : "[Brugeren annullerede koblingen af fakturaen til projektet.]"),
   },
   confirm_auto_link_invoices: {
-    title: "Kobl fakturaer til sager?",
+    title: "Kobl fakturaer til projekter?",
     confirmLabel: "Kobl fakturaer",
     rows: (d) => [
       ["Koblinger", Array.isArray(d.links) ? String(d.links.length) : ""],
-      ["Springes over", Array.isArray(d.ambiguousCustomers) && d.ambiguousCustomers.length ? `${d.ambiguousCustomers.join(", ")} (flere ufakturerede sager)` : ""],
+      ["Springes over", Array.isArray(d.ambiguousCustomers) && d.ambiguousCustomers.length ? `${d.ambiguousCustomers.join(", ")} (flere ufakturerede projekter)` : ""],
     ],
     body: (d) =>
       Array.isArray(d.links)
@@ -409,7 +409,7 @@ const CONFIRMATIONS = {
             .join("\n") || null
         : null,
     outcome: (ok) => (ok ? "Du bekræftede den automatiske kobling." : "Du annullerede koblingen."),
-    note: (ok) => (ok ? "[Brugeren bekræftede den automatiske kobling af fakturaer til sager.]" : "[Brugeren annullerede den automatiske kobling af fakturaer.]"),
+    note: (ok) => (ok ? "[Brugeren bekræftede den automatiske kobling af fakturaer til projekter.]" : "[Brugeren annullerede den automatiske kobling af fakturaer.]"),
   },
 };
 // Google-handlingerne har samme felter som Microsoft-modstykkerne; kun overskrift og note er anderledes.

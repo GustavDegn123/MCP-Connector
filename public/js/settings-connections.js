@@ -75,24 +75,6 @@ function renderConnections() {
     );
   });
 
-  const sql = c.sql || {};
-  cards.push(
-    el(
-      "div",
-      { className: sql.personal || sql.shared ? "connection-card connected" : "connection-card" },
-      el("span", { className: "connection-icon" }, connectorIcon("sql", 22)),
-      el(
-        "div",
-        { className: "connection-info" },
-        el("strong", { textContent: "SQL Server" }),
-        el("small", { textContent: "Sættes op af en administrator" }),
-        el("span", {
-          className: sql.personal || sql.shared ? "connection-state on" : "connection-state",
-          textContent: sql.shared ? `${sql.sharedName || "SQL Server"} · Delt af din organisation` : sql.personal ? "Personlig forbindelse" : "Ikke sat op",
-        }),
-      ),
-    ),
-  );
   $("connection-list").replaceChildren(...cards);
 }
 

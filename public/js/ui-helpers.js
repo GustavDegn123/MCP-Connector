@@ -1,4 +1,4 @@
-// Fælles DOM-hjælpere til platformens moduler (Sager, Handlinger, Rapporter, Præsentationer, Dokumenter, artefakter).
+// Fælles DOM-hjælpere til platformens moduler (Projekter, Agenter, Rapporter, Præsentationer, Dokumenter, artefakter).
 // Ét navnerum, så modulerne ikke deler løse globale navne: const { el, icon } = UiHelpers;
 
 const UiHelpers = Object.freeze({

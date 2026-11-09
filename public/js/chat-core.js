@@ -1,5 +1,5 @@
 // Chattens kerne: markdown, beskedbobler og deres handlinger, afsendelse af beskeder, tema, forbindelser og opstart.
-// Indgangsmodul (chat.html); udstiller det, andre moduler (Sager, Handlinger, Dokumenter …) bruger, som window.ChatApp.
+// Indgangsmodul (chat.html); udstiller det, andre moduler (Projekter, Agenter, Dokumenter …) bruger, som window.ChatApp.
 
 import { addFileCard, clearAttachment, renderAttachment, uploadFile } from "./chat-upload.js";
 import { $, app, form, input, messagesEl, mobileQuery, scroller, sendButton, state } from "./chat-state.js";
@@ -568,9 +568,9 @@ renderThemeToggle();
 
 // ---------- Forbindelser ----------
 
-const CONNECTION_KEYS = ["outlook", "slack", "google", "economic", "dinero", "sql"];
+const CONNECTION_KEYS = ["outlook", "slack", "google", "economic", "dinero"];
 
-// Den kompakte linje i sidebaren: de forbundne systemer med en prik foran (Websider er altid med og udelades).
+// Den kompakte linje i sidebaren: de forbundne systemer med en prik foran.
 function renderConnectionSummary(failed = false) {
   const connected = CONNECTION_KEYS.filter((key) => $(`${key}-dot`).classList.contains("on"));
   const items = connected.map((key) => {
@@ -638,9 +638,6 @@ function renderConnectorRows(connectors, enabled) {
   } else {
     set("dinero", false, DISABLED, false);
   }
-  const sql = connectors.sql || {};
-  const sqlText = sql.shared ? `${sql.sharedName || "SQL Server"} · Delt af din organisation` : sql.personal ? "Personlig forbindelse" : "Sættes op af administrator";
-  set("sql", Boolean(sql.personal || sql.shared), sqlText, false);
 }
 
 function applyTheme(theme = {}) {
@@ -904,5 +901,5 @@ if (startQuestion && !startId) send(startQuestion);
 // Oversigten hører til den tomme samtale; åbnes en bestemt samtale, hentes den først ved "Ny samtale".
 else if (!opensConversation) refreshOverview();
 
-// Det, de klassiske scripts (Sager, Handlinger, Rapporter, Dokumenter, Præsentationer) bruger fra chatten.
+// Det, de klassiske scripts (Projekter, Agenter, Rapporter, Dokumenter, Præsentationer) bruger fra chatten.
 window.ChatApp = Object.freeze({ askInChat, draftInChat, openArtifactInChat });

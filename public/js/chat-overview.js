@@ -97,7 +97,7 @@ function inquiriesSection({ inquiries }) {
   const rows = inquiries.items.map((i) => {
     const type = oneLine(i.project_type);
     const meta = [type.charAt(0).toUpperCase() + type.slice(1), oneLine(i.subject)].filter(Boolean).join(" · ");
-    return row(nameOf(i), meta, null, actionButton("Opret sag", `Opret sag fra henvendelsen fra ${label(i)}`));
+    return row(nameOf(i), meta, null, actionButton("Opret projekt", `Opret projekt fra henvendelsen fra ${label(i)}`));
   });
   return section("kind-inquiries", "mail", "Henvendelser", inquiries, rows, "Vis alle nye henvendelser");
 }
@@ -135,7 +135,7 @@ function financeRows({ overdue_invoices: overdue, unbilled_work: unbilled }) {
   const rows = [];
   if (overdue.count) rows.push(actionButton([plural(overdue.count, "forfalden faktura", "forfaldne fakturaer"), kroner(overdue.total_amount)].join(" · "), "Hvilke fakturaer er forfaldne?", "overview-finance overdue"));
   if (unbilled.count) {
-    const parts = [plural(unbilled.count, "sag med ufaktureret arbejde", "sager med ufaktureret arbejde")];
+    const parts = [plural(unbilled.count, "projekt med ufaktureret arbejde", "projekter med ufaktureret arbejde")];
     if (unbilled.total_amount > 0) parts.push(kroner(unbilled.total_amount));
     rows.push(actionButton(parts.join(" · "), "Hvad mangler jeg at fakturere?", "overview-finance unbilled"));
   }
@@ -158,7 +158,7 @@ export function suggestionsFor(data) {
     data.unbilled_work.count ? "Kan nogle fakturaer kobles til det ufakturerede arbejde?" : null,
     data.quotes_draft.count ? "Hvilke tilbudsudkast er ældst?" : null,
   ].filter(Boolean);
-  for (const fallback of ["Hvilke sager er i gang lige nu?", "Hvilke tilbud er accepteret for nylig?"]) {
+  for (const fallback of ["Hvilke projekter er i gang lige nu?", "Hvilke tilbud er accepteret for nylig?"]) {
     if (suggestions.length < MIN_SUGGESTIONS) suggestions.push(fallback);
   }
   return suggestions.slice(0, MAX_SUGGESTIONS);

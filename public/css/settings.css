@@ -407,9 +407,6 @@ td select { width: auto; height: 32px; padding: 0 8px; font-size: 13px; }
 .connector div { display: grid; }
 .connector small { color: var(--muted); font-size: 13px; }
 .connector-list .empty { margin: 0; color: var(--muted); font-size: 14px; }
-.connector-form { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
-.connector-form h3 { margin: 0 0 10px; font-size: 14px; }
-.connector-form .hint { margin: 10px 0 0; }
 .submit-row { margin-top: 10px; grid-template-columns: 1fr auto; align-items: center; }
 .copy-row { display: flex; gap: 8px; }
 .copy-row input { font-family: var(--mono); font-size: 13px; }
