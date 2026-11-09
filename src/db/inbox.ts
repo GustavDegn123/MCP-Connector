@@ -99,6 +99,19 @@ export async function insertInboxItem(orgId: string, item: InboxItemData): Promi
 }
 
 // De af id'erne, der allerede er gemt (i alle organisationer, fordi outlook_message_id er unik på tværs).
+// Hvornår og som hvad organisationens mails er gemt siden et tidspunkt; agent-siden tæller dem pr. scanning.
+export async function listInboxClassificationsSince(orgId: string, since: string): Promise<{ classification: string; createdAt: string }[]> {
+  const { data, error } = await supabase()
+    .from("inbox_items")
+    .select("classification, created_at")
+    .eq("org_id", orgId)
+    .gte("created_at", since)
+    .order("created_at", { ascending: false })
+    .range(0, 999);
+  if (error) throw new Error(`Kunne ikke hente indbakke-elementer: ${error.message}`);
+  return (data ?? []).map((row: any) => ({ classification: row.classification, createdAt: row.created_at }));
+}
+
 export async function getKnownMessageIds(outlookMessageIds: string[]): Promise<Set<string>> {
   if (!outlookMessageIds.length) return new Set();
   const { data, error } = await supabase().from("inbox_items").select("outlook_message_id").in("outlook_message_id", outlookMessageIds);

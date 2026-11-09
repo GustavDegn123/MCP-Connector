@@ -42,6 +42,21 @@ export async function listAuditEntries(userId: string, since: Date, connector?: 
   return (data ?? []) as AuditRow[];
 }
 
+// Organisationens poster for de givne handlinger, nyeste først (agent-siden).
+export async function listOrgAuditEntries(orgId: string, actions: string[], since: Date, limit = 100): Promise<AuditRow[]> {
+  if (!actions.length) return [];
+  const { data, error } = await supabase()
+    .from("audit_log")
+    .select("id, created_at, org_id, user_id, connector, action, tool_name, description, input, output, confirmed, metadata")
+    .eq("org_id", orgId)
+    .in("action", actions)
+    .gte("created_at", since.toISOString())
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) throw new Error(`Kunne ikke hente audit-loggen: ${error.message}`);
+  return (data ?? []) as AuditRow[];
+}
+
 // --- Sanitering: credentials fjernes, lange strenge afkortes ---
 
 const SECRET_KEYS = ["password", "token", "secret", "access_token", "refresh_token", "api_key", "cookie"];

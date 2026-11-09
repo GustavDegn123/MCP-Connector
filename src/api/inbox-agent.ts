@@ -2,8 +2,10 @@ import { Router } from "express";
 import * as z from "zod/v4";
 import { requireOrg } from "../auth/session.js";
 import { getAgentOverview } from "../connectors/inbox/agent-overview.js";
+import { getAgentsPage, manualScanSummary } from "../connectors/inbox/agents.js";
 import { INBOX_CLASSIFICATIONS, listInboxItems } from "../db/inbox.js";
-import { scanAllInboxes } from "../jobs/inbox-scan.js";
+import type { User } from "../db/users.js";
+import { NoMailboxError, scanAllInboxes, scanOrganizationNow } from "../jobs/inbox-scan.js";
 import { validSyncKey } from "./sync.js";
 
 export const inboxAgentRouter = Router();
@@ -47,6 +49,29 @@ inboxAgentRouter.get("/api/agents/overview", requireOrg("Agent-oversigten"), asy
     res.set("Cache-Control", "private, no-store");
     res.json(await getAgentOverview(res.locals.orgId as string));
   } catch (err) {
+    next(err);
+  }
+});
+
+// Agent-siden: organisationens agenter med status og seneste kørsel, og en samlet aktivitetslog.
+inboxAgentRouter.get("/api/agents", requireOrg("Agenterne"), async (_req, res, next) => {
+  try {
+    res.set("Cache-Control", "private, no-store");
+    res.json(await getAgentsPage(res.locals.user as User, res.locals.orgId as string));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// "Kør nu" for indbakke-agenten: scanner kun den indloggede brugers organisation og svarer, når den er færdig.
+// 409, hvis en scanning allerede kører; 400, hvis ingen i organisationen har forbundet Outlook.
+inboxAgentRouter.post("/api/agents/inbox/run", requireOrg("Indbakke-agenten"), async (_req, res, next) => {
+  try {
+    const result = await scanOrganizationNow(res.locals.orgId as string);
+    if (!result) return void res.status(409).json({ error: "Indbakken bliver allerede scannet. Prøv igen om lidt." });
+    res.json({ ...result, summary: manualScanSummary(result) });
+  } catch (err) {
+    if (err instanceof NoMailboxError) return void res.status(400).json({ error: err.message });
     next(err);
   }
 });

@@ -228,7 +228,7 @@ async function processMessage(message: ReceivedMessage, ctx: AgentContext): Prom
   return { classification, quoteStatus };
 }
 
-type OrgScanResult = Omit<InboxScanSummary, "orgs">;
+export type OrgScanResult = Omit<InboxScanSummary, "orgs">;
 
 // Én organisations postkasser. Kaster aldrig; fejl tælles og står i sync-jobbet.
 export async function scanOrganization(orgId: string, userIds: string[]): Promise<OrgScanResult> {
@@ -283,10 +283,30 @@ export async function scanOrganization(orgId: string, userIds: string[]): Promis
 }
 
 let running: Promise<InboxScanSummary> | null = null;
+// Organisationer, der scannes manuelt lige nu (agent-sidens "Kør nu").
+const scanningOrgs = new Set<string>();
+
+export class NoMailboxError extends Error {}
+
+// "Kør nu" fra agent-siden: kun den ene organisations postkasser. null, hvis en scanning allerede kører (manuel eller planlagt).
+// Kaster NoMailboxError, hvis ingen i organisationen har forbundet Outlook (eller Outlook ikke er slået til).
+export async function scanOrganizationNow(orgId: string): Promise<OrgScanResult | null> {
+  if (running || scanningOrgs.has(orgId)) return null;
+  scanningOrgs.add(orgId);
+  try {
+    const userIds = (await listOutlookMailboxes()).filter((m) => m.orgId === orgId).map((m) => m.userId);
+    if (!userIds.length) throw new NoMailboxError("Ingen i organisationen har forbundet en Outlook-indbakke.");
+    const result = await scanOrganization(orgId, userIds);
+    log(`Manuel scanning af org ${orgId}: ${result.scanned} nye mails, ${result.leads} leads, ${result.failed} fejl`);
+    return result;
+  } finally {
+    scanningOrgs.delete(orgId);
+  }
+}
 
 // Alle postkasser, én organisation ad gangen. null, hvis en scanning allerede kører.
 export async function scanAllInboxes(): Promise<InboxScanSummary | null> {
-  if (running) return null;
+  if (running || scanningOrgs.size) return null;
   running = (async () => {
     const mailboxes = await listOutlookMailboxes();
     const byOrg = new Map<string, string[]>();

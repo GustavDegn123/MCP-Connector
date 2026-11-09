@@ -189,6 +189,20 @@ export async function getLatestSyncJob(orgId: string, connector: string, entity:
   return data ? toJob(data) : null;
 }
 
+// De seneste kørsler af ét job for organisationen, nyeste først.
+export async function listSyncJobs(orgId: string, connector: string, entity: JobEntity, limit = 20): Promise<SyncJob[]> {
+  const { data, error } = await syncDb()
+    .from("sync_jobs")
+    .select(JOB_COLUMNS)
+    .eq("org_id", orgId)
+    .eq("connector", connector)
+    .eq("entity", entity)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) throw new Error(`Kunne ikke hente sync-jobs: ${error.message}`);
+  return (data ?? []).map(toJob);
+}
+
 // Seneste kørsel pr. connector og entity for organisationen, sorteret på connector og entity.
 export async function getLatestSyncJobs(orgId: string): Promise<SyncJob[]> {
   const { data, error } = await syncDb().from("sync_jobs").select(JOB_COLUMNS).eq("org_id", orgId).order("created_at", { ascending: false }).limit(500);
