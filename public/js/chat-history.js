@@ -142,7 +142,7 @@ function renderConversationList() {
   if (search) return renderSearchResults();
   $("history-title").textContent = "Samtaler";
   $("conversation-list").classList.remove("search-results");
-  $("list-empty").textContent = "Ingen samtaler endnu. Start en ny med knappen ovenfor.";
+  $("list-empty").textContent = conversationsFailed ? "Samtalerne kunne ikke hentes. Genindlæs siden for at prøve igen." : "Ingen samtaler endnu. Start en ny med knappen ovenfor.";
   const list = $("conversation-list");
   // Listen er sorteret efter seneste aktivitet, så en ny gruppe starter, hver gang gruppen skifter.
   let group = null;
@@ -185,13 +185,18 @@ function renderConversationList() {
   list.removeAttribute("aria-busy");
 }
 
+// Fejler hentningen, siger listen det, i stedet for at påstå at der ingen samtaler er.
+let conversationsFailed = false;
+
 export async function loadConversations() {
   try {
     const res = await fetch("/api/conversations");
-    if (!res.ok) throw new Error();
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     state.conversations = (await res.json()).conversations;
+    conversationsFailed = false;
   } catch (err) {
     console.warn("Samtaler kunne ikke hentes:", err);
+    conversationsFailed = true;
     toast("Kunne ikke hente dine samtaler.", "error");
   }
   renderConversationList();
@@ -201,7 +206,7 @@ function setTitle(title) {
   const el = $("title");
   el.textContent = title || "Ny samtale";
   el.classList.toggle("editable", Boolean(state.currentId));
-  if (platformNav.current() === "chat") document.title = `${state.currentId ? title : "Chat"} · ${state.brandTitle}`;
+  if (platformNav.current() === "chat") document.title = `${state.currentId ? title : "Chat"} · ${APP_NAME}`;
 }
 
 // Hashen (#chat, #reports, …) er det aktive modul og bevares.
@@ -389,5 +394,5 @@ $("title").addEventListener("click", () => {
 
 // Sidebaren (åbn/luk, moduler) styres af navigation.js. Tilbage i chatten får fanen samtalens titel igen.
 document.addEventListener("modulechange", (event) => {
-  if (event.detail.module === "chat") document.title = `${state.currentId ? $("title").textContent : "Chat"} · ${state.brandTitle}`;
+  if (event.detail.module === "chat") document.title = `${state.currentId ? $("title").textContent : "Chat"} · ${APP_NAME}`;
 });

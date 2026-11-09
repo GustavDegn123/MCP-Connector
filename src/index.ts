@@ -55,7 +55,7 @@ app.use(
     oauthMetadata,
     resourceServerUrl: MCP_URL,
     scopesSupported: oauthMetadata.scopes_supported,
-    resourceName: "G&A Consulting",
+    resourceName: "NAVAI",
   }),
 );
 app.use(oauthRouter);

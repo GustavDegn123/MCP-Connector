@@ -36,7 +36,6 @@ const AGENT_DEFINITIONS = {
 
 function initActions(section) {
   const { el, icon, skeletons, emptyState } = UiHelpers;
-  const brandName = () => document.getElementById("brand-name").textContent;
 
   section.classList.add("module-actions");
   section.innerHTML = `
@@ -294,7 +293,7 @@ function initActions(section) {
   // navigation.js sender modulechange lige efter init og ved hvert skift hertil.
   document.addEventListener("modulechange", (event) => {
     if (event.detail.module !== "actions") return;
-    document.title = `Agenter · ${brandName()}`;
+    document.title = `Agenter · ${APP_NAME}`;
     if (!state.running) load();
   });
 

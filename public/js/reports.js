@@ -8,7 +8,6 @@ const LATEST_COMPLETED = 10;
 
 function initReports(section) {
   const { el, emptyState } = UiHelpers;
-  const brandName = () => document.getElementById("brand-name").textContent;
   const { dkk, percent, date, deviationClass } = ProjectUi;
 
   section.innerHTML = `
@@ -166,7 +165,7 @@ function initReports(section) {
   // navigation.js sender modulechange lige efter init og ved hvert skift hertil.
   document.addEventListener("modulechange", (event) => {
     if (event.detail.module !== "reports") return;
-    document.title = `Rapporter · ${brandName()}`;
+    document.title = `Rapporter · ${APP_NAME}`;
     load();
   });
 }

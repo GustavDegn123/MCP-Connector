@@ -44,7 +44,6 @@ const ProjectUi = (() => {
 
 function initProjects(section) {
   const { el, icon, emptyState } = UiHelpers;
-  const brandName = () => document.getElementById("brand-name").textContent;
   const { dkk, number, date, percent, deviationClass } = ProjectUi;
 
   function deviationBadge(pct) {
@@ -749,14 +748,17 @@ function initProjects(section) {
       if (!res.ok) throw new Error(data.error || `Projektet kunne ikke hentes (${res.status}).`);
       if (currentId() !== id) return;
       renderDetail(data);
-      document.title = `${data.title} · ${brandName()}`;
+      document.title = `${data.title} · ${APP_NAME}`;
     } catch (err) {
       console.warn("Projektet kunne ikke hentes:", err);
       if (currentId() !== id) return;
-      scroll.replaceChildren(
+      // Samme opbygning som detaljesiden, så tilbage-linket står samme sted.
+      const page = el("div", "project-detail");
+      page.append(
         backLink(),
         emptyState({ icon: "triangle-alert", title: "Projektet kunne ikke hentes", text: err.message, action: { label: "Prøv igen", icon: "rotate-cw", onClick: () => loadDetail(id) } }),
       );
+      scroll.replaceChildren(page);
       renderIcons();
     }
   }
@@ -775,7 +777,7 @@ function initProjects(section) {
       loadDetail(id);
     } else {
       renderList();
-      document.title = `Projekter · ${brandName()}`;
+      document.title = `Projekter · ${APP_NAME}`;
       // Tallene opdateres, når man vender tilbage fra et projekt eller fra chatten.
       loadProjects();
     }

@@ -8,7 +8,7 @@ export const state = {
   conversations: [],
   me: null,
   busy: false,
-  brandTitle: window.__ORG_THEME__?.companyName?.trim() || "G&A",
+  brandTitle: window.__ORG_THEME__?.companyName?.trim() || APP_NAME,
   // Vedhæftet fil til næste besked: { status: "uploading" | "ready" | "error", name, info, error, controller }
   attachment: null,
 };

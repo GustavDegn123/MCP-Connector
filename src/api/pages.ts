@@ -39,9 +39,8 @@ async function userPage(file: string, user: User): Promise<string> {
 }
 
 async function themedChatHtml(theme: OrganizationTheme, user: User): Promise<string> {
-  const companyName = theme.companyName?.trim() || "G&A";
-  const welcomeMessage = theme.welcomeMessage?.trim() || "Hvad kan jeg hjælpe med?";
-  const chatPlaceholder = theme.chatPlaceholder?.trim() || "Spørg mig om noget...";
+  // Sidebarens mærke og navn er organisationens; fanetitlen er altid produktets (NAVAI). Velkomst og placeholder sætter chat-core.js.
+  const companyName = theme.companyName?.trim() || "NAVAI";
   const logoUrl = theme.logoUrl?.trim() || "";
   // Ikonet i browserfanen: orgens favicon, ellers dens logo, ellers standardikonet i chat.html.
   const faviconUrl = theme.faviconUrl?.trim() || logoUrl;
@@ -53,17 +52,14 @@ async function themedChatHtml(theme: OrganizationTheme, user: User): Promise<str
   const themeScript = `<script>window.__ORG_THEME__=${scriptJson(theme)};try{const t=window.__ORG_THEME__||{};if(t.primaryColor){document.documentElement.style.setProperty("--primary",t.primaryColor);document.documentElement.style.setProperty("--org-primary",t.primaryColor);}if(t.accentColor){document.documentElement.style.setProperty("--org-accent",t.accentColor);}}catch(e){console.warn("Organisationens farver kunne ikke anvendes:",e)}</script>`;
 
   return (await userPage("chat.html", user))
-    .replace("<title>Chat · G&amp;A</title>", `<title>Chat · ${escapeHtml(companyName)}</title>`)
     .replace(
-      '<a class="brand" href="/chat#chat" id="brand-link"><span class="brand-mark" id="brand-mark" aria-hidden="true">G</span><span id="brand-name">G&amp;A</span></a>',
+      '<a class="brand" href="/chat#chat" id="brand-link"><span class="brand-mark" id="brand-mark" aria-hidden="true">N</span><span id="brand-name">NAVAI</span></a>',
       `<a class="brand" href="/chat#chat" id="brand-link">${brandHtml}</a>`,
     )
     .replace(
       '<img class="welcome-logo" id="welcome-logo" alt="" hidden>',
       logoUrl ? `<img class="welcome-logo" id="welcome-logo" src="${escapeAttr(logoUrl)}" alt="${escapeAttr(companyName)}">` : '<img class="welcome-logo" id="welcome-logo" alt="" hidden>',
     )
-    .replace('<p id="welcome-message">Hvad kan jeg hjælpe med?</p>', `<p id="welcome-message">${escapeHtml(welcomeMessage)}</p>`)
-    .replace('placeholder="Spørg mig om noget..." aria-label="Besked"', `placeholder="${escapeAttr(chatPlaceholder)}" aria-label="Besked"`)
     .replace(/<link rel="icon" href="[^"]*">/, (tag) => (faviconUrl ? `<link rel="icon" href="${escapeAttr(faviconUrl)}">` : tag))
     .replace("</head>", `${themeScript}\n</head>`);
 }

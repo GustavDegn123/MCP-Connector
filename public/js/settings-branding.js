@@ -263,8 +263,8 @@ async function saveAiConfig(body, message) {
 
 $("ai-key-update").addEventListener("click", (event) => {
   const apiKey = $("ai-config").elements.apiKey.value.trim();
-  if (!apiKey && !confirm("Fjern organisationens API key? Chatten bruger så platformens key.")) return;
-  run(event.currentTarget, () => saveAiConfig({ apiKey }, apiKey ? "API key er opdateret." : "API key er fjernet."));
+  if (!apiKey && !confirm("Fjern organisationens API-nøgle? Chatten bruger så platformens nøgle.")) return;
+  run(event.currentTarget, () => saveAiConfig({ apiKey }, apiKey ? "API-nøglen er opdateret." : "API-nøglen er fjernet."));
 });
 
 $("ai-config").addEventListener("submit", (event) => {
@@ -272,7 +272,7 @@ $("ai-config").addEventListener("submit", (event) => {
   if (!isPlatformAdmin()) return;
   const f = event.target.elements;
   const maxTokens = Number(f.maxTokens.value || DEFAULT_MAX_TOKENS);
-  if (!Number.isInteger(maxTokens) || maxTokens < 1024 || maxTokens > 8192) return notify("Max tokens skal være et heltal mellem 1024 og 8192.");
+  if (!Number.isInteger(maxTokens) || maxTokens < 1024 || maxTokens > 8192) return notify("Maks. tokens skal være et heltal mellem 1024 og 8192.");
   const body = { tier: f.tier.value || null, model: f.model.value || null, maxTokens };
   // En indtastet key gemmes også med "Gem"; et tomt felt rører ikke den gemte key.
   const apiKey = f.apiKey.value.trim();

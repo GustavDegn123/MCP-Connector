@@ -44,7 +44,7 @@ function showSection(key) {
     if (link.dataset.section === key) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
-  document.title = `${SECTIONS[key].title} · Indstillinger`;
+  document.title = `${SECTIONS[key].title} · ${APP_NAME}`;
   if (changed) notify("");
   setNavOpen(false);
 
@@ -139,7 +139,7 @@ $("org-context-select").addEventListener("change", (event) => {
   for (const node of document.querySelectorAll("[data-platform-only]")) node.hidden = !isPlatformAdmin();
   if (!isPlatformAdmin()) {
     for (const field of $("ai-config").elements) field.disabled = true;
-    $("ai-config-hint").textContent = "Administreres af platformen. Kontakt os for at ændre model eller API key.";
+    $("ai-config-hint").textContent = "Administreres af platformen. Kontakt os for at ændre model eller API-nøgle.";
     $("shared-hint").textContent = "Delte forbindelser administreres af platformen. Kontakt os for ændringer.";
   }
 
