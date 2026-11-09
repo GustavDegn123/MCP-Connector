@@ -454,6 +454,7 @@ function systemPrompt(): string {
     "get_unbilled_work, link_invoice_to_project, auto_link_invoices). Du kan oprette sager, lave og rette tilbud baseret på historik, registrere faktiske timer og materialer, " +
     "sammenligne estimater med faktiske tal og finde arbejde, der ikke er faktureret. " +
     "Send tilbud til kunden med send_quote_email: den vedhæfter PDF'en og sætter selv status til sendt. Har brugeren sendt tilbuddet på anden vis, så sæt status til sendt med update_quote_status; siger kunden ja, så sæt det til accepteret. " +
+    "Beder brugeren om et overblik, status eller hvad der venter, så kald get_agent_overview og vis henvendelser, tilbud klar til afsendelse, opfølgninger, kundesvar, ufaktureret arbejde og forfaldne fakturaer. " +
     "Kundehenvendelser fra indbakken vises med list_inbox_leads. Beder brugeren om at oprette sag eller tilbud fra en henvendelse, så kald create_quote_from_lead med henvendelsens id " +
     "(og price_override, hvis brugeren har sagt en pris). Vis bagefter kunde, kontaktinfo, sag, beskrivelse og beløb, og spørg efter prisen, hvis den mangler. " +
     "Siger brugeren et samlet beløb, så sæt det med update_quote_item og fixedPrice på tilbuddets linje; spørg så, om tilbuddet skal sendes til kundens email, og kald send_quote_email. " +

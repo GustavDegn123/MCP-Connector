@@ -11,7 +11,7 @@ G&A er en multi-tenant webplatform og MCP-server. Brugerne forbinder deres egne 
 - **Multi-tenant**: organisationer, roller (`platform_admin`, `org_admin`, `user`), org-specifik systemprompt, AI-konfiguration (model, max tokens, egen API-nøgle) og tema
 - **Moduler** i web-appen: Chat, Sager (oversigt og detaljer med tilbud, faktiske tal og fakturaer), Handlinger, Rapporter (nøgletal for sager), Præsentationer, Dokumenter (søgning på tværs), Indstillinger/Admin (inkl. sync-status)
 - **Audit-log** over skrivende handlinger
-- **Indbakke-agent** (tilbuds-agentens første trin): scanner Outlook-indbakker, klassificerer mails (lead, svar på tilbud, faktura, andet) og udtrækker detaljer fra kundehenvendelser; vises i chatten med `list_inbox_leads`
+- **Indbakke-agent** (tilbuds-agentens første trin): scanner Outlook-indbakker, klassificerer mails (lead, svar på tilbud, faktura, andet) og udtrækker detaljer fra kundehenvendelser; vises i chatten med `list_inbox_leads`; agent-oversigten på chattens startskærm (`GET /api/agents/overview`, `get_agent_overview`) samler ventende henvendelser, tilbud, opfølgninger, kundesvar og økonomi
 
 ## Connectors
 

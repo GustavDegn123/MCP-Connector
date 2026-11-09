@@ -1,6 +1,7 @@
 import * as z from "zod/v4";
 import type { ConnectorTool, ToolContext } from "../../tools/types.js";
 import { listInboxItems } from "../../db/inbox.js";
+import { getAgentOverview } from "./agent-overview.js";
 import { personalConnectorBlocked, resolveOrg } from "../../db/users.js";
 import { errorMessage, logWarning } from "../../lib/log.js";
 import { createQuoteFromLead, createQuoteFromLeadSchema, LeadError, leadPlanDetails, planQuoteFromLead } from "./quote-from-lead.js";
@@ -133,6 +134,16 @@ export function prepareMarkQuoteLost(input: unknown, ctx: ToolContext): Promise<
 }
 
 export const inboxTools: ConnectorTool[] = [
+  {
+    name: "get_agent_overview",
+    auditAction: "agent.overview",
+    description:
+      "Viser en samlet oversigt over ventende opgaver: henvendelser, tilbud, opfølgninger og økonomi. " +
+      "count er det fulde antal; items er højst de 5 første. id på en henvendelse bruges i create_quote_from_lead, quote_id i send_quote_email og send_quote_followup. Ufaktureret arbejde er tilbudsbeløb ekskl. moms; forfaldne fakturaer er beløb inkl. moms i DKK.",
+    schema: z.object({}),
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    run: async (ctx) => JSON.stringify(await getAgentOverview(await orgIdFor(ctx.userId)), null, 2),
+  },
   {
     name: "list_inbox_leads",
     auditAction: "inbox.list_leads",

@@ -1,0 +1,114 @@
+/* Agent-oversigten på chattens startskærm (chat-overview.js). Hver kategori har sin farve via --kind. */
+
+.welcome.has-overview {
+  align-items: stretch;
+  justify-content: flex-start;
+  width: 100%;
+  max-width: 832px;
+  min-height: 0;
+  margin: 0 auto;
+  padding: 28px 16px 24px;
+  text-align: left;
+}
+.welcome.has-overview .welcome-logo { display: none; }
+.welcome.has-overview p { max-width: none; }
+
+.agent-overview { display: grid; gap: 14px; margin-top: 20px; animation: fade-in 0.25s ease backwards; }
+.agent-overview h2 { margin: 0; font-size: 14px; font-weight: 600; }
+
+.kind-inquiries { --kind: var(--accent-blue); }
+.kind-quotes { --kind: var(--success); }
+.kind-followups { --kind: var(--warning); }
+.kind-responses { --kind: var(--primary-navy); }
+:root[data-theme="dark"] .kind-responses { --kind: var(--muted); }
+
+.overview-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.overview-tile {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--card-border);
+  border-top: 3px solid var(--kind);
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: var(--card-shadow);
+}
+.overview-tile.empty { border-top-color: var(--card-border); }
+.overview-tile.empty .overview-tile-count { color: var(--faint); }
+.overview-tile-count { font-family: var(--mono); font-size: 24px; font-weight: 600; line-height: 1.2; }
+.overview-tile-label { color: var(--muted); font-size: 13px; }
+
+.overview-card {
+  padding: 14px 16px 6px;
+  border: 1px solid var(--card-border);
+  border-left: 3px solid var(--kind);
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: var(--card-shadow);
+}
+.overview-card h2 { display: flex; align-items: center; gap: 8px; }
+.overview-card h2 svg { width: 16px; height: 16px; color: var(--kind); }
+.overview-card ul { margin: 6px 0 0; padding: 0; list-style: none; }
+.overview-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+.overview-row + .overview-row { border-top: 1px solid var(--border); }
+.overview-row-text { flex: 1; display: grid; min-width: 0; }
+.overview-row-text strong { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.overview-row-text span { overflow: hidden; color: var(--muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.overview-amount { flex: none; font-family: var(--mono); font-size: 13px; white-space: nowrap; }
+.overview-row .quick-action { flex: none; }
+.overview-more {
+  display: block;
+  margin: 0 0 8px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.overview-finances { display: grid; gap: 2px; }
+.overview-finance {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 36px;
+  padding: 4px 10px 4px 16px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  position: relative;
+}
+.overview-finance::before { content: ""; position: absolute; left: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--kind); }
+.overview-finance.overdue { --kind: var(--danger); }
+.overview-finance.unbilled { --kind: var(--warning); }
+
+.overview-suggestions { display: grid; gap: 8px; padding-top: 14px; border-top: 1px solid var(--border); }
+.overview-suggestions h2 { color: var(--muted); font-size: 13px; font-weight: 500; }
+.overview-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.overview-chips .chip { text-align: left; }
+
+@media (hover: hover) {
+  .overview-more:hover { text-decoration: underline; text-underline-offset: 2px; }
+  .overview-finance:hover { background: var(--hover); }
+}
+
+@media (max-width: 767px) {
+  .welcome.has-overview { padding: 18px 12px; }
+  .overview-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .overview-row { flex-wrap: wrap; }
+  .overview-row-text { flex-basis: 100%; }
+  .overview-row-text strong, .overview-row-text span { white-space: normal; overflow-wrap: anywhere; }
+  .overview-row .quick-action { min-height: 44px; margin-left: auto; }
+  .overview-finance { min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-overview { animation: none; }
+}

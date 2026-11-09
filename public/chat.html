@@ -6,14 +6,15 @@
   <title>Chat · G&amp;A</title>
   <meta name="color-scheme" content="light dark">
   <meta name="robots" content="noindex">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%236b9e8a'/%3E%3Cpath d='M12 7v6M20 7v6M9 13h14v3a7 7 0 0 1-14 0zM16 23v3' stroke='white' stroke-width='2.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563EB'/%3E%3Cpath d='M12 7v6M20 7v6M9 13h14v3a7 7 0 0 1-14 0zM16 23v3' stroke='white' stroke-width='2.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <script src="/js/theme-init.js"></script>
   <link rel="stylesheet" href="/css/common.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/chat.css">
   <link rel="stylesheet" href="/css/layout.css">
+  <link rel="stylesheet" href="/css/agent-overview.css">
   <link rel="stylesheet" href="/css/reports.css">
   <link rel="stylesheet" href="/css/projects.css">
   <link rel="stylesheet" href="/css/actions.css">
@@ -124,7 +125,7 @@
         <div class="user-menu" id="user-menu" hidden>
           <button type="button" class="user-menu-button" aria-haspopup="true" aria-expanded="false" aria-controls="user-menu-list">
             <span class="avatar" aria-hidden="true"></span>
-            <span class="user-menu-label"></span>
+            <span class="user-menu-text"><span class="user-menu-label"></span><small class="user-menu-org" id="user-org" hidden></small></span>
           </button>
           <div class="user-menu-list" id="user-menu-list" hidden>
             <div class="user-menu-head"><span class="user-menu-name"></span><span class="user-menu-email"></span></div>
@@ -161,7 +162,8 @@
             <img class="welcome-logo" id="welcome-logo" alt="" hidden>
             <h1 id="welcome-title">Hej</h1>
             <p id="welcome-message">Hvad kan jeg hjælpe med?</p>
-            <div class="chips" id="chips"></div>
+            <div class="agent-overview" id="agent-overview" hidden></div>
+            <div class="chips" id="chips" hidden></div>
             <p class="welcome-hint" id="welcome-hint" hidden></p>
           </div>
           <div class="messages" id="messages" role="log" aria-live="polite"></div>

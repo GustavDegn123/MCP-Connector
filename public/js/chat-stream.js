@@ -92,6 +92,7 @@ const TOOL_LABELS = {
   get_unbilled_work: "Finder ufaktureret arbejde…",
   link_invoice_to_project: "Kobler faktura til sag…",
   auto_link_invoices: "Kobler fakturaer til sager…",
+  get_agent_overview: "Samler ventende opgaver…",
   list_inbox_leads: "Henter kundehenvendelser…",
   create_quote_from_lead: "Opretter sag og tilbud fra henvendelsen…",
   send_quote_email: "Sender tilbuddet…",

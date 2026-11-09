@@ -1,6 +1,7 @@
 import { Router } from "express";
 import * as z from "zod/v4";
 import { requireOrg } from "../auth/session.js";
+import { getAgentOverview } from "../connectors/inbox/agent-overview.js";
 import { INBOX_CLASSIFICATIONS, listInboxItems } from "../db/inbox.js";
 import { scanAllInboxes } from "../jobs/inbox-scan.js";
 import { validSyncKey } from "./sync.js";
@@ -35,6 +36,16 @@ inboxAgentRouter.get("/api/agents/inbox-items", requireOrg("Indbakken"), async (
   try {
     res.set("Cache-Control", "private, no-store");
     res.json(await listInboxItems(res.locals.orgId as string, query.data));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Agent-oversigten på chattens startskærm: ventende opgaver i den indloggede brugers organisation, samlet i ét kald.
+inboxAgentRouter.get("/api/agents/overview", requireOrg("Agent-oversigten"), async (_req, res, next) => {
+  try {
+    res.set("Cache-Control", "private, no-store");
+    res.json(await getAgentOverview(res.locals.orgId as string));
   } catch (err) {
     next(err);
   }

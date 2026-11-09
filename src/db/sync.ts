@@ -99,6 +99,7 @@ const JOB_COLUMNS = "id, org_id, connector, entity, status, started_at, complete
 const CONTACT_COLUMNS = "id, org_id, source, external_id, name, contact_person, email, phone, address, city, zip, raw_data, synced_at";
 const INVOICE_COLUMNS =
   "id, org_id, source, external_id, contact_external_id, invoice_number, status, amount, currency, invoice_date, due_date, paid_date, lines, raw_data, synced_at";
+const INVOICE_LEAN_COLUMNS = "id, org_id, source, external_id, contact_external_id, invoice_number, status, amount, currency, invoice_date, due_date, paid_date, synced_at";
 const CONFLICT = "org_id,source,external_id";
 // PostgREST-requests holdes under en fornuftig størrelse; raw_data kan fylde.
 const UPSERT_BATCH = 200;
@@ -306,10 +307,10 @@ export async function getSyncedContact(orgId: string, source: string, externalId
   return data ? toContact(data) : null;
 }
 
-// from/to er fakturadatoer (YYYY-MM-DD, inklusive). Nyeste først. Uden source: alle kilder.
-export function getSyncedInvoices(orgId: string, source?: string, filter: { from?: string; to?: string } = {}): Promise<SyncedInvoice[]> {
+// from/to er fakturadatoer (YYYY-MM-DD, inklusive). Nyeste først. Uden source: alle kilder. lean: uden lines og rawData, som kan fylde meget.
+export function getSyncedInvoices(orgId: string, source?: string, filter: { from?: string; to?: string; lean?: boolean } = {}): Promise<SyncedInvoice[]> {
   return allPages((from, to) => {
-    let query = syncDb().from("invoices").select(INVOICE_COLUMNS).eq("org_id", orgId);
+    let query = syncDb().from("invoices").select(filter.lean ? INVOICE_LEAN_COLUMNS : INVOICE_COLUMNS).eq("org_id", orgId);
     if (source) query = query.eq("source", source);
     if (filter.from) query = query.gte("invoice_date", filter.from);
     if (filter.to) query = query.lte("invoice_date", filter.to);
