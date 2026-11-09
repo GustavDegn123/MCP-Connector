@@ -34,7 +34,8 @@ const daysSince = (iso: string, now: Date) => Math.floor((now.getTime() - new Da
 
 // --- Kundesvar (indbakke-agenten) ---
 
-export const RESPONSE_TYPES = ["accepted", "rejected", "question", "unclear"] as const;
+// negotiation: kunden vil forhandle pris eller omfang; den besvares som et spørgsmål (salgsagenten, jobs/sales-pipeline.ts).
+export const RESPONSE_TYPES = ["accepted", "rejected", "question", "negotiation", "unclear"] as const;
 
 export const quoteResponseSchema = z.object({
   response_type: z.enum(RESPONSE_TYPES),
@@ -90,6 +91,24 @@ export async function applyQuoteResponse(orgId: string, quoteId: string, respons
     return "afvist";
   }
   return null;
+}
+
+// --- Salgsagentens automatiske opfølgning (jobs/sales-pipeline.ts) ---
+
+// Dage efter afsendelsen: venlig opfølgning, sidste opfølgning, og tabt uden svar. Mellem to skridt går mindst GAP dage siden
+// seneste opfølgning, så en opfølgning, der blev godkendt sent, ikke straks efterfølges af den næste.
+export const AUTO_FOLLOWUP_DAYS = { first: 3, second: 7, lost: 14, gap: 3 } as const;
+
+export type FollowupDue = { kind: "followup"; number: 1 | 2 } | { kind: "lost" } | null;
+
+// Hvad et sendt tilbud skal have nu; null, hvis intet (ikke sendt, for tidligt, eller allerede fulgt op i dag).
+export function followupDue(state: Pick<QuoteFollowupState, "status" | "sentAt" | "followupCount" | "lastFollowupAt">, now = new Date()): FollowupDue {
+  if (state.status !== "sendt" || !state.sentAt) return null;
+  const sent = daysSince(state.sentAt, now);
+  if (state.followupCount > 0 && daysSince(state.lastFollowupAt ?? state.sentAt, now) < AUTO_FOLLOWUP_DAYS.gap) return null;
+  if (state.followupCount === 0) return sent >= AUTO_FOLLOWUP_DAYS.first ? { kind: "followup", number: 1 } : null;
+  if (state.followupCount === 1) return sent >= AUTO_FOLLOWUP_DAYS.second ? { kind: "followup", number: 2 } : null;
+  return sent >= AUTO_FOLLOWUP_DAYS.lost ? { kind: "lost" } : null;
 }
 
 // --- list_pending_followups ---

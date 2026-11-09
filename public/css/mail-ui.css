@@ -28,7 +28,7 @@
 .mail-response { background: var(--hover); color: var(--muted); }
 .mail-response.accepted { color: var(--success); }
 .mail-response.rejected { color: var(--danger-text); }
-.mail-response.question { color: var(--warning); }
+.mail-response.question, .mail-response.negotiation { color: var(--warning); }
 .mail-urgency.urgent { background: var(--danger-soft); color: var(--danger-text); }
 .mail-urgency.flexible { background: var(--hover); color: var(--muted); }
 

@@ -11,7 +11,7 @@ const MAX_SUGGESTIONS = 5;
 const MIN_SUGGESTIONS = 3;
 const NAME_MAX_LENGTH = 80;
 
-const RESPONSE_LABELS = { accepted: "Accept", rejected: "Afslag", question: "Spørgsmål", unclear: "Uklart svar" };
+const RESPONSE_LABELS = { accepted: "Accept", rejected: "Afslag", question: "Spørgsmål", negotiation: "Forhandling", unclear: "Uklart svar" };
 
 // Seneste oversigt huskes i fanen pr. bruger, så startskærmen er klar med det samme og bare opdateres i baggrunden.
 const CACHE_KEY = document.documentElement.dataset.themeKey ? `agent-overview:${document.documentElement.dataset.themeKey}` : null;

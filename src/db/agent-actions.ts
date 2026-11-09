@@ -1,13 +1,15 @@
 import { supabase } from "./supabase.js";
 
-// Handlinger, indbakke-agenten har forberedt, og som venter på brugerens godkendelse (public.agent_actions). Agenten må selv
-// oprette kunde, sag og tilbud, men alt, der sendes til en kunde, ligger her som udkast, indtil en bruger godkender det.
+// Handlinger, salgsagenten har forberedt (public.agent_actions). Agenten må selv oprette kunde, sag og tilbud og opdatere status,
+// men alt, der sendes til en kunde, ligger her som udkast, indtil en bruger godkender det. status_update er kun en notifikation
+// om noget, agenten har gjort selv (accept, afslag, tabt tilbud): den oprettes som godkendt af AUTO_APPROVER.
 // Serveren bruger service-nøglen, så alle opslag og ændringer filtrerer på org_id.
 
-export const AGENT_ACTION_TYPES = ["reply_draft", "quote_send"] as const;
+export const AGENT_ACTION_TYPES = ["reply_draft", "quote_send", "followup", "reply_to_question", "status_update", "payment_reminder"] as const;
 export type AgentActionType = (typeof AGENT_ACTION_TYPES)[number];
 export const AGENT_ACTION_STATUSES = ["pending_approval", "approved", "rejected"] as const;
 export type AgentActionStatus = (typeof AGENT_ACTION_STATUSES)[number];
+export const AUTO_APPROVER = "salgsagent";
 
 export interface AgentActionDraft {
   to: string;
@@ -18,6 +20,12 @@ export interface AgentActionDraft {
   totalExclVat?: number;
   // Kun reply_draft: hvad agenten mangler at vide.
   missing?: string[];
+  // Kun reply_to_question: kundens svar var et spørgsmål eller en forhandling.
+  responseType?: "question" | "negotiation";
+  // Kun followup: opfølgningens nummer.
+  followupNumber?: number;
+  // Kun payment_reminder.
+  invoice?: { number: string | null; amount: number | null; currency: string; dueDate: string; daysOverdue: number };
 }
 
 export interface AgentActionRelated {
@@ -25,6 +33,8 @@ export interface AgentActionRelated {
   customer_id?: string;
   project_id?: string;
   quote_id?: string;
+  // sync.invoices.id (payment_reminder).
+  invoice_id?: string;
 }
 
 export interface AgentAction {
@@ -52,6 +62,10 @@ export interface AgentActionInput {
   relatedIds: AgentActionRelated;
   draft: AgentActionDraft;
 }
+
+// Et status_update kan ikke godkendes eller afvises; det står som udført af agenten selv.
+const notification = (type: AgentActionType) =>
+  type === "status_update" ? { status: "approved", approved_at: new Date().toISOString(), approved_by: AUTO_APPROVER } : { status: "pending_approval" };
 
 const COLUMNS =
   "id, org_id, mailbox_user, inbox_item_id, action_type, status, related_ids, draft_content, error, rejected_reason, created_at, approved_at, approved_by, rejected_at, rejected_by";
@@ -85,7 +99,7 @@ export async function createAgentAction(orgId: string, input: AgentActionInput):
       mailbox_user: input.mailboxUser,
       inbox_item_id: input.inboxItemId,
       action_type: input.actionType,
-      status: "pending_approval",
+      ...notification(input.actionType),
       related_ids: input.relatedIds,
       draft_content: input.draft,
     })
@@ -100,6 +114,15 @@ export async function listAgentActions(orgId: string, filter: { status?: AgentAc
   let query = supabase().from("agent_actions").select(COLUMNS).eq("org_id", orgId);
   if (filter.status) query = query.eq("status", filter.status);
   const { data, error } = await query.order("created_at", { ascending: false }).limit(LIST_LIMIT);
+  if (error) throw new Error(`Kunne ikke hente agent-handlinger: ${error.message}`);
+  return (data ?? []).map(toAction);
+}
+
+// Oprettet siden since, nyeste først; til agent-siden og til at undgå at forberede samme mail to gange.
+export async function listAgentActionsSince(orgId: string, since: string, types?: readonly AgentActionType[]): Promise<AgentAction[]> {
+  let query = supabase().from("agent_actions").select(COLUMNS).eq("org_id", orgId).gte("created_at", since);
+  if (types) query = query.in("action_type", [...types]);
+  const { data, error } = await query.order("created_at", { ascending: false }).range(0, 999);
   if (error) throw new Error(`Kunne ikke hente agent-handlinger: ${error.message}`);
   return (data ?? []).map(toAction);
 }

@@ -12,7 +12,7 @@ const InboxUi = (() => {
     invoice: { label: "Faktura", plural: "Fakturaer", tone: "invoice" },
     other: { label: "Andet", plural: "Andet", tone: "other" },
   };
-  const RESPONSE_TYPES = { accepted: "Accept", rejected: "Afslag", question: "Spørgsmål", unclear: "Uklart svar" };
+  const RESPONSE_TYPES = { accepted: "Accept", rejected: "Afslag", question: "Spørgsmål", negotiation: "Forhandling", unclear: "Uklart svar" };
   const URGENCY = { urgent: "Haster", flexible: "Fleksibel" };
 
   const timeFormat = new Intl.DateTimeFormat("da-DK", { hour: "2-digit", minute: "2-digit" });

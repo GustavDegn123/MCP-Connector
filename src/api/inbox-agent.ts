@@ -13,15 +13,16 @@ import { validSyncKey } from "./sync.js";
 
 export const inboxAgentRouter = Router();
 
-// Trigger for indbakke-agenten (jobs/inbox-scan.ts), fx et cron-job hvert 15. minut. Samme X-Sync-Key som /api/sync/trigger.
-// Svarer først, når alle organisationer er scannet. 409, hvis en scanning allerede kører.
+// Ekstern trigger for salgsagenten (jobs/inbox-scan.ts); scheduleren kører den også kl. 6, 12 og 18. Samme X-Sync-Key som
+// /api/sync/trigger. ?full=true kører også opfølgning og betalingspåmindelser. Svarer først, når alle organisationer er kørt.
+// 409, hvis en kørsel allerede er i gang.
 inboxAgentRouter.post("/api/agents/scan-inbox", async (req, res, next) => {
   if (!validSyncKey(req)) {
     if (!process.env.SYNC_SECRET) console.warn(`${new Date().toISOString()} [Inbox] POST /api/agents/scan-inbox afvist: SYNC_SECRET er ikke sat`);
     return void res.status(401).json({ ok: false, error: "Ugyldig eller manglende X-Sync-Key." });
   }
   try {
-    const summary = await scanAllInboxes();
+    const summary = await scanAllInboxes({ full: req.query.full === "true" });
     if (!summary) return void res.status(409).json({ ok: false, error: "En scanning kører allerede. Prøv igen, når den er færdig." });
     res.json({ ok: true, ...summary });
   } catch (err) {
@@ -66,9 +67,9 @@ inboxAgentRouter.get("/api/agents", requireOrg("Agenterne"), async (_req, res, n
   }
 });
 
-// "Kør nu" for indbakke-agenten: scanner kun den indloggede brugers organisation og svarer, når den er færdig.
+// "Kør nu" for salgsagenten: hele pipelinen for kun den indloggede brugers organisation; svarer, når den er færdig.
 // 409, hvis en scanning allerede kører; 400, hvis ingen i organisationen har forbundet Outlook.
-inboxAgentRouter.post("/api/agents/inbox/run", requireOrg("Indbakke-agenten"), async (_req, res, next) => {
+inboxAgentRouter.post("/api/agents/sales/run", requireOrg("Salgsagenten"), async (_req, res, next) => {
   try {
     const result = await scanOrganizationNow(res.locals.orgId as string);
     if (!result) return void res.status(409).json({ error: "Indbakken bliver allerede scannet. Prøv igen om lidt." });

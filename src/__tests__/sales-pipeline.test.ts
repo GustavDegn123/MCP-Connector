@@ -1,0 +1,267 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { FakeDatabase } from "./helpers/fake-supabase.js";
+import type { ReceivedMessage } from "../connectors/microsoft/mail.js";
+import type { User } from "../db/users.js";
+
+// Salgsagentens trin 3-5 (jobs/sales-pipeline.ts) gennem det samlede job: kundesvar, opfølgning på ubesvarede tilbud og
+// betalingspåmindelser. Databasen er in-memory; Outlook og Claude er mocket. Claude-svarene er faste, så testene dækker,
+// hvilke tilbud der følges op, tællingen af followup_count og godkendelsesreglen: intet sendes før godkendelsen.
+
+const fake = vi.hoisted(() => ({
+  db: null as unknown as FakeDatabase,
+  sent: [] as { token: string; args: { to: string[]; subject: string; body: string } }[],
+  mailboxes: [] as { orgId: string; userId: string }[],
+  messages: new Map<string, ReceivedMessage[]>(),
+  classification: "",
+  responseReply: "",
+  prompts: [] as string[],
+}));
+
+vi.mock("../db/supabase.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../db/supabase.js")>()),
+  supabase: () => fake.db.client(),
+  constructionDb: () => fake.db.client("construction"),
+  syncDb: () => fake.db.client("sync"),
+  listOutlookMailboxes: async () => fake.mailboxes,
+}));
+
+vi.mock("../connectors/microsoft/auth.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../connectors/microsoft/auth.js")>()),
+  refreshTokenIfNeeded: async (userId: string) => `token:${userId}`,
+}));
+
+vi.mock("../connectors/microsoft/mail.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../connectors/microsoft/mail.js")>()),
+  listMessagesSince: async (token: string) => fake.messages.get(token.replace("token:", "")) ?? [],
+  sendMessage: async (token: string, args: (typeof fake.sent)[number]["args"]) => {
+    fake.sent.push({ token, args });
+    return `Sendt til ${args.to.join(", ")}`;
+  },
+}));
+
+const client = vi.hoisted(() => ({
+  messages: {
+    create: async ({ messages }: { messages: { content: string }[] }) => {
+      const prompt = messages[0]!.content;
+      fake.prompts.push(prompt);
+      let text = fake.classification;
+      if (prompt.includes("En kunde har svaret på et tilbud. Klassificér svaret")) text = fake.responseReply;
+      else if (prompt.includes("Kunden har ikke svaret på vores tilbud")) text = '{"body": "Kære Peter,\\n\\nJeg vil lige høre, om I har haft tid til at kigge på tilbuddet.\\n\\nMed venlig hilsen\\nTømrerfirmaet A"}';
+      else if (prompt.includes("En kunde har svaret på vores tilbud")) text = '{"body": "Kære Peter,\\n\\nGod idé. Vi bruger Velux.\\n\\nMed venlig hilsen\\nTømrerfirmaet A"}';
+      else if (prompt.includes("En kunde har ikke betalt en faktura")) text = '{"body": "Kære Hansen Byg,\\n\\nVi har endnu ikke modtaget betaling.\\n\\nMed venlig hilsen\\nTømrerfirmaet A"}';
+      return { model: "fake", usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: "text", text }] };
+    },
+  },
+}));
+vi.mock("../lib/anthropic.js", () => ({ anthropic: () => client }));
+
+const { scanAllInboxes } = await import("../jobs/inbox-scan.js");
+const { holdOpenUntil } = await import("../jobs/sales-pipeline.js");
+const { followupDue } = await import("../connectors/inbox/followups.js");
+const { listAgentActions } = await import("../db/agent-actions.js");
+const { approveAgentAction, rejectAgentActionById } = await import("../connectors/inbox/agent-actions.js");
+const { getFollowupState } = await import("../db/quote-followups.js");
+const { getProject } = await import("../db/projects.js");
+
+const ORG_A = "00000000-0000-0000-0000-00000000000a";
+const MAILBOX = "mester@firma-a.dk";
+const APPROVER = { id: "u1", email: "kontor@firma-a.dk" } as User;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const daysAgo = (days: number) => new Date(Date.now() - days * DAY_MS - 60_000).toISOString();
+const dateDaysAgo = (days: number) => new Date(Date.now() - days * DAY_MS).toISOString().slice(0, 10);
+
+function seedQuote({ customer = "Hansen Byg", email = "peter@hansenbyg.dk", sentDaysAgo = 5, followups = 0, lastFollowupDaysAgo = null as number | null, status = "sendt" } = {}) {
+  const [c] = fake.db.seed("construction.customers", [{ org_id: ORG_A, name: customer, contact_person: "Peter Hansen", email }]);
+  const [p] = fake.db.seed("construction.projects", [{ org_id: ORG_A, customer_id: c!.id, title: `Tagudskiftning, ${customer}`, type: "tagudskiftning", status: "tilbud_sendt" }]);
+  const [q] = fake.db.seed("construction.quotes", [
+    {
+      org_id: ORG_A,
+      project_id: p!.id,
+      version: 1,
+      status,
+      total_amount: 210_000,
+      sent_at: daysAgo(sentDaysAgo),
+      followup_count: followups,
+      last_followup_at: lastFollowupDaysAgo === null ? null : daysAgo(lastFollowupDaysAgo),
+      lost_reason: null,
+    },
+  ]);
+  fake.db.seed("construction.quote_items", [{ quote_id: q!.id, description: "Udskiftning af tag", fixed_price: 210_000 }]);
+  return { quoteId: q!.id as string, projectId: p!.id as string };
+}
+
+const pending = async (type?: string) => (await listAgentActions(ORG_A, { status: "pending_approval" })).filter((a) => !type || a.actionType === type);
+
+beforeEach(() => {
+  fake.db = new FakeDatabase();
+  fake.db.seed("organizations", [{ id: ORG_A, name: "Tømrerfirmaet A", theme: {} }]);
+  fake.sent = [];
+  fake.mailboxes = [{ orgId: ORG_A, userId: MAILBOX }];
+  fake.messages = new Map();
+  fake.classification = '{"classification": "other", "confidence": 0.9, "reason": "andet"}';
+  fake.responseReply = "";
+  fake.prompts = [];
+});
+
+describe("followupDue", () => {
+  const state = (sentDaysAgo: number, followupCount = 0, lastFollowupDaysAgo: number | null = null) => ({
+    status: "sendt",
+    sentAt: daysAgo(sentDaysAgo),
+    followupCount,
+    lastFollowupAt: lastFollowupDaysAgo === null ? null : daysAgo(lastFollowupDaysAgo),
+  });
+
+  it("følger første gang op efter 3 dage", () => {
+    expect(followupDue(state(2))).toBeNull();
+    expect(followupDue(state(3))).toEqual({ kind: "followup", number: 1 });
+  });
+
+  it("følger anden gang op efter 7 dage, men tidligst 3 dage efter første opfølgning", () => {
+    expect(followupDue(state(6, 1, 3))).toBeNull();
+    expect(followupDue(state(7, 1, 4))).toEqual({ kind: "followup", number: 2 });
+    expect(followupDue(state(8, 1, 1))).toBeNull();
+  });
+
+  it("markerer som tabt efter 14 dage og to opfølgninger", () => {
+    expect(followupDue(state(13, 2, 5))).toBeNull();
+    expect(followupDue(state(14, 2, 5))).toEqual({ kind: "lost" });
+    expect(followupDue(state(20, 2, 1))).toBeNull();
+  });
+
+  it("ser kun på sendte tilbud", () => {
+    expect(followupDue({ ...state(10), status: "accepteret" })).toBeNull();
+    expect(followupDue({ ...state(10), sentAt: null })).toBeNull();
+  });
+});
+
+describe("opfølgning i salgsagentens kørsel", () => {
+  it("skriver kun opfølgninger ved fuld kørsel, til de tilbud der skal følges op, uden at sende noget", async () => {
+    const due = seedQuote({ customer: "Gammel", sentDaysAgo: 4 });
+    seedQuote({ customer: "Ny", sentDaysAgo: 1 });
+    seedQuote({ customer: "Udkast", status: "udkast", sentDaysAgo: 10 });
+
+    expect(await scanAllInboxes()).toMatchObject({ followups_drafted: 0 });
+    expect(await pending("followup")).toHaveLength(0);
+
+    expect(await scanAllInboxes({ full: true })).toMatchObject({ followups_drafted: 1, pending_actions: 1 });
+    const [action] = await pending("followup");
+    expect(action).toMatchObject({ relatedIds: { quote_id: due.quoteId }, draft: { to: "peter@hansenbyg.dk", followupNumber: 1 } });
+    expect(action!.draft.body).toContain("haft tid til at kigge på tilbuddet");
+    expect(fake.sent).toHaveLength(0);
+    expect((await getFollowupState(ORG_A, due.quoteId))?.followupCount).toBe(0);
+
+    // Konteksten til Claude: kunde, linjer og total.
+    const prompt = fake.prompts.find((p) => p.includes("Kunden har ikke svaret"))!;
+    expect(prompt).toContain("Gammel");
+    expect(prompt).toContain("Udskiftning af tag: 210.000 kr.");
+  });
+
+  it("forbereder ikke samme opfølgning to gange", async () => {
+    seedQuote({ sentDaysAgo: 4 });
+    await scanAllInboxes({ full: true });
+    expect(await scanAllInboxes({ full: true })).toMatchObject({ followups_drafted: 0 });
+    expect(await pending("followup")).toHaveLength(1);
+  });
+
+  it("tæller followup_count op, når opfølgningen godkendes og sendes, og næste opfølgning er nummer 2", async () => {
+    const { quoteId } = seedQuote({ sentDaysAgo: 4 });
+    await scanAllInboxes({ full: true });
+    const [first] = await pending("followup");
+    await approveAgentAction(APPROVER, ORG_A, first!.id);
+
+    expect(fake.sent).toMatchObject([{ token: `token:${APPROVER.email}`, args: { to: ["peter@hansenbyg.dk"], body: first!.draft.body } }]);
+    const state = await getFollowupState(ORG_A, quoteId);
+    expect(state).toMatchObject({ followupCount: 1 });
+    expect(state!.lastFollowupAt).not.toBeNull();
+    expect(fake.db.rows("construction.quote_followups")).toMatchObject([{ quote_id: quoteId, followup_number: 1 }]);
+
+    // Samme dag: ingen ny opfølgning. Fire dage senere og 8 dage efter afsendelsen: den anden.
+    expect(await scanAllInboxes({ full: true })).toMatchObject({ followups_drafted: 0 });
+    expect(await scanAllInboxes({ full: true, now: new Date(Date.now() + 4 * DAY_MS) })).toMatchObject({ followups_drafted: 1 });
+    const [second] = await pending("followup");
+    expect(second!.draft.followupNumber).toBe(2);
+    expect(fake.prompts.at(-1)).toContain("holder tilbuddet åbent til fredag");
+  });
+
+  it("forbereder ikke en opfølgning igen, som brugeren har afvist", async () => {
+    seedQuote({ sentDaysAgo: 4 });
+    await scanAllInboxes({ full: true });
+    const [action] = await pending("followup");
+    await rejectAgentActionById(APPROVER, ORG_A, action!.id, "Har ringet til kunden");
+    expect(await scanAllInboxes({ full: true })).toMatchObject({ followups_drafted: 0 });
+    expect(fake.sent).toHaveLength(0);
+  });
+
+  it("markerer tilbud og sag som tabt efter 14 dage og to opfølgninger, uden mail", async () => {
+    const { quoteId, projectId } = seedQuote({ sentDaysAgo: 15, followups: 2, lastFollowupDaysAgo: 6 });
+    expect(await scanAllInboxes({ full: true })).toMatchObject({ quotes_lost: 1, followups_drafted: 0, pending_actions: 0 });
+
+    expect(await getFollowupState(ORG_A, quoteId)).toMatchObject({ status: "afvist", lostReason: "Intet svar efter to opfølgninger" });
+    expect((await getProject(ORG_A, projectId))?.status).toBe("annulleret");
+    const [notice] = await listAgentActions(ORG_A);
+    expect(notice).toMatchObject({ actionType: "status_update", status: "approved", approvedBy: "salgsagent" });
+    expect(fake.sent).toHaveLength(0);
+    await expect(approveAgentAction(APPROVER, ORG_A, notice!.id)).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("holder tilbuddet åbent til en fredag mindst tre dage frem", () => {
+    const monday = new Date("2026-11-09T07:00:00Z");
+    expect(holdOpenUntil(monday).toISOString().slice(0, 10)).toBe("2026-11-13");
+    const wednesday = new Date("2026-11-11T07:00:00Z");
+    expect(holdOpenUntil(wednesday).toISOString().slice(0, 10)).toBe("2026-11-20");
+  });
+});
+
+describe("kundesvar i salgsagentens kørsel", () => {
+  function reply(id: string, body: string): ReceivedMessage {
+    return { id, subject: "Re: Tilbud: Tagudskiftning", fromEmail: "peter@hansenbyg.dk", fromName: "Peter Hansen", receivedAt: new Date().toISOString(), body } as ReceivedMessage;
+  }
+
+  it("skriver et svar-udkast på et spørgsmål, som venter på godkendelse", async () => {
+    const { quoteId } = seedQuote();
+    fake.classification = '{"classification": "quote_response", "confidence": 0.9, "reason": "Svar"}';
+    fake.responseReply = '{"response_type": "question", "confidence": 0.9, "summary": "Spørger til ovenlysvinduer", "lost_reason": null}';
+    fake.messages.set(MAILBOX, [reply("r1", "Kan I også sætte ovenlysvinduer i?")]);
+
+    expect(await scanAllInboxes()).toMatchObject({ quote_responses: 1, answers_drafted: 1, pending_actions: 1 });
+    const [action] = await pending("reply_to_question");
+    expect(action).toMatchObject({ relatedIds: { quote_id: quoteId }, draft: { to: "peter@hansenbyg.dk", subject: "Re: Tilbud: Tagudskiftning", responseType: "question" } });
+    expect(fake.sent).toHaveLength(0);
+
+    await approveAgentAction(APPROVER, ORG_A, action!.id);
+    expect(fake.sent).toMatchObject([{ args: { subject: "Re: Tilbud: Tagudskiftning" } }]);
+  });
+
+  it("accept sætter sagen til accepteret og giver en notifikation uden godkendelse", async () => {
+    const { projectId } = seedQuote();
+    fake.classification = '{"classification": "quote_response", "confidence": 0.9, "reason": "Svar"}';
+    fake.responseReply = '{"response_type": "accepted", "confidence": 0.95, "summary": "Accepterer", "lost_reason": null}';
+    fake.messages.set(MAILBOX, [reply("r2", "Vi siger ja tak.")]);
+
+    expect(await scanAllInboxes()).toMatchObject({ quotes_accepted: 1, pending_actions: 0 });
+    expect((await getProject(ORG_A, projectId))?.status).toBe("accepteret");
+    expect(await listAgentActions(ORG_A)).toMatchObject([{ actionType: "status_update", status: "approved" }]);
+    expect(await pending()).toHaveLength(0);
+  });
+});
+
+describe("betalingspåmindelser", () => {
+  function seedInvoice(dueDaysAgo: number, number: string) {
+    fake.db.seed("sync.invoices", [
+      { org_id: ORG_A, source: "dinero", external_id: number, contact_external_id: "c1", invoice_number: number, status: "Booked", amount: 12_500, currency: "DKK", invoice_date: dateDaysAgo(dueDaysAgo + 14), due_date: dateDaysAgo(dueDaysAgo) },
+    ]);
+  }
+
+  it("skriver påmindelser for fakturaer 7+ dage over forfald, én gang, kun ved fuld kørsel", async () => {
+    fake.db.seed("sync.contacts", [{ org_id: ORG_A, source: "dinero", external_id: "c1", name: "Hansen Byg", email: "bogholderi@hansenbyg.dk" }]);
+    seedInvoice(10, "1042");
+    seedInvoice(3, "1043");
+
+    expect(await scanAllInboxes()).toMatchObject({ reminders_drafted: 0 });
+    expect(await scanAllInboxes({ full: true })).toMatchObject({ reminders_drafted: 1 });
+    const [action] = await pending("payment_reminder");
+    expect(action).toMatchObject({ draft: { to: "bogholderi@hansenbyg.dk", subject: "Påmindelse: faktura 1042", invoice: { number: "1042", amount: 12_500 } } });
+    expect(await scanAllInboxes({ full: true })).toMatchObject({ reminders_drafted: 0 });
+    expect(fake.sent).toHaveLength(0);
+  });
+});
