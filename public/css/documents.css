@@ -6,15 +6,15 @@
 
 /* Søgning: centreret med luft over, så siden føles som en søgemaskine. */
 .doc-hero { display: grid; justify-items: center; padding: 9vh 0 28px; text-align: center; }
-.doc-title { margin: 0; color: var(--text); font-size: 20px; font-weight: 500; line-height: 1.2; letter-spacing: -0.02em; }
-.doc-subtitle { margin: 6px 0 24px; color: var(--muted); font-size: 14px; }
+.doc-title { margin: 0; color: var(--text); font-size: 17px; font-weight: 500; line-height: 1.2; letter-spacing: -0.02em; }
+.doc-subtitle { margin: 6px 0 24px; color: var(--muted); font-size: 13px; }
 
 .doc-search {
   position: relative;
   display: flex;
   align-items: center;
   width: 100%;
-  height: 52px;
+  height: 44px;
   padding: 0 6px 0 46px;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -33,7 +33,7 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 15px;
+  font-size: 13.5px;
 }
 .doc-search input:focus { outline: none; }
 .doc-search input::placeholder { color: var(--faint); }
@@ -60,7 +60,7 @@
   background: var(--action);
   color: var(--on-action);
   font: inherit;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 500;
   cursor: pointer;
   transition: opacity 0.2s ease;
@@ -77,19 +77,19 @@
   border-radius: 999px;
   background: var(--chip-bg);
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11.5px;
   white-space: nowrap;
 }
-.doc-connect { color: var(--muted); font-size: 13px; text-decoration: underline; text-underline-offset: 2px; }
+.doc-connect { color: var(--muted); font-size: 12.5px; text-decoration: underline; text-underline-offset: 2px; }
 
 /* Sektioner under søgefeltet */
 .doc-section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0 10px; }
-.doc-section-title { margin: 0; color: var(--muted); font-size: 11px; font-weight: 500; letter-spacing: 0.05em; text-transform: uppercase; }
-.doc-reset { padding: 4px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; }
-.doc-status { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--muted); font-size: 13px; }
+.doc-section-title { margin: 0; color: var(--muted); font-size: 10.5px; font-weight: 500; letter-spacing: 0.05em; text-transform: uppercase; }
+.doc-reset { padding: 4px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+.doc-status { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--muted); font-size: 12.5px; }
 .doc-status svg { width: 14px; height: 14px; }
-.doc-message { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
-.doc-note { margin: 12px 0 0; color: var(--faint); font-size: 12.5px; }
+.doc-message { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.doc-note { margin: 12px 0 0; color: var(--faint); font-size: 12px; }
 
 .doc-icon {
   flex: none;
@@ -105,7 +105,7 @@
 .doc-icon svg { width: 17px; height: 17px; stroke-width: 1.75; }
 .doc-icon.small { width: 30px; height: 30px; border-radius: 8px; }
 .doc-icon.small svg { width: 15px; height: 15px; }
-.doc-date { flex: none; color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.doc-date { flex: none; color: var(--faint); font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 
 /* Resultater */
@@ -122,13 +122,13 @@
 }
 .doc-card-body { flex: 1; min-width: 0; }
 .doc-card-top { display: flex; align-items: baseline; gap: 10px; }
-.doc-card-title { margin: 0; overflow: hidden; color: var(--text); font-size: 14px; font-weight: 500; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.doc-card-title { margin: 0; overflow: hidden; color: var(--text); font-size: 13px; font-weight: 500; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
 .doc-snippet {
   display: -webkit-box;
   margin: 4px 0 0;
   overflow: hidden;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1.5;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -147,7 +147,7 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
@@ -171,7 +171,7 @@
   .documents-page { padding: 0 16px 40px; }
   .doc-hero { padding-top: 32px; }
   .doc-search { height: 48px; }
-  .doc-search input { font-size: 16px; }
+  .doc-search input { font-size: 14.5px; }
   .doc-search-submit { display: none; }
   /* Knappen under teksten, på linje med den (ikon 36px + afstand 14px). */
   .doc-card { flex-wrap: wrap; padding: 14px; }

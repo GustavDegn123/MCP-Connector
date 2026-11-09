@@ -13,7 +13,29 @@ const NAME_MAX_LENGTH = 80;
 
 const RESPONSE_LABELS = { accepted: "Accept", rejected: "Afslag", question: "Spørgsmål", unclear: "Uklart svar" };
 
-let overview = null;
+// Seneste oversigt huskes i fanen pr. bruger, så startskærmen er klar med det samme og bare opdateres i baggrunden.
+const CACHE_KEY = document.documentElement.dataset.themeKey ? `agent-overview:${document.documentElement.dataset.themeKey}` : null;
+const OVERVIEW_GROUPS = ["inquiries", "quotes_draft", "followups_needed", "customer_responses", "unbilled_work", "overdue_invoices"];
+const validOverview = (data) => Boolean(data) && OVERVIEW_GROUPS.every((key) => typeof data[key]?.count === "number");
+
+function readCache() {
+  if (!CACHE_KEY) return null;
+  try {
+    const data = JSON.parse(sessionStorage.getItem(CACHE_KEY) || "null");
+    return validOverview(data) ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCache(data) {
+  if (!CACHE_KEY) return;
+  try { sessionStorage.setItem(CACHE_KEY, JSON.stringify(data)); } catch (err) { console.warn("Agent-oversigten kunne ikke gemmes i fanen:", err); }
+}
+
+let overview = readCache();
+// true, når hentningen fejlede og der ikke er en tidligere oversigt at vise.
+let failed = false;
 let loadedAt = 0;
 let controller = null;
 
@@ -172,8 +194,15 @@ function suggestionsBlock(data) {
   );
 }
 
-function hasWork(data) {
-  return [data.inquiries, data.quotes_draft, data.followups_needed, data.customer_responses, data.unbilled_work, data.overdue_invoices].some((group) => group.count > 0);
+// Pladsholdere i fliserne, mens oversigten hentes første gang; layoutet er det samme som bagefter.
+function skeletonTiles() {
+  return el(
+    "div",
+    "overview-tiles",
+    ...["kind-inquiries", "kind-quotes", "kind-followups", "kind-responses"].map((kind) =>
+      el("div", `overview-tile empty ${kind}`, el("span", "skeleton skeleton-line tall"), el("span", "skeleton skeleton-line short")),
+    ),
+  );
 }
 
 export const DEFAULT_WELCOME = "Jeg har adgang til dine projekter, økonomi, mails og dokumenter";
@@ -188,12 +217,16 @@ export function renderOverview() {
   const name = firstName(state.me);
   $("welcome-greeting").textContent = name ? `${greeting()}, ${name}` : greeting();
   $("welcome-message").textContent = welcomeText(state.me?.theme ?? window.__ORG_THEME__);
-  const busy = overview !== null && hasWork(overview);
-  $("welcome").classList.toggle("has-overview", busy);
 
+  // Layoutet er det samme før og efter hentningen: fliserne står altid øverst, først som skeletons.
   const root = $("agent-overview");
-  root.hidden = !busy;
-  if (!busy) return root.replaceChildren();
+  root.hidden = failed && !overview;
+  if (root.hidden) return root.replaceChildren();
+  if (!overview) {
+    root.setAttribute("aria-busy", "true");
+    return root.replaceChildren(skeletonTiles());
+  }
+  root.removeAttribute("aria-busy");
   root.replaceChildren(
     el(
       "div",
@@ -218,11 +251,15 @@ export async function refreshOverview() {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     if (controller !== current) return;
+    if (!validOverview(data)) throw new Error("Uventet svar");
     overview = data;
+    failed = false;
+    writeCache(data);
   } catch (err) {
     if (err.name === "AbortError" || controller !== current) return;
     console.warn("Agent-oversigten kunne ikke hentes:", err);
-    overview = null;
+    // En tidligere oversigt bliver stående; uden en skjules området.
+    failed = true;
   }
   renderOverview();
 }

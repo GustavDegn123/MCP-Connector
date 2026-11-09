@@ -112,7 +112,7 @@
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
   cursor: pointer;
 }
 .user-menu-button > span:not(.avatar) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.85; }
@@ -126,12 +126,12 @@
   border-radius: 50%;
   background: var(--primary);
   color: var(--on-accent);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.02em;
 }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
-.avatar.large { width: 72px; height: 72px; font-size: 26px; }
+.avatar.large { width: 72px; height: 72px; font-size: 22px; }
 .user-menu-list {
   position: absolute;
   top: calc(100% + 6px);
@@ -146,8 +146,8 @@
   color: var(--text);
 }
 .user-menu-head { display: grid; padding: 8px 10px 10px; border-bottom: 1px solid var(--border); margin-bottom: 6px; }
-.user-menu-name { font-weight: 500; font-size: 14px; }
-.user-menu-email { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+.user-menu-name { font-weight: 500; font-size: 13px; }
+.user-menu-email { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; }
 .user-menu-list a {
   display: flex;
   align-items: center;
@@ -155,7 +155,7 @@
   padding: 8px 10px;
   border-radius: 8px;
   color: inherit;
-  font-size: 14px;
+  font-size: 13px;
   text-decoration: none;
 }
 @media (hover: hover) {
@@ -208,7 +208,7 @@ button, .button, a.button, summary, select, input, textarea {
 .skeleton-line.tall { width: 70%; height: 18px; }
 .skeleton-line.title { width: 320px; max-width: 80%; height: 26px; }
 .skeleton-circle { flex: none; width: 36px; height: 36px; border-radius: 8px; }
-.skeleton-card { display: grid; gap: 10px; padding: 16px; border: 1px solid var(--card-border); border-radius: 8px; background: var(--card); }
+.skeleton-card { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--card-border); border-radius: 8px; background: var(--card); }
 .skeleton-row { display: flex; align-items: center; gap: 12px; }
 .skeleton-row > div { display: grid; flex: 1; gap: 8px; }
 .skeleton-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
@@ -220,7 +220,7 @@ button, .button, a.button, summary, select, input, textarea {
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  padding: 36px 20px;
+  padding: 28px 18px;
   border: 1px dashed var(--border);
   border-radius: 8px;
   text-align: center;
@@ -230,8 +230,8 @@ button, .button, a.button, summary, select, input, textarea {
 .ui-empty-icon { display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: 6px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-text); }
 .ui-empty.compact .ui-empty-icon { width: 40px; height: 40px; border-radius: 8px; }
 .ui-empty-icon svg { width: 22px; height: 22px; }
-.ui-empty-title { margin: 0; color: var(--text); font-size: 15px; font-weight: 500; }
-.ui-empty-text { max-width: 400px; margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
+.ui-empty-title { margin: 0; color: var(--text); font-size: 13.5px; font-weight: 500; }
+.ui-empty-text { max-width: 400px; margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
 .ui-empty-action { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; }
 .ui-empty-action svg { flex: none; width: 15px; height: 15px; }
 td > .ui-empty { border: 0; }
