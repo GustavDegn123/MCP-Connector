@@ -176,8 +176,9 @@ async function enrichLead(orgId: string, projectId: string, project: ProjectInpu
   return { bbr, estimate };
 }
 
-// Opretter (eller genbruger) kunden, sagen og tilbuddet og markerer henvendelsen som behandlet.
-export async function createQuoteFromLead(orgId: string, input: CreateQuoteFromLeadInput) {
+// Opretter (eller genbruger) kunden, sagen og tilbuddet og markerer henvendelsen som behandlet. lines erstatter planens ene
+// samlede linje (indbakke-agenten fordeler prisen på flere poster, jobs/process-lead.ts); kun kode kan angive dem, ikke AI'en.
+export async function createQuoteFromLead(orgId: string, input: CreateQuoteFromLeadInput, lines?: QuoteItemInput[]) {
   const plan = await planQuoteFromLead(orgId, input);
   let customer: Customer;
   if ("existing" in plan.customer) {
@@ -188,9 +189,10 @@ export async function createQuoteFromLead(orgId: string, input: CreateQuoteFromL
   }
   const project = await createProject(orgId, { ...plan.project, customerId: customer.id }, "inbox");
   const quote = await createQuote(orgId, { projectId: project.id, notes: plan.quoteNotes });
+  const quoteLines = lines?.length ? lines : [plan.line];
   let lineId: string;
   try {
-    lineId = (await createQuoteItems(orgId, quote.id, [plan.line]))[0]!.id;
+    lineId = (await createQuoteItems(orgId, quote.id, quoteLines))[0]!.id;
   } catch (err) {
     await deleteQuote(orgId, quote.id).catch((cleanupErr) => console.error("Kunne ikke rydde op efter fejlet tilbud:", cleanupErr));
     throw err;
@@ -198,7 +200,7 @@ export async function createQuoteFromLead(orgId: string, input: CreateQuoteFromL
   await markProcessed(orgId, plan.item.id, project.id, quote.id);
   const enrichment = await enrichLead(orgId, project.id, plan.project);
 
-  const amount = plan.line.fixedPrice ?? null;
+  const amount = quoteLines.reduce((sum, line) => sum + (line.fixedPrice ?? 0), 0) || null;
   return {
     created: true,
     projectId: project.id,

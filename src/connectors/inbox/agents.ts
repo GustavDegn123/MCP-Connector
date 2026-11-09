@@ -13,8 +13,10 @@ import { enabledPersonalConnectors, getConnectorStatus, type User } from "../../
 export const AGENT_KEYS = ["inbox", "quote", "followup", "estimate"] as const;
 export type AgentKey = (typeof AGENT_KEYS)[number];
 
-// Audit-handlingerne, der hører til hver chat-agent (tools/audit.ts), og deres danske navn i loggen.
-const AGENT_ACTIONS: Record<Exclude<AgentKey, "inbox">, Record<string, string>> = {
+// Audit-handlingerne, der hører til hver agent (tools/audit.ts og godkendelser af agentens handlinger, inbox/agent-actions.ts),
+// og deres danske navn i loggen.
+const AGENT_ACTIONS: Record<AgentKey, Record<string, string>> = {
+  inbox: { "agent.reply_sent": "Sendte svar til en kunde efter godkendelse", "agent.action_rejected": "En forberedt mail blev afvist" },
   quote: { "lead.create_quote": "Oprettede projekt og tilbud fra en henvendelse", "quote.create": "Oprettede et tilbud", "quote.send_email": "Sendte tilbud til kunden" },
   followup: { "quote.followup": "Sendte opfølgning på et tilbud", "quote.lost": "Markerede et tilbud som tabt" },
   estimate: { "project.estimate": "Beregnede et prisestimat" },
@@ -156,7 +158,7 @@ export async function getAgentsPage(user: User, orgId: string): Promise<{ agents
       id: row.id,
       at: row.created_at,
       agent,
-      title: AGENT_ACTIONS[agent as Exclude<AgentKey, "inbox">][row.action] ?? row.action,
+      title: AGENT_ACTIONS[agent][row.action] ?? row.action,
       detail: auditDetail(row),
       ok: true,
       project: projects.get(row.id) ?? null,
@@ -164,18 +166,20 @@ export async function getAgentsPage(user: User, orgId: string): Promise<{ agents
   });
   const activity = [...scanEntries(scans, items), ...auditEntries].sort((a, b) => b.at.localeCompare(a.at)).slice(0, MAX_ACTIVITY);
 
-  // Seneste kørsel pr. agent; indbakke-agentens tomme scanninger tæller også, så man kan se, at den kører.
+  // Seneste kørsel pr. agent; indbakke-agentens tomme scanninger tæller også, så man kan se, at den kører. Dens godkendelser
+  // er brugerens handlinger, ikke kørsler.
   const lastRuns = new Map<AgentKey, AgentRun>();
-  for (const entry of [...scanEntries(scans, items), ...auditEntries].sort((a, b) => b.at.localeCompare(a.at))) {
+  for (const entry of [...scanEntries(scans, items), ...auditEntries.filter((e) => e.agent !== "inbox")].sort((a, b) => b.at.localeCompare(a.at))) {
     if (!lastRuns.has(entry.agent)) lastRuns.set(entry.agent, { at: entry.at, summary: entry.agent === "inbox" ? entry.detail ?? entry.title : entry.title, ok: entry.ok });
   }
   return { agents: await agentStatuses(user, orgId, lastRuns), activity };
 }
 
 // Tekst til "Kør nu"-svaret for indbakke-agenten.
-export function manualScanSummary(result: { scanned: number; leads: number; failed: number }): string {
+export function manualScanSummary(result: { scanned: number; leads: number; pending_actions?: number; failed: number }): string {
   if (!result.scanned && !result.failed) return "Ingen nye mails";
   const parts = [`Scannede ${plural(result.scanned, "mail", "mails")}`, `fandt ${plural(result.leads, "lead", "leads")}`];
+  if (result.pending_actions) parts.push(`${plural(result.pending_actions, "handling venter", "handlinger venter")} på godkendelse`);
   if (result.failed) parts.push(`${plural(result.failed, "mail", "mails")} fejlede`);
   return parts.join(", ");
 }

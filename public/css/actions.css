@@ -9,6 +9,37 @@
 .actions-title { margin: 0; color: var(--text); font-size: 17px; font-weight: 500; line-height: 1.2; letter-spacing: -0.02em; }
 .actions-subtitle { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
 
+/* ---------- Venter på godkendelse ---------- */
+.agent-pending { margin-bottom: 28px; }
+.agent-pending[hidden] { display: none; }
+.agent-pending-head { display: flex; align-items: center; gap: 8px; }
+.agent-pending-head h3 { margin: 0; color: var(--text); font-size: 14px; font-weight: 500; }
+.agent-pending-count { display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--danger); color: #fff; font-size: 11.5px; font-weight: 600; }
+.agent-pending-note { margin: 4px 0 12px; color: var(--muted); font-size: 12.5px; }
+.agent-pending-list { display: grid; gap: 12px; }
+
+.pending-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 16px 18px; border: 1px solid var(--card-border); border-left: 3px solid var(--warning); border-radius: 8px; background: var(--card); }
+.pending-head { display: flex; align-items: flex-start; gap: 10px; }
+.pending-heading { flex: 1; min-width: 0; }
+.pending-title { margin: 0; color: var(--text); font-size: 13.5px; font-weight: 500; }
+.pending-meta { margin: 2px 0 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.pending-label { display: block; margin-bottom: 2px; color: var(--faint); font-size: 11px; }
+.pending-origin { margin: 0; color: var(--text); font-size: 12.5px; overflow-wrap: anywhere; }
+.pending-missing { margin: 0; padding-left: 18px; color: var(--text); font-size: 12.5px; }
+.pending-lines { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.pending-lines td { padding: 5px 0; border-bottom: 1px solid var(--border); color: var(--text); vertical-align: top; }
+.pending-lines td.num { padding-left: 12px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pending-lines tr.total td { border-bottom: 0; font-weight: 500; }
+.pending-links { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; }
+.pending-mail { max-height: 260px; overflow: auto; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--hover); }
+.pending-subject { margin: 0 0 6px; color: var(--text); font-size: 12.5px; font-weight: 500; }
+.pending-body { margin: 0; color: var(--text); font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pending-status { margin: 0; color: var(--muted); font-size: 12px; }
+.pending-status.error { color: var(--danger-text); }
+.pending-status[hidden], .pending-reject[hidden] { display: none; }
+.pending-reject { display: flex; flex-wrap: wrap; gap: 8px; }
+.pending-reject input { flex: 1; min-width: 160px; height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--text); font: inherit; font-size: 12.5px; }
+
 /* ---------- Agent-kort ---------- */
 .agent-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-bottom: 36px; }
 @container (min-width: 720px) {

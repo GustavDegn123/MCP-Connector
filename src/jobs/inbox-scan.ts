@@ -10,11 +10,13 @@ import { createSyncJob, getLatestSyncJob, updateSyncJob } from "../db/sync.js";
 import { logUsage } from "../db/usage.js";
 import { anthropic } from "../lib/anthropic.js";
 import { errorMessage, logWarning } from "../lib/log.js";
+import { processLead } from "./process-lead.js";
 
 // Indbakke-agenten (tilbuds-agentens fase 1 og 2): scanner organisationernes Outlook-indbakker for nye mails, klassificerer dem
 // med Claude og udtrækker detaljerne fra kundehenvendelser (leads). Kundesvar på tilbud kobles til det nyeste sendte tilbud fra
 // samme email og klassificeres igen: accept og afslag ændrer tilbuddets status, spørgsmål og uklare svar venter på brugeren
-// (list_pending_followups). Trigges af POST /api/agents/scan-inbox (api/inbox-agent.ts).
+// (list_pending_followups). Nye leads behandles videre af processLead (jobs/process-lead.ts): svar-udkast eller tilbud, der venter
+// på brugerens godkendelse. Trigges af POST /api/agents/scan-inbox (api/inbox-agent.ts).
 // Hver scanning logges i sync.sync_jobs (connector "outlook", entity "inbox-scan"); den seneste gennemførte scannings starttid
 // er næste scannings "siden". Fejler en mail, markeres scanningen som fejlet, så mailen prøves igen næste gang (dubletter
 // undgås via outlook_message_id).
@@ -53,6 +55,8 @@ export interface InboxScanSummary {
   // Tilbud, hvis status kundesvar har ændret.
   quotes_accepted: number;
   quotes_rejected: number;
+  // Svar-udkast og tilbud, agenten har forberedt til godkendelse (agent_actions).
+  pending_actions: number;
   failed: number;
 }
 
@@ -121,7 +125,7 @@ Svar med præcis ét JSON-objekt. Gæt ikke på data der ikke fremgår af mailen
 }
 
 // Sender prompten og returnerer det JSON-objekt, svaret indeholder (Claude kan pakke det i tekst eller en kodeblok).
-async function askForJson(prompt: string, maxTokens: number, ctx: AgentContext): Promise<unknown> {
+export async function askForJson(prompt: string, maxTokens: number, ctx: AgentContext): Promise<unknown> {
   const response = await anthropic().messages.create(
     { model: MODEL, max_tokens: maxTokens, messages: [{ role: "user", content: prompt }] },
     { timeout: 30_000 },
@@ -166,6 +170,7 @@ export async function classifyQuoteResponse(email: EmailInput, quote: QuoteMailC
 interface Processed {
   classification: InboxClassification;
   quoteStatus: "accepteret" | "afvist" | null;
+  pendingAction: boolean;
 }
 
 // Et kundesvar kobles til det nyeste sendte tilbud fra samme email og klassificeres. Uden et tilbud eller ved fejl gemmes svaret
@@ -227,6 +232,18 @@ async function processMessage(message: ReceivedMessage, ctx: AgentContext): Prom
   // null: en samtidig scanning nåede at gemme den først.
   if (!item) return null;
 
+  // Leadet er gemt; fejler den videre behandling, forbliver det ubehandlet, så brugeren kan oprette tilbuddet fra chatten.
+  let pendingAction = false;
+  if (classification === "lead" && parsedData) {
+    try {
+      const outcome = await processLead(item, email, ctx);
+      pendingAction = outcome.kind === "reply_draft" || outcome.kind === "quote_send";
+      log(`Lead ${item.id}: ${outcome.kind}`);
+    } catch (err) {
+      logWarning(`[Inbox] Behandling af lead ${item.id} fejlede`, err);
+    }
+  }
+
   // Statusskiftet sker efter gemningen, så en mail der scannes igen, ikke ændrer tilbuddet to gange. Fejler det, forbliver svaret
   // ubehandlet, så brugeren ser det. Er Claude ikke sikker nok, gemmes klassificeringen kun, og svaret venter på brugeren.
   let quoteStatus: Processed["quoteStatus"] = null;
@@ -239,14 +256,14 @@ async function processMessage(message: ReceivedMessage, ctx: AgentContext): Prom
       logWarning(`[Inbox] Tilbud ${quoteId} kunne ikke opdateres efter kundesvar`, err);
     }
   }
-  return { classification, quoteStatus };
+  return { classification, quoteStatus, pendingAction };
 }
 
 export type OrgScanResult = Omit<InboxScanSummary, "orgs">;
 
 // Én organisations postkasser. Kaster aldrig; fejl tælles og står i sync-jobbet.
 export async function scanOrganization(orgId: string, userIds: string[]): Promise<OrgScanResult> {
-  const result: OrgScanResult = { scanned: 0, leads: 0, quote_responses: 0, invoices: 0, other: 0, quotes_accepted: 0, quotes_rejected: 0, failed: 0 };
+  const result: OrgScanResult = { scanned: 0, leads: 0, quote_responses: 0, invoices: 0, other: 0, quotes_accepted: 0, quotes_rejected: 0, pending_actions: 0, failed: 0 };
   const errors: string[] = [];
   let jobId: string | null = null;
   try {
@@ -274,6 +291,7 @@ export async function scanOrganization(orgId: string, userIds: string[]): Promis
           result[SUMMARY_KEYS[processed.classification]]++;
           if (processed.quoteStatus === "accepteret") result.quotes_accepted++;
           if (processed.quoteStatus === "afvist") result.quotes_rejected++;
+          if (processed.pendingAction) result.pending_actions++;
         } catch (err) {
           result.failed++;
           errors.push(`${message.id}: ${errorMessage(err)}`);
@@ -326,7 +344,7 @@ export async function scanAllInboxes(): Promise<InboxScanSummary | null> {
     const byOrg = new Map<string, string[]>();
     for (const { orgId, userId } of mailboxes) byOrg.set(orgId, [...(byOrg.get(orgId) ?? []), userId]);
 
-    const summary: InboxScanSummary = { orgs: byOrg.size, scanned: 0, leads: 0, quote_responses: 0, invoices: 0, other: 0, quotes_accepted: 0, quotes_rejected: 0, failed: 0 };
+    const summary: InboxScanSummary = { orgs: byOrg.size, scanned: 0, leads: 0, quote_responses: 0, invoices: 0, other: 0, quotes_accepted: 0, quotes_rejected: 0, pending_actions: 0, failed: 0 };
     for (const [orgId, userIds] of byOrg) {
       const result = await scanOrganization(orgId, userIds);
       for (const key of Object.keys(result) as (keyof OrgScanResult)[]) summary[key] += result[key];

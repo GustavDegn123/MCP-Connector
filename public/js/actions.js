@@ -1,6 +1,9 @@
 // Agenter-modulet: organisationens fire agenter som kort (status, seneste kørsel, "Kør nu" og historik) og en samlet
 // aktivitetslog fra GET /api/agents. Indbakke-agenten køres på serveren (POST /api/agents/inbox/run); de øvrige er tools i
 // chatten, så "Kør nu" åbner chatten, hvor skrivende handlinger stadig kræver brugerens bekræftelse.
+// Øverst står "Venter på godkendelse": mails, indbakke-agenten har forberedt (svar, der beder om flere oplysninger, eller tilbud
+// med PDF), som først sendes, når brugeren trykker "Godkend" (POST /api/agent-actions/:id/approve). Antallet står som badge på
+// Agenter i sidebaren. Mailtekst og henvendelser er upålidelig brugerdata og sættes kun som tekst.
 // navigation.js kalder initActions(section) første gang modulet vises; data hentes igen ved hvert besøg.
 
 // Agenterne i den rækkefølge, de vises; nøglerne svarer til src/connectors/inbox/agents.ts.
@@ -34,6 +37,35 @@ const AGENT_DEFINITIONS = {
   },
 };
 
+// ---------- Badge i sidebaren ----------
+
+const PENDING_URL = "/api/agent-actions?status=pending_approval";
+const BADGE_REFRESH_MS = 2 * 60 * 1000;
+
+function setAgentBadge(count) {
+  const badge = document.getElementById("agent-badge");
+  if (!badge) return;
+  badge.hidden = !count;
+  badge.textContent = count > 9 ? "9+" : String(count || "");
+  badge.closest(".nav-item")?.setAttribute("aria-label", count ? `Agenter, ${count} venter på godkendelse` : "Agenter");
+}
+
+async function refreshAgentBadge() {
+  try {
+    const res = await fetch(PENDING_URL);
+    if (!res.ok) return;
+    const data = await res.json();
+    setAgentBadge(data.actions.length);
+  } catch (err) {
+    console.warn("Antal ventende agent-handlinger kunne ikke hentes:", err);
+  }
+}
+
+refreshAgentBadge();
+setInterval(() => {
+  if (document.visibilityState === "visible") refreshAgentBadge();
+}, BADGE_REFRESH_MS);
+
 function initActions(section) {
   const { el, icon, skeletons, emptyState } = UiHelpers;
 
@@ -50,6 +82,14 @@ function initActions(section) {
         <h2 class="actions-title">Agenter</h2>
         <p class="actions-subtitle">Dine AI-agenter, deres status og hvad de har lavet</p>
       </div>
+      <section class="agent-pending" aria-labelledby="agent-pending-title" hidden>
+        <div class="agent-pending-head">
+          <h3 id="agent-pending-title">Venter på godkendelse</h3>
+          <span class="agent-pending-count"></span>
+        </div>
+        <p class="agent-pending-note">Agenten har forberedt disse mails. Intet sendes til kunden, før du godkender.</p>
+        <div class="agent-pending-list" aria-live="polite"></div>
+      </section>
       <div class="agent-grid" aria-live="polite"></div>
       <section class="agent-log" aria-labelledby="agent-log-title">
         <div class="agent-log-head">
@@ -63,8 +103,11 @@ function initActions(section) {
   const filters = section.querySelector(".agent-filters");
   const logBody = section.querySelector(".agent-log-body");
   const logSection = section.querySelector(".agent-log");
+  const pendingSection = section.querySelector(".agent-pending");
+  const pendingList = section.querySelector(".agent-pending-list");
+  const pendingCount = section.querySelector(".agent-pending-count");
 
-  const state = { agents: null, activity: null, error: null, filter: "all", running: false, runResult: null };
+  const state = { agents: null, activity: null, pending: [], error: null, filter: "all", running: false, runResult: null };
 
   // ---------- Tid ----------
 
@@ -76,6 +119,164 @@ function initActions(section) {
     const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(date).setHours(0, 0, 0, 0)) / 86_400_000);
     const day = days === 0 ? "i dag" : days === 1 ? "i går" : dayFormat.format(date).replace(/([a-zæøå])\./, "$1");
     return `${day} kl. ${timeFormat.format(date)}`;
+  }
+
+  // ---------- Venter på godkendelse ----------
+
+  const money = new Intl.NumberFormat("da-DK", { maximumFractionDigits: 0 });
+  const kr = (amount) => `${money.format(amount)} kr.`;
+
+  async function decide(action, verb, body) {
+    const res = await fetch(`/api/agent-actions/${encodeURIComponent(action.id)}/${verb}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body ?? {}),
+    });
+    if (res.status === 401) return void (window.location.href = "/login");
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Handlingen kunne ikke udføres (${res.status}).`);
+    return data;
+  }
+
+  function recipient(action) {
+    const name = action.lead?.fromName;
+    return name && action.lead.fromEmail === action.mail.to ? `${name} <${action.mail.to}>` : action.mail.to;
+  }
+
+  function pendingCard(action) {
+    const isQuote = action.type === "quote_send";
+    const card = el("article", "pending-card");
+    const head = el("div", "pending-head");
+    const tile = el("span", "agent-icon");
+    tile.append(icon(isQuote ? "file-text" : "mail-question"));
+    const heading = el("div", "pending-heading");
+    heading.append(
+      el("h4", "pending-title", isQuote ? `Send tilbud${action.quote ? ` på ${kr(action.quote.totalExclVat)} ekskl. moms` : ""}` : "Svar kunden og bed om flere oplysninger"),
+      el("p", "pending-meta", `Til ${recipient(action)} · forberedt ${when(action.createdAt)}`),
+    );
+    head.append(tile, heading);
+    card.append(head);
+
+    if (action.lead) {
+      const origin = el("p", "pending-origin");
+      origin.append(el("span", "pending-label", "Henvendelse"), `${action.lead.fromName || action.lead.fromEmail || "Ukendt"}: ${action.lead.subject || "(intet emne)"}`);
+      card.append(origin);
+    }
+    if (!isQuote && action.mail.missing?.length) {
+      const missing = el("ul", "pending-missing");
+      missing.append(...action.mail.missing.map((m) => el("li", "", m)));
+      const wrap = el("div");
+      wrap.append(el("span", "pending-label", "Mangler"), missing);
+      card.append(wrap);
+    }
+    if (isQuote && action.quote) {
+      const table = el("table", "pending-lines");
+      const tbody = el("tbody");
+      for (const item of action.quote.items) {
+        const tr = el("tr");
+        tr.append(el("td", "", item.description), el("td", "num", kr(item.amount)));
+        tbody.append(tr);
+      }
+      const total = el("tr", "total");
+      total.append(el("td", "", "I alt ekskl. moms"), el("td", "num", kr(action.quote.totalExclVat)));
+      tbody.append(total);
+      table.append(tbody);
+      card.append(table);
+      const links = el("div", "pending-links");
+      const pdf = el("a", "agent-log-project");
+      pdf.href = `/api/quotes/${encodeURIComponent(action.quote.id)}/pdf`;
+      pdf.target = "_blank";
+      pdf.rel = "noopener";
+      pdf.append(icon("paperclip"), action.mail.attachment || "Tilbud.pdf");
+      links.append(pdf);
+      if (action.project) {
+        const project = el("a", "agent-log-project");
+        project.href = `#projects/${encodeURIComponent(action.project.id)}`;
+        project.append(icon("clipboard-list"), action.project.title);
+        links.append(project);
+      }
+      card.append(links);
+    }
+
+    const mail = el("div", "pending-mail");
+    mail.append(el("p", "pending-subject", action.mail.subject), el("p", "pending-body", action.mail.body));
+    card.append(mail);
+
+    const status = el("p", "pending-status");
+    if (action.error) {
+      status.classList.add("error");
+      status.textContent = `Seneste forsøg fejlede: ${action.error}`;
+    } else status.hidden = true;
+    card.append(status);
+
+    const buttons = el("div", "agent-actions");
+    const approve = el("button", "button small");
+    approve.type = "button";
+    approve.append(icon("send"), "Godkend og send");
+    const reject = el("button", "button secondary small");
+    reject.type = "button";
+    reject.append(icon("x"), "Afvis");
+    buttons.append(approve, reject);
+
+    const rejectForm = el("form", "pending-reject");
+    rejectForm.hidden = true;
+    const reason = el("input");
+    reason.type = "text";
+    reason.maxLength = 500;
+    reason.placeholder = "Årsag (valgfri)";
+    reason.setAttribute("aria-label", "Årsag til afvisning");
+    const confirmReject = el("button", "button secondary small", "Bekræft afvisning");
+    confirmReject.type = "submit";
+    rejectForm.append(reason, confirmReject);
+    card.append(buttons, rejectForm);
+
+    const busy = (on, label) => {
+      for (const b of [approve, reject, confirmReject]) b.disabled = on;
+      if (on && label) {
+        status.hidden = false;
+        status.classList.remove("error");
+        status.textContent = label;
+      }
+    };
+    const fail = (err) => {
+      busy(false);
+      status.hidden = false;
+      status.classList.add("error");
+      status.textContent = err.message || "Handlingen kunne ikke udføres.";
+    };
+
+    approve.addEventListener("click", async () => {
+      busy(true, `Sender til ${action.mail.to}…`);
+      try {
+        await decide(action, "approve");
+        await load();
+      } catch (err) {
+        fail(err);
+      }
+    });
+    reject.addEventListener("click", () => {
+      rejectForm.hidden = !rejectForm.hidden;
+      if (!rejectForm.hidden) reason.focus();
+    });
+    rejectForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      busy(true, "Afviser…");
+      try {
+        await decide(action, "reject", { reason: reason.value.trim() || undefined });
+        await load();
+      } catch (err) {
+        fail(err);
+      }
+    });
+    return card;
+  }
+
+  function renderPending() {
+    setAgentBadge(state.pending.length);
+    pendingSection.hidden = !state.pending.length;
+    pendingCount.textContent = String(state.pending.length);
+    pendingList.replaceChildren(...state.pending.map(pendingCard));
+    renderIcons();
   }
 
   // ---------- Agent-kort ----------
@@ -275,6 +476,11 @@ function initActions(section) {
   async function load({ keepRunResult = false } = {}) {
     if (!keepRunResult) state.runResult = null;
     state.error = null;
+    // Ventende handlinger hentes for sig: fejler de, vises agenterne alligevel.
+    const pending = fetch(PENDING_URL)
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
+      .then((data) => (state.pending = data.actions))
+      .catch((err) => console.warn("Ventende agent-handlinger kunne ikke hentes:", err));
     try {
       const res = await fetch("/api/agents");
       if (res.status === 401) return void (window.location.href = "/login");
@@ -286,6 +492,8 @@ function initActions(section) {
       console.warn("Agenterne kunne ikke hentes:", err);
       state.error = err.message || "Agenterne kunne ikke hentes.";
     }
+    await pending;
+    renderPending();
     renderAgents();
     renderLog();
   }
