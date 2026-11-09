@@ -64,13 +64,21 @@ projectsRouter.get("/api/projects", requireProjectsOrg, async (req, res, next) =
     const all = await listProjectOverviews(orgId);
     // Tællerne er for hele organisationen, så filtreringen ikke ændrer dem.
     const counts = Object.fromEntries(Object.keys(STATUS_GROUPS).map((g) => [g, all.filter((p) => p.statusGroup === g).length]));
+    // Tællerkortene i Projekter-modulet: tilbudsværdi ekskl. moms uden annullerede sager, fakturering i DKK inkl. moms.
+    const summary = {
+      leads: counts.ny ?? 0,
+      active: counts.i_gang ?? 0,
+      estimatedTotal: round(all.filter((p) => p.statusGroup !== "annulleret").reduce((sum, p) => sum + (p.quote?.amount ?? 0), 0)),
+      invoicedTotal: round(all.reduce((sum, p) => sum + (p.invoicing?.invoiced ?? 0), 0)),
+      outstandingTotal: round(all.reduce((sum, p) => sum + (p.invoicing?.outstanding ?? 0), 0)),
+    };
     const statuses = status?.split(",").map((s) => s.trim()).filter(Boolean);
     const projects = all
       .filter((p) => (!statuses?.length || statuses.includes(p.status)) && (!group || p.statusGroup === group) && (!search || matches(p, search)))
       .sort((a, b) => compare(a, b, sort, order))
       .slice(0, limit);
     res.set("Cache-Control", "private, no-store");
-    res.json({ projects, counts, total: all.length });
+    res.json({ projects, counts, summary, total: all.length });
   } catch (err) {
     next(err);
   }

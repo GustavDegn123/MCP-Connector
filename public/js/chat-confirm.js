@@ -23,7 +23,7 @@ function formatAmount(value) {
 const formatDkk = (value) => (typeof value === "number" ? `${formatAmount(value)} kr.` : "");
 const formatHours = (value) => (typeof value === "number" ? `${new Intl.NumberFormat("da-DK", { maximumFractionDigits: 2 }).format(value)} t` : "");
 const formatDate = (value) => (value ? new Intl.DateTimeFormat("da-DK", { dateStyle: "long" }).format(new Date(`${value}T12:00:00`)) : "");
-const PROJECT_STATUS_NAMES = { ny: "Ny", tilbud_sendt: "Tilbud sendt", accepteret: "Accepteret", i_gang: "I gang", afsluttet: "Afsluttet", annulleret: "Annulleret" };
+const PROJECT_STATUS_NAMES = { ny: "Ny", tilbud_sendt: "Tilbud sendt", accepteret: "Accepteret", i_gang: "I gang", afsluttet: "Afsluttet", annulleret: "Tabt" };
 const projectStatusName = (status) => PROJECT_STATUS_NAMES[status] || status || "";
 const QUOTE_STATUS_NAMES = { udkast: "Udkast", sendt: "Sendt", accepteret: "Accepteret", afvist: "Afvist" };
 const quoteStatusName = (status) => QUOTE_STATUS_NAMES[status] || status || "";

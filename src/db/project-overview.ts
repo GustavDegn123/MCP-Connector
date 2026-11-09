@@ -1,5 +1,5 @@
 import { getCustomer, getCustomers } from "./customers.js";
-import { getProjectInvoices } from "./project-invoices.js";
+import { getInvoicingByProject, getProjectInvoices, invoicingTotals, type ProjectInvoicing } from "./project-invoices.js";
 import { quoteActuals, round } from "./project-stats.js";
 import { getProject, getProjects, type Project } from "./projects.js";
 import { actualLineTotal, estimatedLineTotal, type QuoteItem } from "./quote-items.js";
@@ -39,9 +39,11 @@ export interface ProjectOverview {
   quoteCount: number;
   // Faktiske tal mod estimatet for linjerne med faktiske tal; null uden faktiske tal.
   actuals: { estimatedCost: number; actualCost: number; deviationPct: number | null } | null;
+  // Koblede fakturaer i DKK inkl. moms; null uden fakturaer, der tæller med.
+  invoicing: ProjectInvoicing | null;
 }
 
-function overview(project: Project, quotes: QuoteWithItems[], customerName: string | undefined): ProjectOverview {
+function overview(project: Project, quotes: QuoteWithItems[], customerName: string | undefined, invoicing: ProjectInvoicing | null): ProjectOverview {
   const quote = representativeQuote(quotes);
   const actuals = quote ? quoteActuals(quote) : null;
   return {
@@ -59,16 +61,22 @@ function overview(project: Project, quotes: QuoteWithItems[], customerName: stri
     quote: quote ? { id: quote.quote.id, version: quote.quote.version, status: quote.quote.status, amount: round(quotedPrice(quote)) } : null,
     quoteCount: quotes.length,
     actuals: actuals ? { estimatedCost: round(actuals.estimatedCost), actualCost: round(actuals.actualCost), deviationPct: actuals.deviationPct } : null,
+    invoicing,
   };
 }
 
-// Alle organisationens sager, nyeste først (tre opslag uanset antal sager).
+// Alle organisationens sager, nyeste først (et fast antal opslag uanset antal sager).
 export async function listProjectOverviews(orgId: string): Promise<ProjectOverview[]> {
-  const [projects, quotes, customers] = await Promise.all([getProjects(orgId), getAllQuotesWithItems(orgId), getCustomers(orgId)]);
+  const [projects, quotes, customers, invoicing] = await Promise.all([
+    getProjects(orgId),
+    getAllQuotesWithItems(orgId),
+    getCustomers(orgId),
+    getInvoicingByProject(orgId),
+  ]);
   const quotesByProject = new Map<string, QuoteWithItems[]>();
   for (const q of quotes) quotesByProject.set(q.quote.projectId, [...(quotesByProject.get(q.quote.projectId) ?? []), q]);
   const customerNames = new Map(customers.map((c) => [c.id, c.name]));
-  return projects.map((p) => overview(p, quotesByProject.get(p.id) ?? [], p.customerId ? customerNames.get(p.customerId) : undefined));
+  return projects.map((p) => overview(p, quotesByProject.get(p.id) ?? [], p.customerId ? customerNames.get(p.customerId) : undefined, invoicing.get(p.id) ?? null));
 }
 
 function lineJson(item: QuoteItem) {
@@ -104,7 +112,7 @@ export async function getProjectDetail(orgId: string, projectId: string) {
   const representative = representativeQuote(quotes);
   const now = today();
   return {
-    ...overview(project, quotes, customer?.name),
+    ...overview(project, quotes, customer?.name, invoicingTotals(invoices.map((i) => i.invoice), now)),
     notes: project.notes,
     customer: customer
       ? { id: customer.id, name: customer.name, contactPerson: customer.contactPerson, email: customer.email, phone: customer.phone, address: customer.address }

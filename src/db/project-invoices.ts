@@ -4,7 +4,8 @@ import { IMPORTED_QUOTE_NOTE } from "./project-import.js";
 import { getProject, getProjects, type Project } from "./projects.js";
 import { getQuotesWithItemsForProjects, quotedPrice, representativeQuote, type QuoteWithItems } from "./quotes.js";
 import { constructionDb } from "./supabase.js";
-import { getSyncedContacts, getSyncedInvoices, getSyncedInvoicesByIds, type SyncedContact, type SyncedInvoice } from "./sync.js";
+import { round } from "./project-stats.js";
+import { getSyncedContacts, getSyncedInvoices, getSyncedInvoicesByIds, invoiceState, today, type SyncedContact, type SyncedInvoice } from "./sync.js";
 
 // Kobling mellem sager og synkroniserede fakturaer (construction.project_invoice_links, migration 016).
 // En sag med status i_gang eller afsluttet uden nogen koblet faktura regnes som ufaktureret arbejde.
@@ -36,6 +37,16 @@ export interface UnbilledProject {
   quotedAmount: number | null;
   // null for sager i gang (ingen afslutningsdato).
   daysSinceCompleted: number | null;
+}
+
+// Koblede fakturaer for én sag. Beløb i DKK inkl. moms (som fakturaerne synkroniseres); kladder og fakturaer i
+// andre valutaer tæller ikke med. outstanding er sendt men ikke betalt, overdue den del af det, der er forfaldent.
+export interface ProjectInvoicing {
+  invoiceCount: number;
+  invoiced: number;
+  paid: number;
+  outstanding: number;
+  overdue: number;
 }
 
 export interface AutoLinkPlan {
@@ -109,6 +120,45 @@ export async function getProjectInvoices(orgId: string, projectId: string): Prom
   return withCustomers(invoices, contacts)
     .map((i) => ({ ...i, linkedBy: linkedBy.get(i.invoice.id) ?? "manual" }))
     .sort((a, b) => (b.invoice.invoiceDate ?? "").localeCompare(a.invoice.invoiceDate ?? ""));
+}
+
+// null, hvis ingen af fakturaerne tæller med (ingen koblede, kun kladder eller andre valutaer).
+export function invoicingTotals(invoices: SyncedInvoice[], now = today()): ProjectInvoicing | null {
+  const totals = { invoiceCount: 0, invoiced: 0, paid: 0, outstanding: 0, overdue: 0 };
+  for (const invoice of invoices) {
+    const state = invoiceState(invoice, now);
+    if (state === "draft" || (invoice.currency ?? "DKK") !== "DKK") continue;
+    const amount = invoice.amount ?? 0;
+    totals.invoiceCount += 1;
+    totals.invoiced += amount;
+    if (state === "paid") totals.paid += amount;
+    else totals.outstanding += amount;
+    if (state === "overdue") totals.overdue += amount;
+  }
+  if (!totals.invoiceCount) return null;
+  return { ...totals, invoiced: round(totals.invoiced), paid: round(totals.paid), outstanding: round(totals.outstanding), overdue: round(totals.overdue) };
+}
+
+// Fakturering pr. sag for hele organisationen (to opslag plus fakturaerne i portioner, så id-listen holder sig kort).
+export async function getInvoicingByProject(orgId: string): Promise<Map<string, ProjectInvoicing>> {
+  const links = await getLinks(orgId);
+  const ids = [...new Set(links.map((l) => l.invoiceId))];
+  const invoices = new Map<string, SyncedInvoice>();
+  for (let i = 0; i < ids.length; i += 200) {
+    for (const invoice of await getSyncedInvoicesByIds(orgId, ids.slice(i, i + 200))) invoices.set(invoice.id, invoice);
+  }
+  const byProject = new Map<string, SyncedInvoice[]>();
+  for (const link of links) {
+    const invoice = invoices.get(link.invoiceId);
+    if (invoice) byProject.set(link.projectId, [...(byProject.get(link.projectId) ?? []), invoice]);
+  }
+  const now = today();
+  const result = new Map<string, ProjectInvoicing>();
+  for (const [projectId, projectInvoices] of byProject) {
+    const totals = invoicingTotals(projectInvoices, now);
+    if (totals) result.set(projectId, totals);
+  }
+  return result;
 }
 
 // Sager i gang eller afsluttede uden koblet faktura, med deres repræsentative tilbud; importerede sager er udeladt.

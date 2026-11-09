@@ -1,10 +1,10 @@
-// Projekter-modulet: organisationens projekter fra /api/projects med statusfiltre, søgning og sortérbar tabel, og en
+// Projekter-modulet: tællerkort og organisationens projekter fra /api/projects i kolonner efter status, og en
 // detaljevisning pr. projekt (#projects/<id>) med tilbud, linjeposter mod faktiske tal og koblede fakturaer.
 // navigation.js kalder initProjects(section) første gang modulet vises. ProjectUi bruges også af reports.js og actions.js.
 
 const ProjectUi = (() => {
-  const STATUS_NAMES = { ny: "Ny", tilbud_sendt: "Tilbud sendt", accepteret: "Accepteret", i_gang: "I gang", afsluttet: "Afsluttet", annulleret: "Annulleret" };
-  const GROUP_NAMES = { ny: "Ny", i_gang: "Igangværende", afsluttet: "Afsluttet", annulleret: "Annulleret" };
+  const STATUS_NAMES = { ny: "Ny", tilbud_sendt: "Tilbud sendt", accepteret: "Accepteret", i_gang: "I gang", afsluttet: "Afsluttet", annulleret: "Tabt" };
+  const GROUP_NAMES = { ny: "Ny", i_gang: "Igangværende", afsluttet: "Afsluttet", annulleret: "Tabt" };
   const QUOTE_STATUS_NAMES = { udkast: "Udkast", sendt: "Sendt", accepteret: "Accepteret", afvist: "Afvist" };
   const INVOICE_STATUS_NAMES = { paid: "Betalt", overdue: "Forfalden", sent: "Sendt", draft: "Kladde" };
   const SOURCE_NAMES = { dinero: "Dinero", economic: "e-conomic" };
@@ -63,43 +63,33 @@ function initProjects(section) {
     <div class="module-scroll projects" id="projects-scroll"></div>`;
   const scroll = section.querySelector("#projects-scroll");
 
-  // ---------- Oversigt ----------
+  // ---------- Oversigt: tællerkort og projekter i kolonner efter status ----------
 
-  const COLUMNS = [
-    { key: "title", label: "Projekt" },
-    { key: "customer", label: "Kunde" },
-    { key: "type", label: "Type" },
-    { key: "squareMeters", label: "m²", numeric: true },
-    { key: "amount", label: "Tilbud", numeric: true },
-    { key: "deadline", label: "Deadline" },
-    { key: "status", label: "Status" },
+  // Kolonnerne svarer til API'ets statusgrupper; "ny" dækker ny, tilbud sendt og accepteret.
+  const BOARD = [
+    { group: "ny", label: "Leads", tone: "lead", empty: "Ingen nye henvendelser." },
+    { group: "i_gang", label: "Igangværende", tone: "active", empty: "Ingen projekter i gang." },
+    { group: "afsluttet", label: "Afsluttet", tone: "done", empty: "Ingen afsluttede projekter endnu." },
+    { group: "annulleret", label: "Tabt", tone: "lost", empty: "Ingen tabte projekter." },
   ];
-  const state = { projects: null, counts: {}, error: null, group: "all", search: "", sort: "createdAt", order: "desc" };
+  // Mange importerede projekter kan ligge i Afsluttet; kolonnerne viser de første og resten på klik.
+  const COLUMN_LIMIT = 20;
+  const state = { projects: null, summary: null, error: null, search: "", expanded: new Set() };
   let listView = null;
 
-  const sortValue = (p, key) => {
-    if (key === "customer") return p.customer?.name.toLowerCase() ?? null;
-    if (key === "amount") return p.quote?.amount ?? null;
-    const value = p[key];
-    return typeof value === "string" ? value.toLowerCase() : (value ?? null);
-  };
-  function compare(a, b) {
-    const [x, y] = [sortValue(a, state.sort), sortValue(b, state.sort)];
-    if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
-    const result = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "da");
-    return state.order === "asc" ? result : -result;
-  }
   const matches = (p, term) => [p.title, p.address, p.customer?.name, p.type].some((v) => v?.toLowerCase().includes(term));
+  // Afsluttede efter afslutningsdato, resten som API'et leverer dem (nyeste først).
+  const completedFirst = (a, b) => (b.completedAt ?? b.createdAt).localeCompare(a.completedAt ?? a.createdAt);
 
   function newProject() {
     ChatApp.draftInChat("Opret et nyt projekt: ");
   }
 
-  // Overskrift, filtre og søgning bygges én gang, så søgefeltet beholder fokus; kun tællere og tabel bygges om.
+  // Overskrift og søgning bygges én gang, så søgefeltet beholder fokus; kun tællerkort og kolonner bygges om.
   function buildListView() {
     const head = el("div", "projects-head");
     const titles = el("div");
-    titles.append(el("h2", "reports-title", "Projekter"), el("p", "reports-subtitle", "Organisationens projekter, tilbud og faktiske tal"));
+    titles.append(el("h2", "reports-title", "Projekter"), el("p", "reports-subtitle", "Leads, igangværende og afsluttede projekter med økonomi"));
     const create = el("button", "button");
     create.type = "button";
     create.title = "Åbner chatten med beskeden klar til at sende";
@@ -107,131 +97,170 @@ function initProjects(section) {
     create.addEventListener("click", newProject);
     head.append(titles, create);
 
+    const summary = el("div", "kpi-grid projects-summary");
+    summary.setAttribute("aria-live", "polite");
+
     const toolbar = el("div", "projects-toolbar");
-    const chips = el("div", "report-filters");
-    chips.setAttribute("role", "group");
-    chips.setAttribute("aria-label", "Filtrér på status");
     const search = el("label", "projects-search");
     const input = el("input");
     input.type = "search";
-    input.placeholder = "Søg i adresse, kunde eller type";
+    input.placeholder = "Søg i navn, adresse, kunde eller type";
     input.setAttribute("aria-label", "Søg i projekter");
     input.autocomplete = "off";
     input.value = state.search;
     input.addEventListener("input", () => {
       state.search = input.value.trim();
-      renderTable();
+      renderBoard();
     });
     search.append(icon("search"), input);
-    toolbar.append(chips, search);
+    toolbar.append(search);
 
-    const body = el("div");
-    listView = { root: [head, toolbar, body], chips, body };
+    const board = el("div", "project-board");
+    listView = { root: [head, summary, toolbar, board], summary, board };
   }
 
-  function renderChips() {
-    const total = Object.values(state.counts).reduce((sum, n) => sum + n, 0);
-    const groups = [["all", "Alle", total], ...Object.entries(ProjectUi.GROUP_NAMES).map(([key, label]) => [key, label, state.counts[key] || 0])];
-    listView.chips.replaceChildren(
-      ...groups.map(([key, label, count]) => {
-        const chip = el("button", "report-filter", label);
-        chip.type = "button";
-        chip.setAttribute("aria-pressed", String(state.group === key));
-        chip.append(el("span", "filter-count", String(count)));
-        chip.addEventListener("click", () => {
-          state.group = key;
-          renderChips();
-          renderTable();
-        });
-        return chip;
-      }),
-    );
+  // ----- Tællerkort -----
+
+  function summaryCard(label, value, note) {
+    const card = el("div", "kpi fade-in");
+    card.append(el("p", "kpi-label", label), el("p", "kpi-value", value), el("p", "kpi-note", note));
+    return card;
   }
 
-  function headerCell(column) {
-    const th = el("th", `sortable${column.numeric ? " num" : ""}`);
-    if (state.sort === column.key) th.setAttribute("aria-sort", state.order === "asc" ? "ascending" : "descending");
-    const button = el("button", "sort-button", column.label);
-    button.type = "button";
-    button.append(icon(state.sort !== column.key ? "chevrons-up-down" : state.order === "asc" ? "chevron-up" : "chevron-down"));
-    button.addEventListener("click", () => {
-      // Første klik: tal og datoer størst/nyest først, tekst alfabetisk.
-      if (state.sort === column.key) state.order = state.order === "asc" ? "desc" : "asc";
-      else state.order = column.numeric || column.key === "deadline" ? "desc" : "asc";
-      state.sort = column.key;
-      renderTable();
-    });
-    th.append(button);
-    return th;
+  function skeletonCard(className) {
+    const card = el("div", `${className} skeleton-card`);
+    card.setAttribute("aria-hidden", "true");
+    card.append(el("span", "skeleton skeleton-line short"), el("span", "skeleton skeleton-line tall"), el("span", "skeleton skeleton-line"));
+    return card;
   }
 
-  function amountCell(p) {
-    const td = el("td", "num");
-    if (!p.quote) {
-      td.textContent = "–";
-      return td;
+  function renderSummary() {
+    const s = state.summary;
+    if (!s) {
+      listView.summary.setAttribute("aria-busy", "true");
+      return listView.summary.replaceChildren(...[1, 2, 3, 4].map(() => skeletonCard("kpi")));
     }
-    const cls = deviationClass(p.actuals?.deviationPct);
-    const amount = el("span", cls ? `deviation ${cls}` : "", dkk(p.quote.amount));
-    if (cls) amount.title = `Faktisk kostpris ${dkk(p.actuals.actualCost)} mod estimeret ${dkk(p.actuals.estimatedCost)} (${percent(p.actuals.deviationPct)})`;
-    td.append(amount);
-    if (p.actuals) td.append(el("span", "amount-note", `faktisk ${percent(p.actuals.deviationPct)}`));
-    return td;
-  }
-
-  function row(p) {
-    const tr = el("tr");
-    const titleCell = el("td", "title-cell");
-    const link = el("a", "project-link", p.title);
-    link.href = `#projects/${p.id}`;
-    titleCell.append(link);
-    if (p.address && !p.title.includes(p.address.split(",")[0])) titleCell.append(el("span", "project-sub", p.address));
-    tr.append(
-      titleCell,
-      el("td", "", p.customer?.name || "–"),
-      el("td", "", p.type || "–"),
-      el("td", "num", number(p.squareMeters)),
-      amountCell(p),
-      el("td", "", date(p.deadline)),
+    listView.summary.removeAttribute("aria-busy");
+    listView.summary.replaceChildren(
+      summaryCard("Aktive projekter", String(s.active), "I gang lige nu"),
+      summaryCard("Leads", String(s.leads), "Nye, med tilbud sendt eller accepteret"),
+      summaryCard("Samlet estimeret værdi", dkk(s.estimatedTotal), "Tilbud ekskl. moms, uden tabte"),
+      summaryCard("Samlet faktureret", dkk(s.invoicedTotal), s.outstandingTotal ? `Inkl. moms · ${dkk(s.outstandingTotal)} udestående` : "Inkl. moms · intet udestående"),
     );
-    const statusCell = el("td");
-    statusCell.append(el("span", "status-pill", ProjectUi.statusName(p.status)));
-    tr.append(statusCell);
-    // Hele rækken er klikbar; linket i titlen er det tilgængelige mål.
-    tr.addEventListener("click", (event) => {
-      if (!event.target.closest("a")) window.location.hash = `projects/${p.id}`;
-    });
-    return tr;
   }
 
-  function renderTable() {
-    if (state.error) return listView.body.replaceChildren(el("p", "projects-empty", state.error));
-    if (!state.projects) return listView.body.replaceChildren(el("p", "projects-empty", "Henter projekter…"));
+  // ----- Projektkort -----
+
+  function cardDate(p) {
+    if (p.statusGroup === "afsluttet" && p.completedAt) return `Afsluttet ${date(p.completedAt)}`;
+    if (p.statusGroup === "i_gang" && p.deadline) return `Deadline ${date(p.deadline)}`;
+    return `Oprettet ${date(p.createdAt)}`;
+  }
+
+  function moneyRow(label, value, className = "") {
+    const row = el("div", `money-row ${className}`.trim());
+    row.append(el("dt", "", label), el("dd", "", value));
+    return row;
+  }
+
+  // Estimeret er tilbudsprisen ekskl. moms; faktureret og udestående er koblede fakturaer inkl. moms.
+  function moneyList(p) {
+    const invoicing = p.invoicing;
+    if (!p.quote && !invoicing) return el("p", "money-empty", "Ingen økonomidata");
+    const dl = el("dl", "money");
+    dl.append(moneyRow("Estimeret", p.quote ? dkk(p.quote.amount) : "–"));
+    dl.append(moneyRow("Faktureret", invoicing ? dkk(invoicing.invoiced) : "–"));
+    if (invoicing) {
+      const overdue = invoicing.overdue > 0;
+      const row = moneyRow("Udestående", dkk(invoicing.outstanding), overdue ? "overdue" : "");
+      if (overdue) row.title = `${dkk(invoicing.overdue)} er forfaldent`;
+      dl.append(row);
+    }
+    return dl;
+  }
+
+  function projectCard(p, tone, index) {
+    const item = el("li", "project-card fade-in");
+    // Kortene toner ind efter hinanden, men højst et halvt sekund i alt.
+    item.style.setProperty("--delay", `${Math.min(index, 10) * 40}ms`);
+    const link = el("a", "project-card-link");
+    link.href = `#projects/${p.id}`;
+    const top = el("div", "project-card-top");
+    top.append(el("span", "project-card-title", p.title), el("span", `status-pill tone-${tone}`, ProjectUi.statusName(p.status)));
+    const meta = el("p", "project-card-meta");
+    meta.append(el("span", "", p.customer?.name || "Ingen kunde"), el("span", "project-card-date", cardDate(p)));
+    link.append(top, meta, moneyList(p));
+    item.append(link);
+    return item;
+  }
+
+  // ----- Kolonner -----
+
+  function column(def, projects) {
+    const col = el("section", `project-column tone-${def.tone}`);
+    const headingId = `project-column-${def.group}`;
+    col.setAttribute("aria-labelledby", headingId);
+    const head = el("header", "project-column-head");
+    const title = el("h3", "", def.label);
+    title.id = headingId;
+    head.append(el("span", "tone-dot"), title, el("span", "project-column-count", projects ? String(projects.length) : ""));
+    col.append(head);
+
+    if (!projects) {
+      const list = el("div", "project-cards");
+      list.append(...[1, 2, 3].map(() => skeletonCard("project-card")));
+      col.append(list);
+      return col;
+    }
+    if (!projects.length) {
+      col.append(el("p", "project-column-empty", state.search ? "Ingen matcher søgningen." : def.empty));
+      return col;
+    }
+    const showAll = state.expanded.has(def.group);
+    const visible = showAll ? projects : projects.slice(0, COLUMN_LIMIT);
+    const list = el("ul", "project-cards");
+    list.append(...visible.map((p, i) => projectCard(p, def.tone, i)));
+    col.append(list);
+    if (projects.length > COLUMN_LIMIT) {
+      const more = el("button", "project-column-more", showAll ? "Vis færre" : `Vis alle ${projects.length}`);
+      more.type = "button";
+      more.addEventListener("click", () => {
+        if (showAll) state.expanded.delete(def.group);
+        else state.expanded.add(def.group);
+        renderBoard();
+      });
+      col.append(more);
+    }
+    return col;
+  }
+
+  function renderBoard() {
+    const board = listView.board;
+    board.classList.remove("is-empty");
+    if (state.error) return board.replaceChildren(el("p", "projects-empty", state.error));
+    if (!state.projects) {
+      board.setAttribute("aria-busy", "true");
+      return board.replaceChildren(...BOARD.map((def) => column(def, null)));
+    }
+    board.removeAttribute("aria-busy");
     if (!state.projects.length) {
       const empty = el("div", "projects-empty");
       const button = el("button", "button secondary small", "Importér historiske projekter i chatten");
       button.type = "button";
       button.addEventListener("click", () => ChatApp.draftInChat("Jeg vil importere mine historiske projekter fra en Excel-fil."));
       empty.append(el("p", "", "Der er ingen projekter endnu. Opret et projekt eller importér dine historiske projekter."), button);
-      return listView.body.replaceChildren(empty);
+      board.classList.add("is-empty");
+      return board.replaceChildren(empty);
     }
     const term = state.search.toLowerCase();
-    const visible = state.projects
-      .filter((p) => (state.group === "all" || p.statusGroup === state.group) && (!term || matches(p, term)))
-      .sort(compare);
-
-    const wrap = el("div", "report-table-wrap");
-    const table = el("table", "report-table projects-table");
-    const headRow = el("tr");
-    headRow.append(...COLUMNS.map(headerCell));
-    const thead = el("thead");
-    thead.append(headRow);
-    const tbody = el("tbody");
-    tbody.append(...visible.map(row));
-    table.append(thead, tbody);
-    wrap.append(table);
-    listView.body.replaceChildren(visible.length ? wrap : el("p", "projects-empty", "Ingen projekter matcher filteret."));
-    renderIcons();
+    const visible = term ? state.projects.filter((p) => matches(p, term)) : state.projects;
+    board.replaceChildren(
+      ...BOARD.map((def) => {
+        const projects = visible.filter((p) => p.statusGroup === def.group);
+        if (def.group === "afsluttet") projects.sort(completedFirst);
+        return column(def, projects);
+      }),
+    );
   }
 
   async function loadProjects() {
@@ -240,23 +269,23 @@ function initProjects(section) {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `Projekterne kunne ikke hentes (${res.status}).`);
       state.projects = data.projects;
-      state.counts = data.counts;
+      state.summary = data.summary;
       state.error = null;
     } catch (err) {
       console.warn("Projekter kunne ikke hentes:", err);
       state.error = err.message || "Projekterne kunne ikke hentes.";
     }
     if (currentId() === null) {
-      renderChips();
-      renderTable();
+      renderSummary();
+      renderBoard();
     }
   }
 
   function renderList() {
     if (!listView) buildListView();
     scroll.replaceChildren(...listView.root);
-    renderChips();
-    renderTable();
+    renderSummary();
+    renderBoard();
     renderIcons();
   }
 
