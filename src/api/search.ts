@@ -2,7 +2,7 @@ import { Router } from "express";
 import * as z from "zod/v4";
 import { requireSession } from "../auth/session.js";
 import { refreshTokenIfNeeded } from "../connectors/microsoft/auth.js";
-import { collectEverywhere, formatEventStart, searchEverywhereSchema, SYSTEM_NAMES, type Results } from "../connectors/cross-system/tools.js";
+import { collectEverywhere, DINERO_STATUS_NAMES, formatEventStart, searchEverywhereSchema, SYSTEM_NAMES, type Results } from "../connectors/cross-system/tools.js";
 import { formatDkk, formatEconomicDate } from "../connectors/economic/customer-summary.js";
 import type { ToolContext } from "../tools/types.js";
 
@@ -15,7 +15,7 @@ const searchRequestSchema = z.object({
   timeframe: searchEverywhereSchema.shape.timeframe,
 });
 
-type Kind = "customer" | "mail" | "event" | "file" | "contact" | "slack";
+type Kind = "customer" | "invoice" | "mail" | "event" | "file" | "contact" | "slack";
 
 interface SearchItem {
   kind: Kind;
@@ -51,6 +51,20 @@ function toItems(results: Results): SearchItem[] {
   }
   for (const name of results.economic?.otherMatches ?? []) {
     items.push({ kind: "customer", title: name, source: "e-conomic", connector: "economic" });
+  }
+  for (const c of results.dinero?.contacts ?? []) {
+    items.push({ kind: "customer", title: c.name, source: "Dinero", connector: "dinero", snippet: [c.email, c.city].filter(Boolean).join(" · ") || undefined });
+  }
+  for (const i of results.dinero?.invoices ?? []) {
+    const amount = typeof i.total === "number" ? `${formatDkk(i.total)} ${i.currency || "DKK"}` : null;
+    items.push({
+      kind: "invoice",
+      title: [i.number ? `Faktura ${i.number}` : "Fakturakladde", i.contact].filter(Boolean).join(" · "),
+      source: "Dinero",
+      connector: "dinero",
+      snippet: [amount, i.status ? DINERO_STATUS_NAMES[i.status] ?? i.status : null, i.description].filter(Boolean).join(" · ") || undefined,
+      date: i.date,
+    });
   }
   for (const f of results.files) {
     items.push({ kind: "file", title: f.name, source: fileSourceName(f.source), connector: connectorOf(f.source), snippet: f.folder ? "Mappe" : undefined, date: f.modified, url: httpsOnly(f.url) });

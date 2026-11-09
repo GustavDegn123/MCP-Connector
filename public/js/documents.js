@@ -17,6 +17,7 @@ const SEARCHABLE_SOURCES = [
   ["outlook", ["Outlook", "OneDrive"]],
   ["google", ["Gmail", "Google Drive"]],
   ["economic", ["e-conomic"]],
+  ["dinero", ["Dinero"]],
   ["slack", ["Slack"]],
 ];
 
@@ -55,7 +56,7 @@ function initDocuments(section) {
       </section>
       <section class="doc-search-section" aria-labelledby="doc-search-title">
         <h3 class="doc-section-title" id="doc-search-title">Søg i forbundne systemer</h3>
-        <p class="doc-search-hint">Find filer, mails og kontrakter i Outlook, Google, e-conomic og Slack.</p>
+        <p class="doc-search-hint">Find filer, mails, kunder og fakturaer i Outlook, Google, e-conomic, Dinero og Slack.</p>
         <form class="doc-search" role="search">
           <i data-lucide="search" class="doc-search-icon" aria-hidden="true"></i>
           <input type="search" name="q" placeholder="Søg i alle systemer..." aria-label="Søg i alle systemer" autocomplete="off" enterkeyhint="search" maxlength="200">
@@ -195,6 +196,7 @@ function initDocuments(section) {
         outlook: Boolean(connectors.outlook),
         google: Boolean(connectors.google?.connected),
         economic: Boolean(connectors.economic?.connected),
+        dinero: Boolean(connectors.dinero?.connected),
         slack: Boolean(connectors.slack?.connected),
       };
       const active = SEARCHABLE_SOURCES.filter(([key]) => enabled.includes(key) && connected[key]);
@@ -227,6 +229,7 @@ function initDocuments(section) {
       case "event": return `Fortæl mig om mødet "${item.title}"`;
       case "contact": return `Hvad ved vi om ${item.title}?`;
       case "customer": return `Giv mig et overblik over kunden ${item.title.replace(/\s*\(kunde #\d+\)$/, "")}`;
+      case "invoice": return `Vis ${item.title} fra ${item.source}`;
       default: return `Fortæl mig mere om "${item.title}"`;
     }
   }
