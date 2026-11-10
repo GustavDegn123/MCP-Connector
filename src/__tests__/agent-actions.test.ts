@@ -329,6 +329,50 @@ describe("svar i en tråd med en henvendelse", () => {
     expect(answerItem).toMatchObject({ classification: "lead", processed: true });
   });
 
+  // Kunden har tidligere fået et tilbud, skriver nu om en ny opgave og får agentens spørgsmål. Svaret må ikke kobles til det gamle tilbud.
+  async function customerWithOldQuote() {
+    const { action: oldQuote } = await scanOne(SUFFICIENT);
+    await approveAgentAction(APPROVER, ORG_A, oldQuote.id);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    fake.assessment = INSUFFICIENT;
+    const inquiry = { ...incoming("msg-new"), subject: "Tilbud", body: "Hej, kan du renovere min lejlighed?" } as ReceivedMessage;
+    fake.messages.set(MAILBOX, [incoming(), inquiry]);
+    await scanAllInboxes();
+    const [question] = await listAgentActions(ORG_A, { status: "pending_approval" });
+    await approveAgentAction(APPROVER, ORG_A, question!.id);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    return { oldQuote, question: question!, inquiry };
+  }
+
+  it("kobler svaret til den nye tråd og ikke til kundens gamle tilbud, når agentens spørgsmål er nyere", async () => {
+    const { oldQuote, question, inquiry } = await customerWithOldQuote();
+    fake.replyClassification = "quote_response";
+    fake.threadAssessment = COMPLETE;
+    fake.messages.set(MAILBOX, [incoming(), inquiry, { ...reply("msg-answer", "Nøjsomhedsvej 9, 4. th. Maling og gulvslibning. 80 kvm."), subject: "Re: Tilbud" } as ReceivedMessage]);
+    await scanAllInboxes();
+    const answer = fake.db.rows("inbox_items").find((r) => r.outlook_message_id === "msg-answer")!;
+    expect(answer).toMatchObject({ classification: "lead", processed: true });
+    expect(answer.quote_id).not.toBe(oldQuote.relatedIds.quote_id);
+    expect(await listAgentActions(ORG_A, { status: "pending_approval" })).toMatchObject([
+      { actionType: "quote_send", inboxItemId: answer.id, relatedIds: { lead_id: question.inboxItemId, previous_action_id: question.id } },
+    ]);
+  });
+
+  it("retter et svar, en tidligere kørsel koblede til kundens gamle tilbud", async () => {
+    const { oldQuote, question, inquiry } = await customerWithOldQuote();
+    // Som i produktionen: svaret er gemt som kundesvar på det gamle tilbud og ligger ubehandlet.
+    const [orphan] = fake.db.seed("inbox_items", [
+      { org_id: ORG_A, outlook_message_id: "msg-old", classification: "quote_response", from_email: "mette@example.dk", from_name: "Mette Jensen", subject: "Re: Tilbud", body_preview: "Nøjsomhedsvej 9, 4. th. Maling og gulvslibning. 80 kvm.", received_at: new Date(Date.now() + 1000).toISOString(), processed: false, quote_id: oldQuote.relatedIds.quote_id, parsed_data: { response_type: "question", confidence: 0.85, summary: "", lost_reason: null } },
+    ]);
+    fake.threadAssessment = COMPLETE;
+    fake.messages.set(MAILBOX, [incoming(), inquiry]);
+    expect(await scanAllInboxes()).toMatchObject({ scanned: 0, quotes_drafted: 1 });
+    expect(await listAgentActions(ORG_A, { status: "pending_approval" })).toMatchObject([{ actionType: "quote_send", inboxItemId: orphan!.id, relatedIds: { lead_id: question.inboxItemId } }]);
+    const fixed = fake.db.rows("inbox_items").find((r) => r.id === orphan!.id)!;
+    expect(fixed).toMatchObject({ classification: "lead", processed: true });
+    expect(fixed.quote_id).not.toBe(oldQuote.relatedIds.quote_id);
+  });
+
   it("tager et svar op, som en tidligere kørsel gemte uden at genkende tråden", async () => {
     const { action: first } = await scanOne(INSUFFICIENT);
     await approveAgentAction(APPROVER, ORG_A, first.id);

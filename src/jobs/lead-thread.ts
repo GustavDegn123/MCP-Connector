@@ -4,6 +4,7 @@ import { createQuoteFromLead } from "../connectors/inbox/quote-from-lead.js";
 import { type AgentAction, createAgentAction, listAgentActionsSince } from "../db/agent-actions.js";
 import { getInboxItem, type InboxItem, leadSchema, listInboxItems, markProcessed } from "../db/inbox.js";
 import { calculateEstimate } from "../db/project-estimates.js";
+import { getFollowupState } from "../db/quote-followups.js";
 import { listPricingRules, type PricingRule } from "../db/pricing-rules.js";
 import { DEFAULT_TIME_ZONE, formatDKK } from "../lib/format.js";
 import { logWarning } from "../lib/log.js";
@@ -74,9 +75,20 @@ export async function findAwaitingThreads(orgId: string, now = new Date()): Prom
   return threads;
 }
 
-// Svar i ventende tråde, der allerede er gemt uden at være håndteret: et kundesvar uden tilbud at koble til (fx "Re: Tilbud",
-// gemt før tråden blev genkendt), modtaget efter agentens seneste mail i tråden. Det nyeste pr. tråd; exclude er mails, som
-// den aktuelle scanning allerede har taget sig af.
+const time = (iso: string | null | undefined) => (iso ? Date.parse(iso) : 0);
+const threadSentAt = (thread: LeadThread) => time(thread.anchor.approvedAt ?? thread.anchor.createdAt);
+
+// Svarer kunden i tråden og ikke på tilbuddet? Den samtale, agenten senest har skrevet i, vinder: er agentens seneste mail i
+// tråden sendt efter tilbuddet (og dets seneste opfølgning), hører svaret til tråden. Kunder, der tidligere har fået et tilbud og
+// nu skriver om en ny opgave, får ellers deres svar koblet til det gamle tilbud.
+export async function threadIsNewerThanQuote(orgId: string, thread: LeadThread, quoteId: string): Promise<boolean> {
+  const state = await getFollowupState(orgId, quoteId);
+  return threadSentAt(thread) > Math.max(time(state?.sentAt), time(state?.lastFollowupAt));
+}
+
+// Svar i ventende tråde, der allerede er gemt uden at være håndteret: et kundesvar uden tilbud eller koblet til et tilbud, der er
+// ældre end tråden (fx "Re: Tilbud", gemt før tråden blev genkendt), modtaget efter agentens seneste mail i tråden. Det nyeste
+// pr. tråd; exclude er mails, som den aktuelle scanning allerede har taget sig af.
 export async function unhandledThreadReplies(orgId: string, threads: Map<string, LeadThread>, exclude: Set<string>): Promise<{ item: InboxItem; thread: LeadThread }[]> {
   if (!threads.size) return [];
   const replies: { item: InboxItem; thread: LeadThread }[] = [];
@@ -84,8 +96,9 @@ export async function unhandledThreadReplies(orgId: string, threads: Map<string,
   // Nyeste først, så det seneste svar i tråden vinder.
   for (const item of await listInboxItems(orgId, { classification: "quote_response", processed: false })) {
     const thread = item.fromEmail ? threads.get(item.fromEmail.trim().toLowerCase()) : undefined;
-    if (!thread || handled.has(thread) || item.quoteId || exclude.has(item.id)) continue;
-    if ((item.receivedAt ?? item.createdAt) <= (thread.anchor.approvedAt ?? thread.anchor.createdAt)) continue;
+    if (!thread || handled.has(thread) || exclude.has(item.id)) continue;
+    if (time(item.receivedAt ?? item.createdAt) <= threadSentAt(thread)) continue;
+    if (item.quoteId && !(await threadIsNewerThanQuote(orgId, thread, item.quoteId))) continue;
     handled.add(thread);
     replies.push({ item, thread });
   }

@@ -178,11 +178,12 @@ export async function listInboxItemsForProject(orgId: string, projectId: string,
 }
 
 // Markerer elementet som behandlet og kobler det evt. til den sag og det tilbud, det blev til. null, hvis det ikke findes i organisationen.
-// Ny klassificering og nye detaljer for en ubehandlet mail (fx et kundesvar, der viste sig at høre til en tråd med en henvendelse).
+// Ny klassificering og nye detaljer for en ubehandlet mail (fx et kundesvar, der viste sig at høre til en tråd med en henvendelse);
+// en kobling til et tilbud fjernes.
 export async function reclassifyInboxItem(orgId: string, id: string, classification: InboxClassification, parsedData: unknown): Promise<InboxItem | null> {
   const { data, error } = await supabase()
     .from("inbox_items")
-    .update({ classification, parsed_data: parsedData })
+    .update({ classification, parsed_data: parsedData, quote_id: null })
     .eq("org_id", orgId)
     .eq("id", id)
     .eq("processed", false)

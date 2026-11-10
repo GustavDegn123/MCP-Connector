@@ -9,7 +9,15 @@ import { listOutlookMailboxes } from "../db/supabase.js";
 import { createSyncJob, getLatestSyncJob, updateSyncJob } from "../db/sync.js";
 import { errorMessage, logWarning } from "../lib/log.js";
 import { type AgentContext, askForJson, type EmailInput, isReply } from "./agent-common.js";
-import { assessThreadReply, findAwaitingThreads, handleThreadReply, type LeadThread, type ReplyAssessment, unhandledThreadReplies } from "./lead-thread.js";
+import {
+  assessThreadReply,
+  findAwaitingThreads,
+  handleThreadReply,
+  type LeadThread,
+  type ReplyAssessment,
+  threadIsNewerThanQuote,
+  unhandledThreadReplies,
+} from "./lead-thread.js";
 import { processLead } from "./process-lead.js";
 import { handleQuoteResponse, runFollowups, runPaymentReminders } from "./sales-pipeline.js";
 
@@ -206,10 +214,12 @@ function threadLookup(orgId: string, enabled: boolean): ThreadLookup {
 }
 
 // Et kundesvar kobles til det nyeste sendte tilbud fra samme email og klassificeres. Uden et tilbud eller ved fejl gemmes svaret
-// uden klassificering, så brugeren selv kan se det.
-async function quoteResponseData(email: EmailInput, messageId: string, ctx: AgentContext): Promise<{ quoteId: string | null; response: QuoteResponse | null }> {
+// uden klassificering, så brugeren selv kan se det. Har kunden også en tråd med en henvendelse, som agenten har skrevet i efter
+// tilbuddet, hører svaret til tråden og ikke til tilbuddet.
+async function quoteResponseData(email: EmailInput, messageId: string, ctx: AgentContext, thread: LeadThread | null): Promise<{ quoteId: string | null; response: QuoteResponse | null }> {
   const quote = email.fromEmail ? await findQuoteForResponse(ctx.orgId, email.fromEmail) : null;
   if (!quote) return { quoteId: null, response: null };
+  if (thread && (await threadIsNewerThanQuote(ctx.orgId, thread, quote.quote.quote.id))) return { quoteId: null, response: null };
   try {
     return { quoteId: quote.quote.quote.id, response: await classifyQuoteResponse(email, quote, ctx) };
   } catch (err) {
@@ -238,10 +248,11 @@ async function storeMessage(message: ReceivedMessage, ctx: AgentContext, threads
   let { classification } = await classifyEmail(email, ctx);
   let parsedData: ParsedLead | QuoteResponse | null = null;
   let quoteId: string | null = null;
+  const waiting = classification !== "invoice" ? await threads.get(email.fromEmail) : null;
   // Et svar ("Re: Tilbud …") fra en kunde med et sendt tilbud er et kundesvar, også hvis Claude har set det som en ny henvendelse,
   // fx fordi kunden stiller et spørgsmål. Ellers ville svaret blive en ny sag i stedet for at blive koblet til tilbuddet.
   if (classification === "quote_response" || (classification !== "invoice" && isReply(email.subject))) {
-    const reply = await quoteResponseData(email, message.id, ctx);
+    const reply = await quoteResponseData(email, message.id, ctx, waiting);
     if (reply.quoteId) {
       classification = "quote_response";
       quoteId = reply.quoteId;
@@ -252,7 +263,6 @@ async function storeMessage(message: ReceivedMessage, ctx: AgentContext, threads
   // kundesvar (fx "Re: Tilbud", fordi kunden bad om et tilbud). Hører den ikke til tråden, gemmes den som klassificeret.
   let thread: Stored["thread"];
   if (classification !== "invoice" && !quoteId) {
-    const waiting = await threads.get(email.fromEmail);
     const assessed = waiting ? await threadAssessment(email, waiting, message.id, ctx) : null;
     if (assessed) {
       classification = "lead";
