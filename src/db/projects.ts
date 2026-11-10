@@ -1,4 +1,5 @@
 import { getCustomer } from "./customers.js";
+import { logWarning } from "../lib/log.js";
 import { toNumber } from "../lib/parse.js";
 import { constructionDb } from "./supabase.js";
 
@@ -156,4 +157,65 @@ export async function updateProject(orgId: string, projectId: string, update: Pr
     .maybeSingle();
   if (error) throw new Error(`Kunne ikke opdatere sag: ${error.message}`);
   return data ? toProject(data) : null;
+}
+
+// --- Kobling til et eksternt sagssystem (projects.external_ref, jsonb, migration 024) ---
+
+// Sagen i Ordrestyring eller Minuba, som sagen er oprettet i (jobs/sync-external.ts). Kolonnen læses og skrives for sig, så en
+// database uden migrationen aldrig vælter sagerne: opslag giver ingen koblinger, og gem returnerer false.
+export type ExternalSystem = "ordrestyring" | "minuba";
+
+export interface ExternalRef {
+  system: ExternalSystem;
+  caseId: string;
+  caseNumber: string | null;
+  debtorId: string | null;
+  syncedAt: string;
+}
+
+const UNDEFINED_COLUMN = "42703";
+
+function toExternalRef(value: unknown): ExternalRef | null {
+  if (!value || typeof value !== "object") return null;
+  const v = value as Record<string, unknown>;
+  if ((v.system !== "ordrestyring" && v.system !== "minuba") || v.case_id === undefined || v.case_id === null) return null;
+  return {
+    system: v.system,
+    caseId: String(v.case_id),
+    caseNumber: v.case_number === undefined || v.case_number === null ? null : String(v.case_number),
+    debtorId: v.debtor_id === undefined || v.debtor_id === null ? null : String(v.debtor_id),
+    syncedAt: typeof v.synced_at === "string" ? v.synced_at : "",
+  };
+}
+
+// Sagernes koblinger pr. sags-id; tom, hvis kolonnen ikke findes endnu.
+export async function getProjectExternalRefs(orgId: string, projectIds?: string[]): Promise<Map<string, ExternalRef>> {
+  const refs = new Map<string, ExternalRef>();
+  for (let from = 0; ; from += PAGE) {
+    let query = constructionDb().from("projects").select("id, external_ref").eq("org_id", orgId);
+    if (projectIds) query = query.in("id", projectIds);
+    const { data, error } = await query.order("id").range(from, from + PAGE - 1);
+    if (error?.code === UNDEFINED_COLUMN) return refs;
+    if (error) throw new Error(`Kunne ikke hente sagernes eksterne koblinger: ${error.message}`);
+    for (const row of data ?? []) {
+      const ref = toExternalRef(row.external_ref);
+      if (ref) refs.set(row.id, ref);
+    }
+    if ((data ?? []).length < PAGE) return refs;
+  }
+}
+
+// false, hvis databasen mangler kolonnen (migration 024 er ikke kørt).
+export async function setProjectExternalRef(orgId: string, projectId: string, ref: ExternalRef): Promise<boolean> {
+  const { error } = await constructionDb()
+    .from("projects")
+    .update({ external_ref: { system: ref.system, case_id: ref.caseId, case_number: ref.caseNumber, debtor_id: ref.debtorId, synced_at: ref.syncedAt } })
+    .eq("org_id", orgId)
+    .eq("id", projectId);
+  if (error?.code === UNDEFINED_COLUMN) {
+    logWarning("construction.projects.external_ref findes ikke endnu (migration 024); koblingen gemmes kun i sagens noter", error.message);
+    return false;
+  }
+  if (error) throw new Error(`Kunne ikke gemme sagens eksterne kobling: ${error.message}`);
+  return true;
 }

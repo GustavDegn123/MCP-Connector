@@ -158,6 +158,15 @@ const CONFIRMATIONS = {
     outcome: (ok) => (ok ? "Du bekræftede handlingen i e-Regnskab." : "Du annullerede handlingen."),
     note: (ok) => (ok ? "[Brugeren bekræftede handlingen i e-Regnskab.]" : "[Brugeren annullerede handlingen i e-Regnskab.]"),
   },
+  // Ordrestyring: samme format som e-Regnskab (src/connectors/ordrestyring/tools.ts, ordrestyringConfirmDetails).
+  confirm_ordrestyring_action: {
+    title: (d) => `${d.title || "Udfør handlingen i Ordrestyring?"}${d.demo ? " (demo mode)" : ""}`,
+    confirmLabel: (d) => d.confirmLabel || "Bekræft",
+    rows: (d) => (Array.isArray(d.rows) ? d.rows : []),
+    body: (d) => d.body || null,
+    outcome: (ok) => (ok ? "Du bekræftede handlingen i Ordrestyring." : "Du annullerede handlingen."),
+    note: (ok) => (ok ? "[Brugeren bekræftede handlingen i Ordrestyring.]" : "[Brugeren annullerede handlingen i Ordrestyring.]"),
+  },
   confirm_payment_reminder: {
     title: "Send denne betalingspåmindelse?",
     confirmLabel: "Send påmindelse",

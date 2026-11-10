@@ -18,7 +18,10 @@ const { danishDate, retryDelayMs } = await import("../lib/listing.js");
 const { createOrdrestyringClient, isDemoMode, saveOrdrestyringConnection, testOrdrestyringToken } = await import("../connectors/ordrestyring/auth.js");
 const { DEMO_COMPANY_NAME } = await import("../connectors/ordrestyring/mock-data.js");
 const { OrdrestyringApiError } = await import("../connectors/ordrestyring/types.js");
-const { ordrestyringTools } = await import("../connectors/ordrestyring/tools.js");
+const { ORDRESTYRING_CONFIRM_TOOLS, ordrestyringConfirmDetails, ordrestyringTools, splitAddress } = await import("../connectors/ordrestyring/tools.js");
+const { resetDemoWrites } = await import("../connectors/ordrestyring/mock-data.js");
+const { CONFIRM_TOOL_NAMES } = await import("../api/chat-tools.js");
+const { matchDebtor, syncProjectToExternalSystem } = await import("../jobs/sync-external.js");
 const { allTools, toolsFor } = await import("../tools/registry.js");
 const { getConnectorStatus } = await import("../db/users.js");
 
@@ -124,6 +127,25 @@ describe("GraphQL-klienten", () => {
   });
 });
 
+describe("GraphQL-mutationer", () => {
+  it("sender createCase som mutation med kun de udfyldte felter og returnerer sagen", async () => {
+    let body: { query: string; variables: { input: Record<string, unknown> } } | undefined;
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      body = JSON.parse(String(init.body));
+      return json({ data: { createCase: { id: 42, caseNumber: "2026-042", title: "Tag" } } });
+    });
+    const created = await new OrdrestyringClient("os_live_123").createCase({ title: "Tag", description: null, debtorId: 7, address: "" });
+    expect(created).toMatchObject({ id: 42, caseNumber: "2026-042" });
+    expect(body?.query).toContain("mutation createCase($input: CreateCaseInput!)");
+    expect(body?.variables.input).toEqual({ title: "Tag", debtorId: 7 });
+  });
+
+  it("fejler, når mutationen ikke returnerer noget", async () => {
+    vi.stubGlobal("fetch", async () => json({ data: { updateCaseStatus: null } }));
+    await expect(new OrdrestyringClient("os_live_123").updateCaseStatus(1, "Afsluttet")).rejects.toThrow("intet fra updateCaseStatus");
+  });
+});
+
 describe("auth-wrapperen", () => {
   it("er i demo mode uden token eller med tokenet demo", () => {
     for (const token of [null, undefined, "", "   ", "demo", "DEMO"]) expect(isDemoMode(token)).toBe(true);
@@ -165,9 +187,13 @@ describe("auth-wrapperen", () => {
 });
 
 describe("registrering", () => {
-  it("har 18 læsende tools med unikke navne i registry under connectoren ordrestyring", () => {
-    expect(ordrestyringTools).toHaveLength(18);
-    expect(ordrestyringTools.every((t) => t.annotations.readOnlyHint === true && t.name.includes("ordrestyring"))).toBe(true);
+  it("har 18 læsende og 4 skrivende tools med unikke navne i registry under connectoren ordrestyring", () => {
+    expect(ordrestyringTools).toHaveLength(22);
+    expect(ordrestyringTools.filter((t) => t.annotations.readOnlyHint === true)).toHaveLength(18);
+    expect(ordrestyringTools.filter((t) => t.annotations.readOnlyHint !== true).map((t) => t.name)).toEqual([...ORDRESTYRING_CONFIRM_TOOLS]);
+    expect(ordrestyringTools.every((t) => t.name.includes("ordrestyring"))).toBe(true);
+    // De skrivende tools kører kun efter brugerens bekræftelse i chatten.
+    expect(ORDRESTYRING_CONFIRM_TOOLS.every((name) => (CONFIRM_TOOL_NAMES as readonly string[]).includes(name))).toBe(true);
     const registered = allTools.filter((t) => t.connector === "ordrestyring").map((t) => t.name);
     expect(registered).toEqual(ordrestyringTools.map((t) => t.name));
     expect(new Set(allTools.map((t) => t.name)).size).toBe(allTools.length);
@@ -175,7 +201,7 @@ describe("registrering", () => {
 
   it("vises kun, når organisationen har slået Ordrestyring til", () => {
     expect(toolsFor(["outlook"]).some((t) => t.connector === "ordrestyring")).toBe(false);
-    expect(toolsFor(["ordrestyring"]).filter((t) => t.connector === "ordrestyring")).toHaveLength(18);
+    expect(toolsFor(["ordrestyring"]).filter((t) => t.connector === "ordrestyring")).toHaveLength(22);
   });
 });
 
@@ -294,5 +320,106 @@ describe("tools i demo mode", () => {
     fake.db = new FakeDatabase();
     seed();
     await expect(run("list_ordrestyring_cases")).rejects.toThrow("Ingen Ordrestyring-forbindelse");
+  });
+});
+
+describe("skrivende tools i demo mode", () => {
+  beforeEach(() => {
+    resetDemoWrites();
+    seed();
+    fake.db.seed("ordrestyring_connections", [{ user_id: USER, api_token: null, company_name: DEMO_COMPANY_NAME }]);
+  });
+
+  it("create_ordrestyring_debtor og create_ordrestyring_case giver næste ledige id, og sagen kan findes bagefter", async () => {
+    const debtor = await run("create_ordrestyring_debtor", { name: "Karen Holm", email: "karen@example.dk", address: "Vestergade 4, 2900 Hellerup" });
+    expect(debtor.demo).toContain("Demo mode");
+    expect(debtor.debtor).toMatchObject({ id: 108, debtorNumber: "1008", name: "Karen Holm", address: "Vestergade 4", zipCode: "2900", city: "Hellerup" });
+
+    const created = await run("create_ordrestyring_case", {
+      title: "Nyt køkken",
+      debtor_id: 108,
+      quote_lines: [
+        { description: "Montering", unit: "timer", quantity: 10, unit_price: 500 },
+        { description: "Materialer", quantity: 1, unit_price: 2500 },
+      ],
+    });
+    expect(created.case).toMatchObject({ id: 10, caseNumber: `${danishDate(new Date()).slice(0, 4)}-010`, status: "Planlagt", customer: "Karen Holm", budget: 7500 });
+    expect((await run("get_ordrestyring_case", { caseId: 10 })).title).toBe("Nyt køkken");
+    await expect(run("create_ordrestyring_case", { title: "Ukendt kunde", debtor_id: 999 })).rejects.toThrow("findes ikke");
+  });
+
+  it("update_ordrestyring_case_status og add_ordrestyring_case_document svarer med success", async () => {
+    const updated = await run("update_ordrestyring_case_status", { case_id: 9, status: "in_progress" });
+    expect(updated).toMatchObject({ success: true, case: { id: 9, status: "Igangværende" } });
+    expect((await run("get_ordrestyring_case", { caseId: 9 })).status).toBe("Igangværende");
+
+    const doc = await run("add_ordrestyring_case_document", { case_id: 9, document_name: "Tilbud.pdf", document_url: "https://example.dk/tilbud.pdf", document_type: "Tilbud" });
+    expect(doc).toMatchObject({ success: true, document_id: expect.any(Number), document: { caseId: 9, name: "Tilbud.pdf" } });
+    await expect(run("update_ordrestyring_case_status", { case_id: 999, status: "completed" })).rejects.toThrow("findes ikke");
+  });
+
+  it("bekræftelseskortet viser kunden og budgettet og siger demo mode", async () => {
+    const details = (await ordrestyringConfirmDetails(USER, "create_ordrestyring_case", { title: "Terrasse", debtor_id: 101, quote_lines: [{ description: "Dæk", quantity: 2, unit_price: 1000 }] })) as { title: string; rows: [string, string][]; demo: boolean };
+    expect(details.demo).toBe(true);
+    expect(Object.fromEntries(details.rows)).toMatchObject({ Titel: "Terrasse", Kunde: "Anne og Peter Lindberg (kunde 1001)", "Budget ekskl. moms": "2.000,00 kr." });
+  });
+
+  it("deler adresser med postnummer og by op", () => {
+    expect(splitAddress("Strandvejen 112, 2900 Hellerup")).toEqual({ address: "Strandvejen 112", zipCode: "2900", city: "Hellerup" });
+    expect(splitAddress("Bag gården")).toEqual({ address: "Bag gården" });
+    expect(splitAddress(null)).toEqual({});
+  });
+});
+
+describe("sync til Ordrestyring ved tilbudsaccept", () => {
+  beforeEach(() => {
+    resetDemoWrites();
+    seed();
+    fake.db.seed("ordrestyring_connections", [{ user_id: USER, api_token: null, company_name: DEMO_COMPANY_NAME }]);
+  });
+
+  function seedProject(customer: Record<string, unknown>) {
+    const [c] = fake.db.seed("construction.customers", [{ org_id: ORG, ...customer }]);
+    const [p] = fake.db.seed("construction.projects", [{ org_id: ORG, customer_id: c!.id, title: "Ny terrasse", address: "Strandvejen 112, 2900 Hellerup", type: "terrasse", status: "accepteret", source: "inbox", notes: null }]);
+    const [q] = fake.db.seed("construction.quotes", [{ org_id: ORG, project_id: p!.id, version: 1, status: "accepteret" }]);
+    fake.db.seed("construction.quote_items", [
+      { quote_id: q!.id, description: "Underkonstruktion", estimated_hours: 10, hourly_rate: 500 },
+      { quote_id: q!.id, description: "Terrassebrædder", estimated_materials: 12000 },
+    ]);
+    return p!;
+  }
+
+  it("genbruger en debitor med samme email, opretter sagen med tilbudslinjerne og gemmer koblingen", async () => {
+    const project = seedProject({ name: "A. Lindberg", email: "ANNE.LINDBERG@example.dk" });
+    const result = await syncProjectToExternalSystem(ORG, USER, project.id as string);
+    expect(result).toMatchObject({ system: "ordrestyring", ref: "10", existing: false });
+    const saved = fake.db.rows("construction.projects")[0]!;
+    expect(saved.external_ref).toMatchObject({ system: "ordrestyring", case_id: "10", debtor_id: "101" });
+
+    const created = JSON.parse(await tool("get_ordrestyring_case").run({ userId: USER, accessToken: async () => "" }, { caseId: 10 }));
+    expect(created).toMatchObject({ title: "Ny terrasse", budget: 17000, status: "Planlagt", address: "Strandvejen 112, 2900 Hellerup" });
+
+    // Anden gang findes koblingen, og der oprettes intet nyt.
+    expect(await syncProjectToExternalSystem(ORG, USER, project.id as string)).toMatchObject({ ref: "10", existing: true });
+  });
+
+  it("opretter en ny debitor, når kunden ikke findes", async () => {
+    const project = seedProject({ name: "Ny Kunde ApS", email: "ny@example.dk" });
+    const result = await syncProjectToExternalSystem(ORG, USER, project.id as string);
+    expect(result?.existing).toBe(false);
+    expect(fake.db.rows("construction.projects")[0]!.external_ref).toMatchObject({ debtor_id: "108" });
+  });
+
+  it("gør intet uden Ordrestyring-forbindelse", async () => {
+    fake.db = new FakeDatabase();
+    seed();
+    const project = seedProject({ name: "Kunde" });
+    expect(await syncProjectToExternalSystem(ORG, USER, project.id as string)).toBeNull();
+  });
+
+  it("matcher debitorer på email før navn", () => {
+    const debtors = [{ id: 1, name: "Søren", email: null }, { id: 2, name: "Andet navn", email: "s@example.dk" }] as never[];
+    expect(matchDebtor(debtors, { name: "Søren", email: "S@example.dk" })).toMatchObject({ id: 2 });
+    expect(matchDebtor(debtors, { name: "søren", email: null })).toMatchObject({ id: 1 });
   });
 });

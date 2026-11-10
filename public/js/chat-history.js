@@ -138,6 +138,15 @@ $("search-clear").addEventListener("click", () => {
   $("search").focus();
 });
 
+// Klokkeslæt i dag, ellers kort dato ("14.05", "3. nov").
+const clockFormat = new Intl.DateTimeFormat("da-DK", { hour: "2-digit", minute: "2-digit" });
+const shortDateFormat = new Intl.DateTimeFormat("da-DK", { day: "numeric", month: "short" });
+function shortTime(iso) {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return "";
+  return at.toDateString() === new Date().toDateString() ? clockFormat.format(at).replace(":", ".") : shortDateFormat.format(at).replace(/([a-zæøå])\./, "$1");
+}
+
 function renderConversationList() {
   if (search) return renderSearchResults();
   $("history-title").textContent = "Samtaler";
@@ -160,13 +169,25 @@ function renderConversationList() {
       open.type = "button";
       open.className = "conversation-open";
       if (c.id === state.currentId) open.setAttribute("aria-current", "page");
+      // Titel og tidspunkt øverst, uddrag af sidste besked under (serveren sender preview; ældre servere gør ikke).
+      const top = document.createElement("span");
+      top.className = "conversation-top";
       const strong = document.createElement("strong");
       strong.textContent = c.title;
+      const time = document.createElement("span");
+      time.className = "conversation-time";
+      time.textContent = shortTime(c.updatedAt);
+      top.append(strong, time);
       const small = document.createElement("small");
       small.textContent = relativeDate(c.updatedAt);
-      // Sidebaren viser kun titlen; datoen står i tooltippet.
       open.title = `${c.title} · ${small.textContent}`;
-      open.append(strong, small);
+      open.append(top, small);
+      if (c.preview) {
+        const preview = document.createElement("span");
+        preview.className = "conversation-preview";
+        preview.textContent = c.preview;
+        open.append(preview);
+      }
       open.addEventListener("click", () => openConversation(c.id));
 
       const del = document.createElement("button");

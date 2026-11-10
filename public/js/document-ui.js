@@ -253,5 +253,5 @@ const DocumentUi = (() => {
     return item;
   }
 
-  return { KINDS, ACCEPT, list, uploadZone, card, openPreview };
+  return { KINDS, ACCEPT, list, uploadZone, card, openPreview, fileUrl, remove, formatSize };
 })();

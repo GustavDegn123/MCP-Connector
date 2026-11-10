@@ -2,7 +2,7 @@
 
 import { showConfirmation } from "./chat-confirm.js";
 import { onConversationSaved, onTitle } from "./chat-history.js";
-import { addActions, addError, addMessage, addMeta, noteNewContent, rawMarkdown, reducedMotion, renderMarkdown, scrollToBottom, toast, updateWelcome } from "./chat-core.js";
+import { addActions, addError, addMessage, addMeta, addTime, noteNewContent, rawMarkdown, reducedMotion, renderMarkdown, scrollToBottom, toast, updateWelcome } from "./chat-core.js";
 import { messagesEl, state } from "./chat-state.js";
 // ---------- Tekster ----------
 
@@ -101,6 +101,10 @@ const TOOL_LABELS = {
   mark_quote_lost: "Markerer tilbuddet som tabt…",
   search_everywhere: "Søger på tværs af dine systemer…",
   generate_presentation: "Laver præsentation…",
+  create_ordrestyring_case: "Opretter sag i Ordrestyring…",
+  create_ordrestyring_debtor: "Opretter kunde i Ordrestyring…",
+  update_ordrestyring_case_status: "Skifter sagsstatus i Ordrestyring…",
+  add_ordrestyring_case_document: "Tilknytter dokument i Ordrestyring…",
 };
 
 export const DOTS = '<span class="dots" aria-hidden="true"><span></span><span></span><span></span></span>';
@@ -393,6 +397,7 @@ export async function streamInto(turn, url, body) {
         case "confirm_create_dinero_invoice":
         case "confirm_create_dinero_contact":
         case "confirm_eregnskab_action":
+        case "confirm_ordrestyring_action":
         case "confirm_payment_reminder":
         case "confirm_create_project":
         case "confirm_update_project":
@@ -462,7 +467,10 @@ async function finishTurn(turn) {
   if (!turn.text.trim()) addMessage("assistant", "(tomt svar)");
   // Kilder og handlinger fra hele turen (også før en bekræftelse) vises under det sidste svar.
   const last = turn.bubble.el.isConnected ? turn.bubble.el : [...messagesEl.querySelectorAll(".message.assistant")].at(-1);
-  if (last) addMeta(last, turn);
+  if (last) {
+    addMeta(last, turn);
+    addTime(last);
+  }
   await syncConversation(() => state.conversation.push({ role: "assistant", content: historyText(turn) || "(tomt svar)" }));
 }
 

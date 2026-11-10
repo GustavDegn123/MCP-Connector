@@ -2,7 +2,8 @@ import { getCustomer, getCustomers } from "./customers.js";
 import { getInvoicingByProject, getProjectInvoices, invoicingTotals, type ProjectInvoicing } from "./project-invoices.js";
 import { quoteActuals, round } from "./project-stats.js";
 import { getFollowupLog, type FollowupLogEntry } from "./quote-followups.js";
-import { getProject, getProjects, type Project } from "./projects.js";
+import { type ExternalRef, getProject, getProjectExternalRefs, getProjects, type Project } from "./projects.js";
+import { logWarning } from "../lib/log.js";
 import { actualLineTotal, estimatedLineTotal, type QuoteItem } from "./quote-items.js";
 import { getAllQuotesWithItems, getQuotes, getQuoteWithItems, quotedPrice, representativeQuote, type QuoteWithItems } from "./quotes.js";
 import { invoiceState, today, type SyncedInvoice } from "./sync.js";
@@ -42,9 +43,20 @@ export interface ProjectOverview {
   actuals: { estimatedCost: number; actualCost: number; deviationPct: number | null } | null;
   // Koblede fakturaer i DKK inkl. moms; null uden fakturaer, der tæller med.
   invoicing: ProjectInvoicing | null;
+  // Hvor sagen kom fra (manual, inbox, import), og sagen i et eksternt sagssystem, hvis den er oprettet der.
+  source: Project["source"];
+  externalRef: ExternalRef | null;
 }
 
-function overview(project: Project, quotes: QuoteWithItems[], customerName: string | undefined, invoicing: ProjectInvoicing | null): ProjectOverview {
+// Koblingerne kræver migration 024; fejler opslaget, vises sagerne uden dem.
+function externalRefs(orgId: string, projectIds?: string[]): Promise<Map<string, ExternalRef>> {
+  return getProjectExternalRefs(orgId, projectIds).catch((err) => {
+    logWarning("Sagernes eksterne koblinger kunne ikke hentes", err);
+    return new Map<string, ExternalRef>();
+  });
+}
+
+function overview(project: Project, quotes: QuoteWithItems[], customerName: string | undefined, invoicing: ProjectInvoicing | null, externalRef: ExternalRef | null = null): ProjectOverview {
   const quote = representativeQuote(quotes);
   const actuals = quote ? quoteActuals(quote) : null;
   return {
@@ -63,21 +75,24 @@ function overview(project: Project, quotes: QuoteWithItems[], customerName: stri
     quoteCount: quotes.length,
     actuals: actuals ? { estimatedCost: round(actuals.estimatedCost), actualCost: round(actuals.actualCost), deviationPct: actuals.deviationPct } : null,
     invoicing,
+    source: project.source,
+    externalRef,
   };
 }
 
 // Alle organisationens sager, nyeste først (et fast antal opslag uanset antal sager).
 export async function listProjectOverviews(orgId: string): Promise<ProjectOverview[]> {
-  const [projects, quotes, customers, invoicing] = await Promise.all([
+  const [projects, quotes, customers, invoicing, refs] = await Promise.all([
     getProjects(orgId),
     getAllQuotesWithItems(orgId),
     getCustomers(orgId),
     getInvoicingByProject(orgId),
+    externalRefs(orgId),
   ]);
   const quotesByProject = new Map<string, QuoteWithItems[]>();
   for (const q of quotes) quotesByProject.set(q.quote.projectId, [...(quotesByProject.get(q.quote.projectId) ?? []), q]);
   const customerNames = new Map(customers.map((c) => [c.id, c.name]));
-  return projects.map((p) => overview(p, quotesByProject.get(p.id) ?? [], p.customerId ? customerNames.get(p.customerId) : undefined, invoicing.get(p.id) ?? null));
+  return projects.map((p) => overview(p, quotesByProject.get(p.id) ?? [], p.customerId ? customerNames.get(p.customerId) : undefined, invoicing.get(p.id) ?? null, refs.get(p.id) ?? null));
 }
 
 function lineJson(item: QuoteItem) {
@@ -100,7 +115,7 @@ function lineJson(item: QuoteItem) {
 
 // Projektets historik til detaljevisningen, bygget af tidsstempler, der allerede findes. Der er ingen log over
 // statusskift, så kun afslutningen (completed_at) kan vises af dem.
-export type TimelineKind = "created" | "quote_created" | "quote_sent" | "quote_accepted" | "followup" | "invoice" | "invoice_paid" | "completed";
+export type TimelineKind = "created" | "quote_created" | "quote_sent" | "quote_accepted" | "followup" | "invoice" | "invoice_paid" | "completed" | "external_case";
 export interface TimelineEvent {
   at: string;
   kind: TimelineKind;
@@ -109,10 +124,13 @@ export interface TimelineEvent {
   followupNumber?: number;
   invoiceNumber?: string | null;
   amount?: number | null;
+  // Fakturaens regnskabssystem (dinero, economic) eller sagssystemet for external_case.
+  system?: string;
+  caseNumber?: string | null;
 }
 
 // Nyeste først; hændelser på samme tidspunkt beholder den logiske rækkefølge (oprettet før sendt osv.).
-export function projectTimeline(project: Project, quotes: QuoteWithItems[], followups: FollowupLogEntry[], invoices: SyncedInvoice[]): TimelineEvent[] {
+export function projectTimeline(project: Project, quotes: QuoteWithItems[], followups: FollowupLogEntry[], invoices: SyncedInvoice[], externalRef: ExternalRef | null = null): TimelineEvent[] {
   const events: TimelineEvent[] = [{ at: project.createdAt, kind: "created", source: project.source }];
   const versions = new Map(quotes.map((q) => [q.quote.id, q.quote.version]));
   for (const { quote } of quotes) {
@@ -122,9 +140,10 @@ export function projectTimeline(project: Project, quotes: QuoteWithItems[], foll
   }
   for (const f of followups) events.push({ at: f.sentAt, kind: "followup", quoteVersion: versions.get(f.quoteId), followupNumber: f.followupNumber });
   for (const invoice of invoices) {
-    if (invoice.invoiceDate) events.push({ at: invoice.invoiceDate, kind: "invoice", invoiceNumber: invoice.invoiceNumber ?? null, amount: invoice.amount ?? null });
-    if (invoice.paidDate) events.push({ at: invoice.paidDate, kind: "invoice_paid", invoiceNumber: invoice.invoiceNumber ?? null, amount: invoice.amount ?? null });
+    if (invoice.invoiceDate) events.push({ at: invoice.invoiceDate, kind: "invoice", invoiceNumber: invoice.invoiceNumber ?? null, amount: invoice.amount ?? null, system: invoice.source });
+    if (invoice.paidDate) events.push({ at: invoice.paidDate, kind: "invoice_paid", invoiceNumber: invoice.invoiceNumber ?? null, amount: invoice.amount ?? null, system: invoice.source });
   }
+  if (externalRef?.syncedAt) events.push({ at: externalRef.syncedAt, kind: "external_case", system: externalRef.system, caseNumber: externalRef.caseNumber });
   if (project.completedAt) events.push({ at: project.completedAt, kind: "completed" });
   // Datoer uden klokkeslæt (fakturaer) sorteres som midt på dagen.
   const time = (at: string) => new Date(/^\d{4}-\d{2}-\d{2}$/.test(at) ? `${at}T12:00:00Z` : at).getTime();
@@ -139,11 +158,13 @@ export function projectTimeline(project: Project, quotes: QuoteWithItems[], foll
 export async function getProjectDetail(orgId: string, projectId: string) {
   const project = await getProject(orgId, projectId);
   if (!project) return null;
-  const [customer, quoteRows, invoices] = await Promise.all([
+  const [customer, quoteRows, invoices, refs] = await Promise.all([
     project.customerId ? getCustomer(orgId, project.customerId) : Promise.resolve(null),
     getQuotes(orgId, { projectId }),
     getProjectInvoices(orgId, projectId),
+    externalRefs(orgId, [projectId]),
   ]);
+  const externalRef = refs.get(projectId) ?? null;
   const quotes = (await Promise.all(quoteRows.map((q) => getQuoteWithItems(orgId, q.id))))
     .filter((q): q is QuoteWithItems => q !== null)
     .sort((a, b) => b.quote.version - a.quote.version);
@@ -155,7 +176,7 @@ export async function getProjectDetail(orgId: string, projectId: string) {
     return [];
   });
   return {
-    ...overview(project, quotes, customer?.name, invoicingTotals(invoices.map((i) => i.invoice), now)),
+    ...overview(project, quotes, customer?.name, invoicingTotals(invoices.map((i) => i.invoice), now), externalRef),
     notes: project.notes,
     customer: customer
       ? { id: customer.id, name: customer.name, contactPerson: customer.contactPerson, email: customer.email, phone: customer.phone, address: customer.address }
@@ -187,7 +208,6 @@ export async function getProjectDetail(orgId: string, projectId: string) {
       paidDate: invoice.paidDate ?? null,
       linkedBy,
     })),
-    source: project.source,
-    timeline: projectTimeline(project, quotes, followups, invoices.map((i) => i.invoice)),
+    timeline: projectTimeline(project, quotes, followups, invoices.map((i) => i.invoice), externalRef),
   };
 }

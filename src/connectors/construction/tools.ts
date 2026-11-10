@@ -29,6 +29,7 @@ import {
 } from "../../db/quote-items.js";
 import { importContext, importProjects } from "../../db/project-import.js";
 import { getProjectTypeStats } from "../../db/project-stats.js";
+import { externalSyncText, syncProjectToExternalSystem } from "../../jobs/sync-external.js";
 import { calculateEstimate, findSimilarProjects } from "../../db/project-estimates.js";
 import { listPricingRules, type PricingRule, PricingRuleError, setPricingRule } from "../../db/pricing-rules.js";
 import {
@@ -422,10 +423,16 @@ async function generateQuotePdfTool(orgId: string, { quoteId }: z.output<typeof 
   });
 }
 
-async function updateQuoteStatusTool(orgId: string, { quoteId, status }: z.output<typeof updateQuoteStatusSchema>): Promise<string> {
+// Accepteres tilbuddet, oprettes sagen også i brugerens sagssystem (Ordrestyring), hvis det er forbundet (jobs/sync-external.ts).
+async function updateQuoteStatusTool({ orgId, userId }: OrgUser, { quoteId, status }: z.output<typeof updateQuoteStatusSchema>): Promise<string> {
   const quote = await updateQuoteStatus(orgId, quoteId, status);
   if (!quote) throw new Error("Tilbuddet findes ikke.");
-  return json({ updated: true, quote: { id: quote.id, projectId: quote.projectId, version: quote.version, status: quote.status, sentAt: quote.sentAt, acceptedAt: quote.acceptedAt } });
+  const synced = status === "accepteret" ? await syncProjectToExternalSystem(orgId, userId, quote.projectId) : null;
+  return json({
+    updated: true,
+    quote: { id: quote.id, projectId: quote.projectId, version: quote.version, status: quote.status, sentAt: quote.sentAt, acceptedAt: quote.acceptedAt },
+    ...(synced ? { externalCase: { system: synced.system, caseId: synced.ref, caseNumber: synced.caseNumber, message: externalSyncText(synced) } } : {}),
+  });
 }
 
 // Svaret har den opdaterede linjepost og tilbuddets nye totaler.
@@ -653,6 +660,17 @@ function defineConstructionTool<S extends z.ZodObject>(tool: ToolSpec<S, string>
   };
 }
 
+// Som defineConstructionTool, men med brugerens id (fx til brugerens personlige forbindelser).
+function defineOrgUserTool<S extends z.ZodObject>(tool: ToolSpec<S, OrgUser>): ConnectorTool {
+  return {
+    ...tool,
+    run: async (ctx, input) => {
+      const args = tool.schema.parse(input);
+      return tool.run(await resolveOrgUser(ctx.userId), args);
+    },
+  };
+}
+
 // Import-tools skal også bruge brugerens id (uploadede filer kan kun slås op af ejeren) og findes kun i chatten.
 function defineImportTool<S extends z.ZodObject>(tool: ToolSpec<S, OrgUser>): ConnectorTool {
   return {
@@ -831,7 +849,7 @@ export const constructionTools: ConnectorTool[] = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     run: managePricingRules,
   }),
-  defineConstructionTool({
+  defineOrgUserTool({
     name: "update_quote_status",
     auditAction: "quote.status",
     description:

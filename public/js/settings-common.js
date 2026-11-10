@@ -21,7 +21,7 @@ export const DEFAULT_THEME = {
   headerBg: "#ffffff",
   headerText: "#111827",
   welcomeMessage: "Jeg har adgang til dine projekter, økonomi, mails og dokumenter",
-  chatPlaceholder: "Skriv en besked...",
+  chatPlaceholder: "Skriv en besked eller spørg om noget...",
 };
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/svg+xml", "image/webp"];
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;

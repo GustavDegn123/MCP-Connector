@@ -124,7 +124,53 @@ export interface OrdrestyringCalendarEvent {
   caseId: number | null;
 }
 
+// --- Input til de skrivende kald ---
+
+// En tilbudslinje, der følger med en ny sag (fx fra et accepteret tilbud i NAVAI). Priser ekskl. moms.
+export interface OrdrestyringQuoteLine {
+  description: string;
+  unit: string;
+  quantity: number;
+  unitPrice: number;
+}
+
+export interface OrdrestyringCreateCaseInput {
+  title: string;
+  description?: string | null;
+  debtorId?: number | null;
+  // Fx Renovering, Tilbygning; sendes som sagstype.
+  caseType?: string | null;
+  address?: string | null;
+  zipCode?: string | null;
+  city?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  quoteLines?: OrdrestyringQuoteLine[];
+}
+
+export interface OrdrestyringCreateDebtorInput {
+  name: string;
+  email?: string | null;
+  phone?: string | null;
+  cvr?: string | null;
+  address?: string | null;
+  zipCode?: string | null;
+  city?: string | null;
+  contactPerson?: string | null;
+}
+
+export interface OrdrestyringCaseDocument {
+  id: number;
+  caseId: number;
+  name: string;
+  url: string;
+  // Fx Tilbud, Tegning, Billede, Andet.
+  type: string;
+  createdAt: string;
+}
+
 // Hver liste hentes helt (live: alle sider via nextCursor); tools filtrerer og summerer, så begge tilstande svarer ens.
+// De skrivende kald returnerer det oprettede eller ændrede objekt; i demo mode huskes det i processen (mock-data.ts).
 export interface OrdrestyringApi {
   // true, når svarene er eksempeldata.
   readonly demo: boolean;
@@ -138,4 +184,9 @@ export interface OrdrestyringApi {
   users(): Promise<OrdrestyringUser[]>;
   departments(): Promise<OrdrestyringDepartment[]>;
   calendarEvents(): Promise<OrdrestyringCalendarEvent[]>;
+  createCase(input: OrdrestyringCreateCaseInput): Promise<OrdrestyringCase>;
+  createDebtor(input: OrdrestyringCreateDebtorInput): Promise<OrdrestyringDebtor>;
+  // status er Ordrestyrings egen (Tilbud, Planlagt, Igangværende, Afsluttet, Annulleret).
+  updateCaseStatus(caseId: number, status: string): Promise<OrdrestyringCase>;
+  addCaseDocument(input: { caseId: number; name: string; url: string; type: string }): Promise<OrdrestyringCaseDocument>;
 }

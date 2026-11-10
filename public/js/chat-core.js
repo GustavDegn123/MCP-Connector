@@ -396,10 +396,86 @@ messagesEl.addEventListener("click", (event) => {
   bubble?.classList.toggle("actions-open");
 });
 
+// ---------- Tidsstempler ----------
+
+const timeFormat = new Intl.DateTimeFormat("da-DK", { hour: "2-digit", minute: "2-digit" });
+
+// Klokkeslæt nederst i boblen. Kun for beskeder i denne session; gemt historik har ingen tidspunkter pr. besked.
+export function addTime(el, at = new Date()) {
+  if (!el?.isConnected || el.querySelector(":scope > .message-time")) return;
+  const time = document.createElement("time");
+  time.className = "message-time";
+  time.dateTime = at.toISOString();
+  time.textContent = timeFormat.format(at).replace(":", ".");
+  el.append(time);
+}
+
+// ---------- Projektet i samtalen (headeren) ----------
+
+// Samtalen handler om et projekt, når et svar har et "Åbn projekt"-link, eller en besked nævner "projekt-id <uuid>"
+// (som når man åbner chatten fra et projekt). Headeren viser så projekt, kunde og status og et link til projektet.
+const PROJECT_ID = /projekt-id ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i;
+const projectCache = new Map();
+let contextProjectId;
+
+function conversationProjectId() {
+  const link = [...messagesEl.querySelectorAll('a.quick-action[href^="#projects/"]')].at(-1);
+  if (link) return decodeURIComponent(link.getAttribute("href").split("/")[1] || "") || null;
+  for (const message of [...state.conversation].reverse()) {
+    const match = typeof message.content === "string" ? message.content.match(PROJECT_ID) : null;
+    if (match) return match[1];
+  }
+  return null;
+}
+
+function loadProject(id) {
+  if (!projectCache.has(id)) {
+    projectCache.set(
+      id,
+      fetch(`/api/projects/${encodeURIComponent(id)}`)
+        .then((res) => (res.ok ? res.json() : null))
+        .catch(() => null),
+    );
+  }
+  return projectCache.get(id);
+}
+
+async function updateChatContext() {
+  const id = conversationProjectId();
+  if (id === contextProjectId) return;
+  contextProjectId = id;
+  const avatar = $("chat-avatar");
+  const subtitle = $("chat-subtitle");
+  const open = $("open-project");
+  const reset = () => {
+    avatar.textContent = "N";
+    avatar.classList.remove("project");
+    subtitle.hidden = true;
+    open.hidden = true;
+  };
+  if (!id) return reset();
+  const project = await loadProject(id);
+  if (contextProjectId !== id) return;
+  if (!project) return reset();
+  avatar.textContent = (project.title || "P").trim().charAt(0).toUpperCase();
+  avatar.classList.add("project");
+  subtitle.textContent = [project.title, project.customer?.name, ProjectUi.statusName(project.status)].filter(Boolean).join(" · ");
+  subtitle.hidden = false;
+  open.href = `#projects/${encodeURIComponent(id)}`;
+  open.hidden = false;
+}
+
+let contextTimer = 0;
+new MutationObserver(() => {
+  clearTimeout(contextTimer);
+  contextTimer = setTimeout(updateChatContext, 150);
+}).observe(messagesEl, { childList: true });
+
 // index: brugerbeskedens plads i conversation (bruges til regenerér/redigér).
-// Kilde-badges og hurtighandlinger under et assistent-svar.
+// Kilde-tag over et assistent-svar; artefakter og hurtighandlinger under det.
 export function addMeta(el, { sources = [], actions = [], artifacts: refs = [] }) {
   el.querySelector(":scope > .message-meta")?.remove();
+  el.querySelector(":scope > .context-tag")?.remove();
   const badges = sources.filter((s) => CONNECTOR_META[s]);
   const isProjectId = (id) => typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id);
   const buttons = actions.filter(
@@ -415,18 +491,18 @@ export function addMeta(el, { sources = [], actions = [], artifacts: refs = [] }
     for (const ref of refs) cards.append(artifacts.card(ref));
     meta.append(cards);
   }
+  // Kilderne står som et lille tag over svaret: "D OS  Dinero + Ordrestyring.dk".
   if (badges.length) {
-    const row = document.createElement("div");
-    row.className = "sources";
-    row.setAttribute("aria-label", "Kilder");
-    for (const key of badges) {
-      const badge = document.createElement("span");
-      badge.className = "source-badge";
-      badge.append(connectorIcon(key, 14), CONNECTOR_META[key].name);
-      row.append(badge);
-    }
-    meta.append(row);
+    const tag = document.createElement("div");
+    tag.className = "context-tag";
+    tag.setAttribute("aria-label", `Kilder: ${badges.map((key) => CONNECTOR_META[key].name).join(", ")}`);
+    const icons = document.createElement("span");
+    icons.className = "context-tag-icons";
+    for (const key of badges) icons.append(UiHelpers.SOURCES[key] ? UiHelpers.renderSourceIcon(key) : connectorIcon(key, 14));
+    tag.append(icons, badges.map((key) => CONNECTOR_META[key].name).join(" + "));
+    el.querySelector(":scope > .content")?.before(tag);
   }
+  if (!buttons.length && !refs.length) return;
   if (buttons.length) {
     const row = document.createElement("div");
     row.className = "quick-actions";
@@ -467,6 +543,7 @@ async function runAction(action) {
   const history = state.conversation.map(({ role, content }) => ({ role, content }));
   state.conversation.push(userMessage);
   const userEl = addMessage("user", action.label, state.conversation.length - 1);
+  addTime(userEl);
   setBusy(true);
   const turn = createTurn({ userIndex: state.conversation.length - 1, userEl });
   const outcome = await streamInto(turn, "/api/chat/action", {
@@ -541,6 +618,7 @@ export async function send(textOverride, { attach = true } = {}) {
   const userMessage = { role: "user", content: text };
   state.conversation.push(userMessage);
   const userEl = addMessage("user", text, state.conversation.length - 1);
+  addTime(userEl);
 
   setBusy(true);
   const turn = createTurn({ userIndex: state.conversation.length - 1, userEl });
@@ -712,7 +790,7 @@ function applyTheme(theme = {}) {
   $("welcome-message").textContent = welcomeText(theme);
   // Den tidligere standard-placeholder tæller som ikke sat.
   const placeholder = theme.chatPlaceholder?.trim();
-  input.placeholder = placeholder && placeholder !== "Spørg mig om noget..." ? placeholder : "Skriv en besked...";
+  input.placeholder = placeholder && placeholder !== "Spørg mig om noget..." && placeholder !== "Skriv en besked..." ? placeholder : "Skriv en besked eller spørg om noget...";
 }
 
 applyTheme(window.__ORG_THEME__ || {});
@@ -730,6 +808,8 @@ fetch("/api/me")
     state.me = data;
     applyTheme(data.theme || {});
     initUserMenu(data);
+    // Brugerens avatar ved egne beskeder (chat.css, .message.user::after).
+    messagesEl.style.setProperty("--user-initial", JSON.stringify(userInitials(data).charAt(0) || "?"));
     const isAdmin = ["platform_admin", "org_admin"].includes(data.role);
     $("admin-link").hidden = !isAdmin;
     $("admin-link").href = data.role === "platform_admin" ? "/settings#all-orgs" : "/settings#users";
@@ -782,10 +862,12 @@ $("file-input").addEventListener("change", (event) => {
   if (file) uploadFile(file);
 });
 
-$("chips").addEventListener("click", (event) => {
-  const chip = event.target.closest(".chip");
-  if (chip?.dataset.send) send(chip.dataset.send);
-});
+for (const id of ["chips", "composer-chips"]) {
+  $(id).addEventListener("click", (event) => {
+    const chip = event.target.closest(".chip");
+    if (chip?.dataset.send) send(chip.dataset.send);
+  });
+}
 
 $("new-chat").addEventListener("click", newConversation);
 

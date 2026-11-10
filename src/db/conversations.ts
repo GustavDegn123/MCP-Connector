@@ -179,15 +179,27 @@ export async function searchConversations(userId: string, query: string, limit =
   return results;
 }
 
-export async function listConversations(userId: string, limit = 30): Promise<ConversationSummary[]> {
+const PREVIEW_LENGTH = 90;
+
+// Sidste beskeds tekst på én linje uden markdown-tegn, til sidebaren.
+export function messagePreview(messages: unknown): string | null {
+  if (!Array.isArray(messages)) return null;
+  const last = [...messages].reverse().find((m): m is StoredMessage => typeof m?.content === "string" && m.content.trim() !== "");
+  if (!last) return null;
+  const text = last.content.replace(/[*_`#>|]+/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\s+/g, " ").trim();
+  return text.length > PREVIEW_LENGTH ? `${text.slice(0, PREVIEW_LENGTH).trimEnd()}…` : text;
+}
+
+// Med et uddrag af sidste besked; selve beskederne sendes ikke med (gemt historik er kun tekst, så det er billigt).
+export async function listConversations(userId: string, limit = 30): Promise<(ConversationSummary & { preview: string | null })[]> {
   const { data, error } = await supabase()
     .from("conversations")
-    .select("id, title, updated_at")
+    .select("id, title, updated_at, messages")
     .eq("user_id", userId)
     .order("updated_at", { ascending: false })
     .limit(limit);
   if (error) throw new Error(`Kunne ikke liste samtaler: ${error.message}`);
-  return (data ?? []).map(toSummary);
+  return (data ?? []).map((row) => ({ ...toSummary(row), preview: messagePreview(row.messages) }));
 }
 
 export async function deleteConversation(id: string, userId: string): Promise<boolean> {

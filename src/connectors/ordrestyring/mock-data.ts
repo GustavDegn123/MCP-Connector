@@ -3,6 +3,9 @@ import type {
   OrdrestyringApi,
   OrdrestyringCalendarEvent,
   OrdrestyringCase,
+  OrdrestyringCaseDocument,
+  OrdrestyringCreateCaseInput,
+  OrdrestyringCreateDebtorInput,
   OrdrestyringDebtor,
   OrdrestyringDepartment,
   OrdrestyringHours,
@@ -16,7 +19,8 @@ import type {
 // tidsregistrering, materialer, fakturaer, medarbejdere og kalender. Alle navne, adresser, telefonnumre og CVR-numre er
 // opdigtede (emails er @example.dk). Datoer regnes fra i dag, så demoen altid ser aktuel ud: igangværende sager har timer
 // til og med i dag, og fakturaer forfalder i forhold til dags dato. Timer og materialer bliver til slutfakturaernes linjer,
-// så tallene hænger sammen. Demoen er kun læsning; der sendes aldrig noget til Ordrestyring.
+// så tallene hænger sammen. Der sendes aldrig noget til Ordrestyring: skrivende kald (opret sag, debitor, dokument og
+// statusskift) huskes i processen oven på eksempeldataene, så de kan ses i de næste kald, indtil serveren genstartes.
 
 export const DEMO_COMPANY_NAME = "Demo Tømrer & Snedker ApS";
 const VAT_RATE = 0.25;
@@ -283,10 +287,105 @@ export function demoDataset(now: Date = new Date()): DemoDataset {
   return cached.data;
 }
 
+// --- Skrivende kald i demo mode ---
+
+// Oprettede sager, debitorer og dokumenter samt statusskift; fælles for alle demo-klienter i processen.
+const writes = {
+  cases: [] as OrdrestyringCase[],
+  debtors: [] as OrdrestyringDebtor[],
+  documents: [] as OrdrestyringCaseDocument[],
+  statuses: new Map<number, string>(),
+};
+
+// Til tests: glemmer alt, der er skrevet i demo mode.
+export function resetDemoWrites(): void {
+  writes.cases.length = 0;
+  writes.debtors.length = 0;
+  writes.documents.length = 0;
+  writes.statuses.clear();
+}
+
+const nextId = (rows: { id: number }[]) => Math.max(0, ...rows.map((r) => r.id)) + 1;
+
+function demoCases(base: DemoDataset): OrdrestyringCase[] {
+  return [...base.cases, ...writes.cases].map((c) => (writes.statuses.has(c.id) ? { ...c, status: writes.statuses.get(c.id)! } : c));
+}
+
+// Ny sag med næste ledige id og sagsnummer; budgettet er summen af tilbudslinjerne. En sag med tilbudslinjer er accepteret
+// og starter som Planlagt, ellers som Tilbud.
+export function mockCreateCase(input: OrdrestyringCreateCaseInput, now: Date = new Date()): OrdrestyringCase {
+  const base = demoDataset(now);
+  const all = demoCases(base);
+  const day = danishDate(now);
+  const year = day.slice(0, 4);
+  const seq = all.filter((c) => c.caseNumber.startsWith(`${year}-`)).length + 1;
+  const debtor = input.debtorId ? [...base.debtors, ...writes.debtors].find((d) => d.id === input.debtorId) : undefined;
+  if (input.debtorId && !debtor) throw new Error(`Debitoren med id ${input.debtorId} findes ikke i Ordrestyring.`);
+  const lines = input.quoteLines ?? [];
+  const created: OrdrestyringCase = {
+    id: nextId(all),
+    caseNumber: `${year}-${String(seq).padStart(3, "0")}`,
+    title: input.title,
+    description: input.description ?? null,
+    status: lines.length ? "Planlagt" : "Tilbud",
+    debtorId: input.debtorId ?? null,
+    address: input.address ?? debtor?.address ?? null,
+    zipCode: input.zipCode ?? debtor?.zipCode ?? null,
+    city: input.city ?? debtor?.city ?? null,
+    startDate: input.startDate ?? null,
+    endDate: input.endDate ?? null,
+    budget: lines.length ? round2(lines.reduce((s, l) => s + l.quantity * l.unitPrice, 0)) : null,
+    departmentId: null,
+    assignedUserIds: [],
+    createdAt: now.toISOString(),
+    updatedAt: now.toISOString(),
+  };
+  writes.cases.push(created);
+  return structuredClone(created);
+}
+
+export function mockCreateDebtor(input: OrdrestyringCreateDebtorInput, now: Date = new Date()): OrdrestyringDebtor {
+  const all = [...demoDataset(now).debtors, ...writes.debtors];
+  const id = nextId(all);
+  const created: OrdrestyringDebtor = {
+    id,
+    debtorNumber: String(Math.max(0, ...all.map((d) => Number(d.debtorNumber) || 0)) + 1),
+    name: input.name,
+    address: input.address ?? null,
+    zipCode: input.zipCode ?? null,
+    city: input.city ?? null,
+    phone: input.phone ?? null,
+    email: input.email ?? null,
+    cvr: input.cvr ?? null,
+    contactPerson: input.contactPerson ?? null,
+  };
+  writes.debtors.push(created);
+  return structuredClone(created);
+}
+
+export function mockUpdateCaseStatus(caseId: number, status: string, now: Date = new Date()): OrdrestyringCase {
+  const found = demoCases(demoDataset(now)).find((c) => c.id === caseId);
+  if (!found) throw new Error(`Sagen med id ${caseId} findes ikke i Ordrestyring.`);
+  writes.statuses.set(caseId, status);
+  const created = writes.cases.find((c) => c.id === caseId);
+  if (created) created.updatedAt = now.toISOString();
+  return { ...structuredClone(found), status, updatedAt: now.toISOString() };
+}
+
+export function mockAddCaseDocument(input: { caseId: number; name: string; url: string; type: string }, now: Date = new Date()): OrdrestyringCaseDocument {
+  if (!demoCases(demoDataset(now)).some((c) => c.id === input.caseId)) throw new Error(`Sagen med id ${input.caseId} findes ikke i Ordrestyring.`);
+  const document: OrdrestyringCaseDocument = { id: 9000 + writes.documents.length + 1, ...input, createdAt: now.toISOString() };
+  writes.documents.push(document);
+  return structuredClone(document);
+}
+
 // --- Klienten ---
 
 export function createDemoClient(now: () => Date = () => new Date()): OrdrestyringApi {
-  const data = () => structuredClone(demoDataset(now()));
+  const data = () => {
+    const base = structuredClone(demoDataset(now()));
+    return { ...base, cases: structuredClone(demoCases(base)), debtors: [...base.debtors, ...structuredClone(writes.debtors)] };
+  };
   return {
     demo: true,
     cases: async () => data().cases,
@@ -299,5 +398,9 @@ export function createDemoClient(now: () => Date = () => new Date()): Ordrestyri
     users: async () => data().users,
     departments: async () => data().departments,
     calendarEvents: async () => data().calendarEvents,
+    createCase: async (input) => mockCreateCase(input, now()),
+    createDebtor: async (input) => mockCreateDebtor(input, now()),
+    updateCaseStatus: async (caseId, status) => mockUpdateCaseStatus(caseId, status, now()),
+    addCaseDocument: async (input) => mockAddCaseDocument(input, now()),
   };
 }

@@ -3,6 +3,9 @@ import {
   type OrdrestyringApi,
   type OrdrestyringCalendarEvent,
   type OrdrestyringCase,
+  type OrdrestyringCaseDocument,
+  type OrdrestyringCreateCaseInput,
+  type OrdrestyringCreateDebtorInput,
   type OrdrestyringDebtor,
   type OrdrestyringDepartment,
   type OrdrestyringHours,
@@ -65,6 +68,23 @@ function byIdQuery(entity: "cases" | "invoices"): string {
   const { byId, fields } = ENTITIES[entity];
   return `query ${byId}($id: Int!) { ${byId}(id: $id) { ${fields} } }`;
 }
+
+// Mutationerne: navn og input-type pr. handling, og felterne der hentes tilbage. Samme forbehold som ENTITIES: navnene er
+// vores bud ud fra dokumentationen og rettes her, når skemaet kendes fra GraphiQL.
+const MUTATIONS = {
+  createCase: { input: "CreateCaseInput", fields: FIELDS.case },
+  createDebtor: { input: "CreateDebtorInput", fields: FIELDS.debtor },
+  updateCaseStatus: { input: "UpdateCaseStatusInput", fields: FIELDS.case },
+  addCaseDocument: { input: "AddCaseDocumentInput", fields: "id caseId name url type createdAt" },
+} as const;
+
+export function mutationQuery(name: keyof typeof MUTATIONS): string {
+  const { input, fields } = MUTATIONS[name];
+  return `mutation ${name}($input: ${input}!) { ${name}(input: $input) { ${fields} } }`;
+}
+
+// Kun felter med en værdi sendes, så API'ets egne standarder gælder for resten.
+const definedFields = (input: object) => Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined && v !== null && v !== ""));
 
 // --- Klienten ---
 
@@ -155,6 +175,13 @@ export class OrdrestyringClient implements OrdrestyringApi {
     return data[ENTITIES[entity].byId] ?? null;
   }
 
+  private async mutate<T>(name: keyof typeof MUTATIONS, input: object): Promise<T> {
+    const data = await this.query<Record<string, T | null>>(mutationQuery(name), { input: definedFields(input) });
+    const result = data[name];
+    if (!result) throw new OrdrestyringApiError(200, `Ordrestyring returnerede intet fra ${name}`);
+    return result;
+  }
+
   // Billigste kald, der viser at tokenet virker (bruges, før forbindelsen gemmes).
   async verify(): Promise<void> {
     await this.query(listQuery("cases"), { cursor: null, limit: 1 });
@@ -170,4 +197,8 @@ export class OrdrestyringClient implements OrdrestyringApi {
   users = () => this.list<OrdrestyringUser>("users");
   departments = () => this.list<OrdrestyringDepartment>("departments");
   calendarEvents = () => this.list<OrdrestyringCalendarEvent>("calendarEvents");
+  createCase = (input: OrdrestyringCreateCaseInput) => this.mutate<OrdrestyringCase>("createCase", input);
+  createDebtor = (input: OrdrestyringCreateDebtorInput) => this.mutate<OrdrestyringDebtor>("createDebtor", input);
+  updateCaseStatus = (caseId: number, status: string) => this.mutate<OrdrestyringCase>("updateCaseStatus", { caseId, status });
+  addCaseDocument = (input: { caseId: number; name: string; url: string; type: string }) => this.mutate<OrdrestyringCaseDocument>("addCaseDocument", input);
 }

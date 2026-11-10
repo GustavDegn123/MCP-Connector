@@ -1049,3 +1049,140 @@ textarea::placeholder { color: var(--faint); }
   .stream-cursor { animation: none; }
   *, *::before, *::after { transition: none !important; }
 }
+
+/* ===================== Chat-redesign: header, bobler med avatarer, kilde-tags, hurtige handlinger, rund composer ===================== */
+/* Fladt: 0.5px kanter, ingen skygger. --hairline kommer fra projects.css (samme side); --border er reserven. */
+
+/* Header: avatar, titel og (når samtalen handler om et projekt) projekt · kunde · status og "Åbn projekt". */
+.chat-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--nav-accent);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 500;
+}
+.chat-avatar.project { background: var(--accent-soft); color: var(--accent-text); }
+.chat-heading { display: flex; flex-direction: column; justify-content: center; min-width: 0; max-width: 60%; }
+.chat-heading .title { max-width: 100%; padding: 2px 6px; line-height: 1.3; }
+.chat-subtitle { overflow: hidden; padding: 0 6px; color: var(--muted); font-size: 12px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.open-project { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+
+/* Bobler: AI venstre på kortfladen, brugeren højre i accentfarven; avataren står ved boblens bund. */
+.messages { gap: 18px; }
+.message.assistant,
+.message.user { --avatar-space: 38px; }
+.message.assistant {
+  align-self: flex-start;
+  max-width: calc(100% - var(--avatar-space));
+  margin-left: var(--avatar-space);
+  padding: 10px 14px;
+  border: 0.5px solid var(--hairline, var(--border));
+  border-radius: 14px 14px 14px 4px;
+  background: var(--card);
+  line-height: 1.6;
+}
+.message.assistant.wide { width: calc(100% - var(--avatar-space)); }
+.message.assistant::before,
+.message.user::after {
+  position: absolute;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+.message.assistant::before { content: "N"; left: calc(-1 * var(--avatar-space)); background: var(--nav-accent); color: #ffffff; }
+.message.user {
+  max-width: calc(75% - var(--avatar-space));
+  margin-right: var(--avatar-space);
+  padding: 8px 14px;
+  border-radius: 14px 14px 4px 14px;
+  background: var(--nav-accent);
+  color: #ffffff;
+}
+.message.user::after { content: var(--user-initial, "?"); right: calc(-1 * var(--avatar-space)); border: 0.5px solid var(--hairline, var(--border)); background: var(--card); color: var(--text); }
+.message.user a { color: inherit; }
+.message.user.editing { border: 0.5px solid var(--hairline, var(--border)); background: var(--card); color: var(--text); }
+.message.error::before, .message.error::after { content: none; }
+
+.message-time { display: block; margin-top: 4px; color: var(--faint); font-size: 11px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.message.user .message-time { color: rgba(255, 255, 255, 0.72); text-align: right; }
+
+/* Kilde-tag over AI-svaret: hvilke systemer svaret bygger på. */
+.context-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  margin-bottom: 6px;
+  padding: 2px 8px 2px 3px;
+  border-radius: 6px;
+  background: var(--hover);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+.context-tag-icons { display: inline-flex; gap: 2px; }
+
+/* Handlinger under svaret som pills. */
+.message-meta { border-top: 0.5px solid var(--hairline, var(--border)); }
+.quick-action { min-height: 30px; border: 0.5px solid var(--hairline, var(--border)); border-radius: 24px; font-weight: 450; transition: border-color 0.15s, background 0.15s; }
+
+/* Hurtige handlinger over feltet; skjult på startskærmen, som har sine egne forslag. */
+.composer-chips {
+  display: flex;
+  gap: 6px;
+  max-width: 700px;
+  margin: 0 auto 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.composer-chips::-webkit-scrollbar { display: none; }
+.chat:has(#welcome:not([hidden])) .composer-chips { display: none; }
+.chip.small {
+  flex: none;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 12px;
+  border: 0.5px solid transparent;
+  border-radius: 24px;
+  background: var(--hover);
+  color: var(--text);
+  font-size: 12px;
+  transition: border-color 0.15s, background 0.15s;
+}
+.chip.small svg { width: 14px; height: 14px; color: var(--muted); }
+
+/* Composer: rundt felt og rund send-knap. */
+.composer { align-items: center; padding: 4px 4px 4px 8px; border: 0.5px solid var(--hairline, var(--border)); border-radius: 24px; transition: border-color 0.15s; }
+.composer:focus-within { border-color: var(--hairline-strong, var(--chip-border-hover)); }
+.attach { width: 36px; height: 36px; border-radius: 50%; }
+.send { width: 34px; height: 34px; margin: 0; border-radius: 50%; }
+
+@media (hover: hover) {
+  .chip.small:hover { border-color: var(--hairline-strong, var(--chip-border-hover)); background: var(--active); }
+  .quick-action:hover { border-color: var(--hairline-strong, var(--chip-border-hover)); }
+}
+
+@media (max-width: 767px) {
+  .message.assistant, .message.user { --avatar-space: 34px; }
+  .message.assistant { max-width: calc(100% - var(--avatar-space)); }
+  .message.assistant.wide { width: calc(100% - var(--avatar-space)); }
+  .message.user { max-width: calc(88% - var(--avatar-space)); }
+  .message.assistant::before, .message.user::after { width: 26px; height: 26px; font-size: 11px; }
+  .chat-heading { flex: 1; max-width: none; }
+  .chat-heading .title { flex: none; }
+  .open-project span { display: none; }
+  .chip.small { min-height: 36px; }
+  .send { width: 40px; height: 40px; }
+}

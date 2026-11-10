@@ -64,6 +64,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "project.unbilled": "Tjekkede ufaktureret arbejde",
   "project_invoice.link": "Koblede faktura til sag",
   "project_invoice.autolink": "Koblede fakturaer til sager automatisk",
+  "document.create": "Dokument tilknyttet",
 };
 
 export const actionLabel = (action: string) => ACTION_LABELS[action] ?? action;

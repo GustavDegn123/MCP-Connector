@@ -21,6 +21,7 @@ import { postSlackMessageSchema } from "../connectors/slack/tools.js";
 import { bookInvoiceSchema, createDraftInvoiceSchema, economicCustomerName, economicDraftSummary } from "../connectors/economic/tools.js";
 import { createContactSchema, createInvoiceSchema, dineroContactName } from "../connectors/dinero/tools.js";
 import { type EregnskabConfirmTool, eregnskabConfirmDetails } from "../connectors/eregnskab/tools.js";
+import { type OrdrestyringConfirmTool, ordrestyringConfirmDetails } from "../connectors/ordrestyring/tools.js";
 import {
   autoLinkInvoicesConfirmDetails,
   confirmImportDetails,
@@ -91,6 +92,15 @@ function eregnskabConfirm(name: EregnskabConfirmTool): ConfirmTool {
     details: (input, ctx) => eregnskabConfirmDetails(ctx.userId, name, input),
     cancelled: "Brugeren annullerede handlingen i e-Regnskab.",
     notes: ["[Brugeren bekræftede handlingen i e-Regnskab.]", "[Brugeren annullerede handlingen i e-Regnskab.]"],
+  };
+}
+
+function ordrestyringConfirm(name: OrdrestyringConfirmTool): ConfirmTool {
+  return {
+    event: "confirm_ordrestyring_action",
+    details: (input, ctx) => ordrestyringConfirmDetails(ctx.userId, name, input),
+    cancelled: "Brugeren annullerede handlingen i Ordrestyring.",
+    notes: ["[Brugeren bekræftede handlingen i Ordrestyring.]", "[Brugeren annullerede handlingen i Ordrestyring.]"],
   };
 }
 
@@ -423,6 +433,11 @@ export const CONFIRM_TOOLS = {
   create_eregnskab_appointment: eregnskabConfirm("create_eregnskab_appointment"),
   update_eregnskab_appointment: eregnskabConfirm("update_eregnskab_appointment"),
   invoice_and_close_eregnskab_appointment: eregnskabConfirm("invoice_and_close_eregnskab_appointment"),
+  // Ordrestyring: samme kort-format som e-Regnskab (connectors/ordrestyring/tools.ts).
+  create_ordrestyring_case: ordrestyringConfirm("create_ordrestyring_case"),
+  create_ordrestyring_debtor: ordrestyringConfirm("create_ordrestyring_debtor"),
+  update_ordrestyring_case_status: ordrestyringConfirm("update_ordrestyring_case_status"),
+  add_ordrestyring_case_document: ordrestyringConfirm("add_ordrestyring_case_document"),
 } as const satisfies Record<string, ConfirmTool>;
 type ConfirmToolName = keyof typeof CONFIRM_TOOLS;
 export const CONFIRM_TOOL_NAMES = Object.keys(CONFIRM_TOOLS) as [ConfirmToolName, ...ConfirmToolName[]];

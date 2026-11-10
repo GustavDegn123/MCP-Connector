@@ -10,6 +10,7 @@ import { DEFAULT_TIME_ZONE } from "../lib/format.js";
 import { logWarning } from "../lib/log.js";
 import { quoteSender } from "../lib/quote-pdf.js";
 import { type AgentContext, askForJson, type EmailInput, isReply, withSignature } from "./agent-common.js";
+import { externalSyncText, syncProjectToExternalSystem } from "./sync-external.js";
 
 // Salgsagentens trin 3-5 (kaldes fra jobs/inbox-scan.ts efter scanningen og leads):
 // 3. Kundesvar på sendte tilbud: accept og afslag ændrer status selv (med en notifikation); spørgsmål og forhandling får et svar-udkast.
@@ -73,9 +74,17 @@ export async function handleQuoteResponse(item: InboxItem, email: EmailInput, re
     const quoteStatus = await applyQuoteResponse(ctx.orgId, item.quoteId, response);
     if (!quoteStatus) return { quoteStatus: null, action: null };
     await markProcessed(ctx.orgId, item.id, undefined, item.quoteId);
+    // Et accepteret tilbud bliver også til en sag i brugerens sagssystem (Ordrestyring), hvis det er forbundet.
+    const synced = quoteStatus === "accepteret" ? await syncProjectToExternalSystem(ctx.orgId, ctx.userId, context.project.id) : null;
     const action =
       quoteStatus === "accepteret"
-        ? await statusUpdate(ctx, related, context.to ?? "", `Tilbud accepteret af ${context.customerName}`, `${context.customerName} har accepteret tilbuddet på ${context.projectType.toLowerCase()} (${amount}). Sagen er sat til accepteret.`)
+        ? await statusUpdate(
+            ctx,
+            related,
+            context.to ?? "",
+            `Tilbud accepteret af ${context.customerName}`,
+            `${context.customerName} har accepteret tilbuddet på ${context.projectType.toLowerCase()} (${amount}). Sagen er sat til accepteret.${synced ? ` ${externalSyncText(synced)}.` : ""}`,
+          )
         : await statusUpdate(
             ctx,
             related,

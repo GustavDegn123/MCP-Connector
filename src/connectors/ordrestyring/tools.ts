@@ -1,16 +1,19 @@
 import * as z from "zod/v4";
 import { personalConnectorBlocked } from "../../db/users.js";
 import type { ConnectorTool, ToolSpec } from "../../tools/types.js";
-import { withOrdrestyringClient } from "./auth.js";
+import { getOrdrestyringClient, withOrdrestyringClient } from "./auth.js";
+import { logWarning } from "../../lib/log.js";
 import { addDays, byId, daysBetween, inPeriod, isoWeek, matches, mondayOf, paged, round2, sum, today } from "../../lib/listing.js";
 import type { OrdrestyringApi, OrdrestyringCase, OrdrestyringDebtor, OrdrestyringHours, OrdrestyringInvoice, OrdrestyringMaterial, OrdrestyringUser } from "./types.js";
 
 // Ordrestyring.dk-tools: sager, kunder (debitorer), tidsregistrering, materialer, fakturaer, medarbejdere, kalender og et
-// samlet overblik. Alle tools læser kun. Klienten giver hele lister (client.ts følger cursoren), og filtrering, søgning og
-// summering sker her, så demo mode (mock-data.ts) og live svarer ens. Beløb er i DKK ekskl. moms, medmindre feltet siger inkl.
+// samlet overblik. Klienten giver hele lister (client.ts følger cursoren), og filtrering, søgning og summering sker her, så
+// demo mode (mock-data.ts) og live svarer ens. Beløb er i DKK ekskl. moms, medmindre feltet siger inkl.
+// De skrivende tools (opret sag og debitor, skift sagsstatus, tilknyt dokument) kræver brugerens bekræftelse i chatten
+// (api/chat-tools.ts, ordrestyringConfirmDetails nederst); i demo mode huskes de kun i processen.
 
 const MAX_ITEMS = 100;
-const DEMO_NOTE = "Demo mode: eksempeldata fra en fiktiv tømrervirksomhed. Intet er hentet fra Ordrestyring.";
+const DEMO_NOTE = "Demo mode: eksempeldata fra en fiktiv tømrervirksomhed. Intet er hentet fra eller sendt til Ordrestyring.";
 
 const id = (what: string) => z.number().int().min(1).describe(what);
 const date = (what: string) => z.iso.date().optional().describe(`${what} (YYYY-MM-DD)`);
@@ -79,6 +82,52 @@ export const listCalendarSchema = z.object({
   toDate: date("Til dato; standard er 7 dage frem"),
   userId: id("Kun denne medarbejders kalender").optional(),
   caseId: id("Kun begivenheder på denne sag").optional(),
+});
+
+// Sagsstatus i skrivende kald: platformens nøgler oversat til Ordrestyrings egne statusser.
+export const CASE_STATUSES = { quote: "Tilbud", planned: "Planlagt", in_progress: "Igangværende", completed: "Afsluttet", cancelled: "Annulleret" } as const;
+export type CaseStatusKey = keyof typeof CASE_STATUSES;
+
+const text = (max: number) => z.string().trim().min(1).max(max);
+const optional = (max: number, what: string) => text(max).optional().describe(what);
+
+export const quoteLineSchema = z.object({
+  description: text(500).describe("Linjens tekst"),
+  unit: text(20).default("stk").describe("Enhed, fx stk, m², timer"),
+  quantity: z.number().positive().describe("Antal"),
+  unit_price: z.number().min(0).describe("Pris pr. enhed ekskl. moms"),
+});
+
+export const createCaseSchema = z.object({
+  title: text(200).describe("Sagens titel"),
+  description: optional(4000, "Beskrivelse af opgaven"),
+  debtor_id: id("Kundens debitor-id (fra list_ordrestyring_customers eller create_ordrestyring_debtor)").optional(),
+  case_type: optional(100, "Sagstype, fx Renovering, Tilbygning, Tag"),
+  address: optional(300, "Arbejdsadresse"),
+  start_date: date("Startdato"),
+  expected_end_date: date("Forventet slutdato"),
+  quote_lines: z.array(quoteLineSchema).max(100).optional().describe("Tilbudslinjer, der følger med sagen; summen bliver sagens budget"),
+});
+
+export const createDebtorSchema = z.object({
+  name: text(200).describe("Kundens navn (firma eller person)"),
+  email: z.email().max(200).optional().describe("Email"),
+  phone: optional(40, "Telefon"),
+  cvr: z.string().trim().regex(/^\d{8}$/, "CVR er 8 cifre").optional().describe("CVR-nummer (8 cifre)"),
+  address: optional(300, "Adresse"),
+  contact_person: optional(200, "Kontaktperson"),
+});
+
+export const updateCaseStatusSchema = z.object({
+  case_id: id("Sagens id (fra list_ordrestyring_cases)"),
+  status: z.enum(Object.keys(CASE_STATUSES) as [CaseStatusKey, ...CaseStatusKey[]]).describe("Ny status: quote (Tilbud), planned (Planlagt), in_progress (Igangværende), completed (Afsluttet) eller cancelled (Annulleret)"),
+});
+
+export const addCaseDocumentSchema = z.object({
+  case_id: id("Sagens id (fra list_ordrestyring_cases)"),
+  document_name: text(200).describe("Dokumentets navn, fx Tilbud v2.pdf"),
+  document_url: z.url().max(2000).describe("Link til dokumentet"),
+  document_type: text(50).default("Andet").describe("Type, fx Tilbud, Tegning, Billede, Andet"),
 });
 
 // --- Hjælpere ---
@@ -426,6 +475,45 @@ async function businessOverview(client: OrdrestyringApi): Promise<string> {
   });
 }
 
+// --- Skrivende ---
+
+// Ordrestyring vil have postnummer og by for sig; "Vej 1, 2900 Hellerup" deles op, ellers sendes hele teksten som adresse.
+export function splitAddress(address: string | null | undefined): { address?: string; zipCode?: string; city?: string } {
+  if (!address?.trim()) return {};
+  const match = address.trim().match(/^(.*?),?\s+(\d{4})\s+(.+)$/);
+  return match ? { address: match[1]!.trim(), zipCode: match[2], city: match[3]!.trim() } : { address: address.trim() };
+}
+
+async function createCase(client: OrdrestyringApi, args: z.output<typeof createCaseSchema>): Promise<string> {
+  const created = await client.createCase({
+    title: args.title,
+    description: args.description,
+    debtorId: args.debtor_id,
+    caseType: args.case_type,
+    ...splitAddress(args.address),
+    startDate: args.start_date,
+    endDate: args.expected_end_date,
+    quoteLines: args.quote_lines?.map((l) => ({ description: l.description, unit: l.unit, quantity: l.quantity, unitPrice: l.unit_price })),
+  });
+  const debtors = await client.debtors();
+  return answer(client, { created: true, case: caseView(created, byId(debtors)), message: `Sag ${created.caseNumber} er oprettet i Ordrestyring.` });
+}
+
+async function createDebtor(client: OrdrestyringApi, args: z.output<typeof createDebtorSchema>): Promise<string> {
+  const created = await client.createDebtor({ name: args.name, email: args.email, phone: args.phone, cvr: args.cvr, contactPerson: args.contact_person, ...splitAddress(args.address) });
+  return answer(client, { created: true, debtor: created, message: `Kunden ${created.name} er oprettet i Ordrestyring med kundenummer ${created.debtorNumber}.` });
+}
+
+async function updateCaseStatus(client: OrdrestyringApi, args: z.output<typeof updateCaseStatusSchema>): Promise<string> {
+  const updated = await client.updateCaseStatus(args.case_id, CASE_STATUSES[args.status]);
+  return answer(client, { success: true, case: caseView(updated, byId(await client.debtors())) });
+}
+
+async function addCaseDocument(client: OrdrestyringApi, args: z.output<typeof addCaseDocumentSchema>): Promise<string> {
+  const document = await client.addCaseDocument({ caseId: args.case_id, name: args.document_name, url: args.document_url, type: args.document_type });
+  return answer(client, { success: true, document_id: document.id, document });
+}
+
 // --- Definition ---
 
 // Ordrestyring er en personlig connector: kræver at organisationen har slået den til, og at brugeren har forbundet (evt. i demo mode).
@@ -442,6 +530,7 @@ function defineOrdrestyringTool<S extends z.ZodObject>(tool: ToolSpec<S, Ordrest
 }
 
 const read = { readOnlyHint: true } as const;
+const write = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } as const;
 
 export const ordrestyringTools: ConnectorTool[] = [
   // Sager
@@ -585,4 +674,104 @@ export const ordrestyringTools: ConnectorTool[] = [
     annotations: read,
     run: businessOverview,
   }),
+
+  // Skrivende (kræver bekræftelse i chatten)
+  defineOrdrestyringTool({
+    name: "create_ordrestyring_case",
+    auditAction: "project.create",
+    description:
+      "Opretter en sag i Ordrestyring.dk med titel, beskrivelse, kunde (debitor-id), sagstype, adresse, start- og slutdato og evt. tilbudslinjer (summen bliver budgettet). Find eller opret kunden først med search_ordrestyring_customers / create_ordrestyring_debtor. Returnerer sagens id og sagsnummer.",
+    schema: createCaseSchema,
+    annotations: write,
+    run: createCase,
+  }),
+  defineOrdrestyringTool({
+    name: "create_ordrestyring_debtor",
+    auditAction: "customer.create",
+    description: "Opretter en kunde (debitor) i Ordrestyring.dk med navn, email, telefon, CVR, adresse og kontaktperson. Søg først med search_ordrestyring_customers, så kunden ikke oprettes to gange.",
+    schema: createDebtorSchema,
+    annotations: write,
+    run: createDebtor,
+  }),
+  defineOrdrestyringTool({
+    name: "update_ordrestyring_case_status",
+    auditAction: "project.update",
+    description: "Skifter status på en Ordrestyring-sag: quote (Tilbud), planned (Planlagt), in_progress (Igangværende), completed (Afsluttet) eller cancelled (Annulleret)",
+    schema: updateCaseStatusSchema,
+    annotations: { ...write, idempotentHint: true },
+    run: updateCaseStatus,
+  }),
+  defineOrdrestyringTool({
+    name: "add_ordrestyring_case_document",
+    auditAction: "document.create",
+    description: "Tilknytter et dokument (link) til en Ordrestyring-sag, fx tilbuddets PDF, en tegning eller et billede",
+    schema: addCaseDocumentSchema,
+    annotations: write,
+    run: addCaseDocument,
+  }),
 ];
+
+// --- Bekræftelseskortet i chatten (api/chat-tools.ts): samme form som e-Regnskabs ---
+
+export const ORDRESTYRING_CONFIRM_TOOLS = ["create_ordrestyring_case", "create_ordrestyring_debtor", "update_ordrestyring_case_status", "add_ordrestyring_case_document"] as const;
+export type OrdrestyringConfirmTool = (typeof ORDRESTYRING_CONFIRM_TOOLS)[number];
+
+export interface OrdrestyringConfirmDetails {
+  title: string;
+  confirmLabel: string;
+  rows: [string, string][];
+  body: string | null;
+  demo: boolean;
+}
+
+const kr = (n: number) => `${new Intl.NumberFormat("da-DK", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)} kr.`;
+const rows = (pairs: [string, unknown][]): [string, string][] => pairs.filter(([, v]) => v !== undefined && v !== null && v !== "").map(([k, v]) => [k, String(v)]);
+
+export async function ordrestyringConfirmDetails(userId: string, name: OrdrestyringConfirmTool, input: unknown): Promise<OrdrestyringConfirmDetails | unknown> {
+  const client = await getOrdrestyringClient(userId).catch(() => null);
+  const demo = client?.demo ?? false;
+  const card = (title: string, confirmLabel: string, pairs: [string, unknown][], body: string | null = null): OrdrestyringConfirmDetails => ({ title, confirmLabel, rows: rows(pairs), body, demo });
+  // Navnet på kunden eller sagen, så kortet ikke kun viser numre; et id, hvis opslaget fejler.
+  const lookup = async <T>(load: () => Promise<T | undefined | null>, show: (value: T) => string, fallback: string) => {
+    try {
+      const value = client ? await load() : null;
+      return value ? show(value) : fallback;
+    } catch (err) {
+      logWarning("Ordrestyring: opslag til bekræftelseskortet fejlede", err);
+      return fallback;
+    }
+  };
+  const debtor = (debtorId: number) => lookup(async () => (await client!.debtors()).find((d) => d.id === debtorId), (d) => `${d.name} (kunde ${d.debtorNumber})`, `Kunde ${debtorId}`);
+  const caseName = (caseId: number) => lookup(() => client!.caseById(caseId), (c) => `${c.caseNumber} · ${c.title}`, `Sag ${caseId}`);
+
+  switch (name) {
+    case "create_ordrestyring_case": {
+      const p = createCaseSchema.safeParse(input);
+      if (!p.success) return input;
+      const c = p.data;
+      const lines = c.quote_lines ?? [];
+      return card(
+        "Opret sag i Ordrestyring?",
+        "Opret sag",
+        [["Titel", c.title], ["Kunde", c.debtor_id ? await debtor(c.debtor_id) : undefined], ["Sagstype", c.case_type], ["Adresse", c.address], ["Periode", [c.start_date, c.expected_end_date].filter(Boolean).join(" – ")], ["Budget ekskl. moms", lines.length ? kr(lines.reduce((s, l) => s + l.quantity * l.unit_price, 0)) : undefined]],
+        [c.description, ...lines.map((l) => `${l.quantity} ${l.unit} ${l.description} à ${kr(l.unit_price)}`)].filter(Boolean).join("\n") || null,
+      );
+    }
+    case "create_ordrestyring_debtor": {
+      const p = createDebtorSchema.safeParse(input);
+      if (!p.success) return input;
+      const d = p.data;
+      return card("Opret kunde i Ordrestyring?", "Opret kunde", [["Navn", d.name], ["CVR", d.cvr], ["Kontaktperson", d.contact_person], ["Email", d.email], ["Telefon", d.phone], ["Adresse", d.address]]);
+    }
+    case "update_ordrestyring_case_status": {
+      const p = updateCaseStatusSchema.safeParse(input);
+      if (!p.success) return input;
+      return card("Skift status på sagen i Ordrestyring?", "Skift status", [["Sag", await caseName(p.data.case_id)], ["Ny status", CASE_STATUSES[p.data.status]]]);
+    }
+    case "add_ordrestyring_case_document": {
+      const p = addCaseDocumentSchema.safeParse(input);
+      if (!p.success) return input;
+      return card("Tilknyt dokument til sagen i Ordrestyring?", "Tilknyt dokument", [["Sag", await caseName(p.data.case_id)], ["Dokument", p.data.document_name], ["Type", p.data.document_type], ["Link", p.data.document_url]]);
+    }
+  }
+}

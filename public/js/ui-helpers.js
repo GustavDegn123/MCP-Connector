@@ -47,4 +47,47 @@ const UiHelpers = Object.freeze({
     }
     return box;
   },
+
+  // Hvor data kommer fra: lille 16×16-mærke med forkortelse (layout.css, .src-icon). Ukendte kilder får NAVAI's mærke.
+  SOURCES: Object.freeze({
+    ordrestyring: { label: "OS", className: "src-os", title: "Ordrestyring" },
+    minuba: { label: "MB", className: "src-mb", title: "Minuba" },
+    dinero: { label: "D", className: "src-din", title: "Dinero" },
+    economic: { label: "eC", className: "src-ec", title: "e-conomic" },
+    eregnskab: { label: "eR", className: "src-er", title: "e-Regnskab" },
+    outlook: { label: "OL", className: "src-ol", title: "Outlook" },
+    google: { label: "G", className: "src-ol", title: "Google" },
+    slack: { label: "S", className: "src-mb", title: "Slack" },
+    navai: { label: "N", className: "src-nav", title: "NAVAI" },
+  }),
+
+  // e_regnskab og construction (platformens egne sager) er aliasser.
+  sourceInfo(source) {
+    const key = source === "e_regnskab" ? "eregnskab" : source === "construction" ? "navai" : source;
+    return UiHelpers.SOURCES[key] || UiHelpers.SOURCES.navai;
+  },
+
+  renderSourceIcon(source) {
+    const info = UiHelpers.sourceInfo(source);
+    const node = UiHelpers.el("span", `src-icon ${info.className}`, info.label);
+    node.title = info.title;
+    node.setAttribute("aria-hidden", "true");
+    return node;
+  },
+
+  // Mærke + navn til kort-overskrifter, fx "OS Ordrestyring" eller "OS Sag #2026-010" (label erstatter navnet).
+  renderSourceTag(source, label) {
+    const tag = UiHelpers.el("span", "src-tag");
+    tag.append(UiHelpers.renderSourceIcon(source), label ?? UiHelpers.sourceInfo(source).title);
+    return tag;
+  },
+
+  // Sagens kildesystem: koblingen til et eksternt sagssystem, ellers sagens egen kilde, hvis den er et system; ellers NAVAI.
+  projectSource(project) {
+    const system = project?.externalRef?.system ?? project?.external_ref?.system ?? project?.source;
+    return system && system !== "navai" && UiHelpers.SOURCES[system] ? system : "navai";
+  },
 });
+
+// Som i specifikationen: const icon = renderSourceIcon("dinero").
+const renderSourceIcon = UiHelpers.renderSourceIcon;

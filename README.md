@@ -22,7 +22,7 @@ G&A er en multi-tenant webplatform og MCP-server. Brugerne forbinder deres egne 
 | `economic/` | Kunder, fakturaer, varer, rykkere, kundeprofil | OAuth (e-conomic app) |
 | `dinero/` | Fakturaer, kontakter, produkter, saldobalance | API-nøgle fra brugerens Dinero |
 | `eregnskab/` | Kunder, tilbud, aftaler, fakturaer, tid, lager | API-nøgle; uden nøgle demo mode |
-| `ordrestyring/` | Sager, kunder, timer, materialer, fakturaer, kalender (kun læsning, GraphQL) | API-token; uden token demo mode |
+| `ordrestyring/` | Sager, kunder, timer, materialer, fakturaer, kalender (GraphQL); opret sag og debitor, skift sagsstatus og tilknyt dokument (med bekræftelse). Accepterede tilbud oprettes automatisk som sag (`jobs/sync-external.ts`) | API-token; uden token demo mode |
 | `minuba/` | Ordrer, kunder, timer, udgifter, fakturaer, ekstraarbejde, kalkulation, leverandørfakturaer (kun læsning) | ApiKey + AuthKey; uden nøgler demo mode |
 | `slack/` | Kanaler, søgning, beskeder | OAuth |
 | `sql/` | Kundens egen SQL Server (personlig eller delt i org) | Krypteret forbindelsesstreng |
