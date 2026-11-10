@@ -1,5 +1,5 @@
 // Landingsside efter et forbindelseslink fra Claude (connect_service): ?google=connected, ?outlook=error osv.
-const NAMES = { outlook: "Microsoft 365", google: "Google Workspace", slack: "Slack", economic: "e-conomic", dinero: "Dinero", eregnskab: "e-Regnskab" };
+const NAMES = { outlook: "Microsoft 365", google: "Google Workspace", slack: "Slack", economic: "e-conomic", dinero: "Dinero", eregnskab: "e-Regnskab", ordrestyring: "Ordrestyring.dk" };
 
 const query = new URLSearchParams(window.location.search);
 const connector = Object.keys(NAMES).find((key) => query.has(key));

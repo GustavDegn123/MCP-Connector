@@ -8,6 +8,7 @@ const CONNECTOR_META = {
   dinero: { name: "Dinero", services: "Fakturaer, kontakter, produkter og saldobalance", connectUrl: "/auth/dinero/login" },
   // Forbindes med en API-nøgle i en dialog på indstillingssiden (eller i demo mode uden nøgle).
   eregnskab: { name: "e-Regnskab", services: "Kunder, tilbud, aftaler, fakturaer, tid og lager", connectUrl: "/settings#connections" },
+  ordrestyring: { name: "Ordrestyring.dk", services: "Sager, kunder, timer, materialer, fakturaer og kalender", connectUrl: "/settings#connections" },
   sql: { name: "SQL Server" },
   construction: { name: "Projekter og tilbud" },
   web: { name: "Web" },
@@ -19,7 +20,7 @@ const CONNECTOR_META = {
 // Microsoft, Google, Slack: officielle mærker (Slack-stien fra simple-icons, CC0; Google i sine fire farver).
 // e-conomic, Dinero: mærket fra deres egne officielle logo-filer
 // (e-conomic.dk/themes/custom/economic/logo-20240202.svg, developer.dinero.dk/static/favicon.svg).
-// e-Regnskab har midlertidigt en emoji som logo (CONNECTOR_EMOJI), indtil vi har deres officielle mærke.
+// e-Regnskab og Ordrestyring.dk har midlertidigt en emoji som logo (CONNECTOR_EMOJI), indtil vi har deres officielle mærker.
 // De generiske ikoner bruger currentColor, så de kan ses i både lyst og mørkt tema.
 const CONNECTOR_ICONS = {
   outlook:
@@ -42,7 +43,7 @@ const CONNECTOR_ICONS = {
 };
 
 // Pladsholder-logoer som emoji (tekst, aldrig HTML).
-const CONNECTOR_EMOJI = { eregnskab: "📊" };
+const CONNECTOR_EMOJI = { eregnskab: "📊", ordrestyring: "🔨" };
 
 // Logoet for en connector som element (span med inline SVG). size i px: 14-20 i tekst og badges, 24-32 i kort.
 function connectorIcon(key, size = 20) {

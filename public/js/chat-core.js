@@ -578,7 +578,7 @@ renderThemeToggle();
 
 // ---------- Forbindelser ----------
 
-const CONNECTION_KEYS = ["outlook", "slack", "google", "economic", "dinero", "eregnskab"];
+const CONNECTION_KEYS = ["outlook", "slack", "google", "economic", "dinero", "eregnskab", "ordrestyring"];
 
 // Den kompakte linje i sidebaren: hvert system som et logo med statusprik; navn og status står i tooltippet.
 function renderConnectionSummary(failed = false) {
@@ -659,6 +659,13 @@ function renderConnectorRows(connectors, enabled) {
   } else {
     set("eregnskab", false, DISABLED, false);
   }
+  const ordrestyring = connectors.ordrestyring || {};
+  if (enabled.includes("ordrestyring")) {
+    const name = ordrestyring.companyName || "Forbundet";
+    set("ordrestyring", Boolean(ordrestyring.connected), ordrestyring.connected ? (ordrestyring.demo ? `${name} · demo` : name) : "Ikke forbundet", !ordrestyring.connected);
+  } else {
+    set("ordrestyring", false, DISABLED, false);
+  }
 }
 
 function applyTheme(theme = {}) {
@@ -732,7 +739,7 @@ fetch("/api/me")
     const c = data.connectors;
     // Kun når brugeren intet har forbundet, og organisationen heller intet har sat op. Har orgen systemer slået til,
     // viser startskærmen forslag til dem i stedet, og "+ Forbind flere systemer" ligger i Forbindelser.
-    const nothingConnected = c && !c.outlook && !c.slack?.connected && !c.google?.connected && !c.economic?.connected && !c.dinero?.connected && !c.eregnskab?.connected && !c.sql?.personal && !c.sql?.shared;
+    const nothingConnected = c && !c.outlook && !c.slack?.connected && !c.google?.connected && !c.economic?.connected && !c.dinero?.connected && !c.eregnskab?.connected && !c.ordrestyring?.connected && !c.sql?.personal && !c.sql?.shared;
     if (nothingConnected && enabled.length === 0) {
       $("welcome-hint").textContent = "Din organisation har endnu ikke slået nogen forbindelser til – men du kan altid bede mig læse en webside.";
       $("welcome-hint").hidden = false;

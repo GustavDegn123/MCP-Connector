@@ -19,6 +19,7 @@ import { slackTools } from "../connectors/slack/tools.js";
 import { economicTools } from "../connectors/economic/tools.js";
 import { dineroTools } from "../connectors/dinero/tools.js";
 import { eregnskabTools } from "../connectors/eregnskab/tools.js";
+import { ordrestyringTools } from "../connectors/ordrestyring/tools.js";
 import { constructionTools } from "../connectors/construction/tools.js";
 import { inboxTools } from "../connectors/inbox/tools.js";
 import { webTools } from "../connectors/web/tools.js";
@@ -45,6 +46,7 @@ const toolGroups: [connector: string, tools: ConnectorTool[]][] = [
   ["economic", economicTools],
   ["dinero", dineroTools],
   ["eregnskab", eregnskabTools],
+  ["ordrestyring", ordrestyringTools],
   ["construction", constructionTools],
   ["inbox", inboxTools],
   ["web", webTools],

@@ -10,6 +10,7 @@ const TABLES: Record<PersonalConnector, { table: string; provider?: string }> = 
   economic: { table: "economic_connections" },
   dinero: { table: "dinero_connections" },
   eregnskab: { table: "eregnskab_connections" },
+  ordrestyring: { table: "ordrestyring_connections" },
 };
 
 export type ConnectedAt = Partial<Record<PersonalConnector, string>>;

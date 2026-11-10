@@ -401,6 +401,7 @@
                 <label class="toggle"><input type="checkbox" value="economic"><span data-connector-logo="economic" data-size="24"></span><span><strong>e-conomic</strong><small>Kunder, fakturaer og varer; kan oprette og bogføre fakturaer efter bekræftelse</small></span></label>
                 <label class="toggle"><input type="checkbox" value="dinero"><span data-connector-logo="dinero" data-size="24"></span><span><strong>Dinero</strong><small>Fakturaer, kontakter, produkter og saldobalance; kan oprette fakturakladder og kontakter efter bekræftelse. Brugerne forbinder med en API-nøgle fra deres egen Dinero</small></span></label>
                 <label class="toggle"><input type="checkbox" value="eregnskab"><span data-connector-logo="eregnskab" data-size="24"></span><span><strong>e-Regnskab</strong><small>Kunder, tilbud, aftaler, fakturaer, tidsregistrering og lager; kan oprette tilbud, aftaler og fakturaer efter bekræftelse. Kan prøves i demo mode uden API-nøgle</small></span></label>
+                <label class="toggle"><input type="checkbox" value="ordrestyring"><span data-connector-logo="ordrestyring" data-size="24"></span><span><strong>Ordrestyring.dk</strong><small>Sager, kunder, tidsregistrering, materialer, fakturaer og kalender (kun læsning). Kan prøves i demo mode uden API-token</small></span></label>
               </div>
             </section>
           </div>
@@ -592,6 +593,24 @@
         <button type="button" class="secondary" id="eregnskab-cancel">Annullér</button>
         <button type="button" class="secondary" id="eregnskab-test">Test forbindelse</button>
         <button type="submit" id="eregnskab-save">Forbind</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="modal" id="ordrestyring-dialog" aria-labelledby="ordrestyring-dialog-title">
+    <form id="ordrestyring-form" method="dialog" novalidate>
+      <h2 id="ordrestyring-dialog-title" class="with-logo"><span data-connector-logo="ordrestyring" data-size="24"></span>Forbind Ordrestyring.dk</h2>
+      <p>Indsæt API-tokenet fra jeres Ordrestyring-konto. Tokenet testes, før det gemmes, og gemmes krypteret.</p>
+      <p>Lad feltet være tomt for at prøve <strong>demo mode</strong> med eksempeldata fra en fiktiv tømrervirksomhed. I demo mode hentes intet fra Ordrestyring.</p>
+      <p class="form-error" id="ordrestyring-error" role="alert" hidden></p>
+      <p class="form-success" id="ordrestyring-result" role="status" hidden></p>
+      <label class="field">API-token
+        <input type="password" name="apiKey" autocomplete="off" spellcheck="false" maxlength="1024" placeholder="Tom = demo mode">
+      </label>
+      <div class="actions">
+        <button type="button" class="secondary" id="ordrestyring-cancel">Annullér</button>
+        <button type="button" class="secondary" id="ordrestyring-test">Test forbindelse</button>
+        <button type="submit" id="ordrestyring-save">Forbind</button>
       </div>
     </form>
   </dialog>
