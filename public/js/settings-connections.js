@@ -17,6 +17,9 @@ const CONNECTIONS = [
     connected: (c) => Boolean(c.economic?.connected), detail: (c) => c.economic.companyName || "e-conomic" },
   { key: "dinero", name: "Dinero", services: "Fakturaer, kontakter, produkter og saldobalance", connectUrl: "/auth/dinero/login",
     connected: (c) => Boolean(c.dinero?.connected), detail: (c) => c.dinero.organizationName || "Dinero" },
+  { key: "eregnskab", name: "e-Regnskab", services: "Kunder, tilbud, aftaler, fakturaer, tid og lager", connectUrl: null, dialog: "eregnskab",
+    connected: (c) => Boolean(c.eregnskab?.connected),
+    detail: (c) => `${c.eregnskab.companyName || "e-Regnskab"}${c.eregnskab.demo ? " (demo mode)" : ""}` },
 ];
 
 export async function refreshMe() {
@@ -83,7 +86,7 @@ function renderConnections() {
 function connectButton(def, label, className) {
   if (def.connectUrl) return el("a", { className: `button ${className}`, href: `${def.connectUrl}?return=settings`, textContent: label });
   const button = el("button", { type: "button", className, textContent: label });
-  button.addEventListener("click", openEconomicDialog);
+  button.addEventListener("click", def.dialog === "eregnskab" ? openEregnskabDialog : openEconomicDialog);
   return button;
 }
 
@@ -187,6 +190,71 @@ economicForm.addEventListener("submit", async (event) => {
   } finally {
     save.disabled = false;
     save.textContent = "Gem tokens";
+  }
+});
+
+// --- e-Regnskab: API-nøgle, eller tom for demo mode. "Test forbindelse" tester uden at gemme ---
+
+const eregnskabDialog = $("eregnskab-dialog");
+const eregnskabForm = $("eregnskab-form");
+const eregnskabError = $("eregnskab-error");
+const eregnskabResult = $("eregnskab-result");
+
+function openEregnskabDialog() {
+  eregnskabForm.reset();
+  eregnskabError.hidden = true;
+  eregnskabResult.hidden = true;
+  eregnskabDialog.showModal();
+}
+$("eregnskab-cancel").addEventListener("click", () => eregnskabDialog.close());
+
+// POST til test eller gem; kaster med serverens besked, hvis nøglen afvises.
+async function postEregnskabKey(path) {
+  const apiKey = eregnskabForm.elements.apiKey.value.trim();
+  const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(apiKey ? { apiKey } : {}) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.success) throw new Error(data.error || data.message || "Kunne ikke forbinde til e-Regnskab.");
+  return data;
+}
+
+function showEregnskabResult(data) {
+  eregnskabError.hidden = true;
+  eregnskabResult.textContent = data.demo ? `${data.message}. Firma: ${data.companyName}.` : data.message;
+  eregnskabResult.hidden = false;
+}
+
+function showEregnskabError(err) {
+  console.warn("e-Regnskab kunne ikke forbindes:", err);
+  eregnskabResult.hidden = true;
+  eregnskabError.textContent = err.message;
+  eregnskabError.hidden = false;
+}
+
+$("eregnskab-test").addEventListener("click", (event) =>
+  run(event.currentTarget, async () => {
+    try {
+      showEregnskabResult(await postEregnskabKey("/api/eregnskab-connection/test"));
+    } catch (err) {
+      showEregnskabError(err);
+    }
+  }),
+);
+
+eregnskabForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const save = $("eregnskab-save");
+  save.disabled = true;
+  save.textContent = "Forbinder…";
+  try {
+    const data = await postEregnskabKey("/api/eregnskab-connection");
+    eregnskabDialog.close();
+    notify(data.demo ? `${data.message} (${data.companyName}).` : `${data.message}.`, "success");
+    await loadConnections();
+  } catch (err) {
+    showEregnskabError(err);
+  } finally {
+    save.disabled = false;
+    save.textContent = "Forbind";
   }
 });
 

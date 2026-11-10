@@ -149,6 +149,15 @@ const CONFIRMATIONS = {
     outcome: (ok) => (ok ? "Du bekræftede oprettelsen." : "Du annullerede oprettelsen."),
     note: (ok) => (ok ? "[Brugeren bekræftede oprettelsen af kontakten i Dinero.]" : "[Brugeren annullerede oprettelsen af kontakten i Dinero.]"),
   },
+  // e-Regnskab: serveren sender titel, rækker og linjer (src/connectors/eregnskab/tools.ts, eregnskabConfirmDetails).
+  confirm_eregnskab_action: {
+    title: (d) => `${d.title || "Udfør handlingen i e-Regnskab?"}${d.demo ? " (demo mode)" : ""}`,
+    confirmLabel: (d) => d.confirmLabel || "Bekræft",
+    rows: (d) => (Array.isArray(d.rows) ? d.rows : []),
+    body: (d) => d.body || null,
+    outcome: (ok) => (ok ? "Du bekræftede handlingen i e-Regnskab." : "Du annullerede handlingen."),
+    note: (ok) => (ok ? "[Brugeren bekræftede handlingen i e-Regnskab.]" : "[Brugeren annullerede handlingen i e-Regnskab.]"),
+  },
   confirm_payment_reminder: {
     title: "Send denne betalingspåmindelse?",
     confirmLabel: "Send påmindelse",
@@ -432,13 +441,15 @@ CONFIRMATIONS.confirm_create_google_task = {
 export function showConfirmation(turn, event) {
   const details = event.details || {};
   const kind = CONFIRMATIONS[event.type];
+  // Titel og knaptekst er faste, eller (for generiske kort som e-Regnskabs) funktioner af detaljerne.
+  const titleText = typeof kind.title === "function" ? kind.title(details) : kind.title;
   const box = document.createElement("div");
   box.className = "confirm";
   box.setAttribute("role", "group");
-  box.setAttribute("aria-label", kind.title);
+  box.setAttribute("aria-label", titleText);
 
   const title = document.createElement("h2");
-  title.textContent = kind.title;
+  title.textContent = titleText;
 
   const list = document.createElement("dl");
   for (const [label, value] of kind.rows(details)) {
@@ -469,7 +480,7 @@ export function showConfirmation(turn, event) {
   const confirm = document.createElement("button");
   confirm.type = "button";
   confirm.className = "button";
-  confirm.textContent = kind.confirmLabel;
+  confirm.textContent = typeof kind.confirmLabel === "function" ? kind.confirmLabel(details) : kind.confirmLabel;
   actions.append(cancel, confirm);
   box.append(actions);
 

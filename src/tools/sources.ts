@@ -7,6 +7,7 @@ export const SOURCE_LABELS: Record<string, string> = {
   slack: "Slack",
   economic: "e-conomic",
   dinero: "Dinero",
+  eregnskab: "e-Regnskab",
   construction: "Sager og tilbud",
   inbox: "Indbakke-agent",
   web: "Web",

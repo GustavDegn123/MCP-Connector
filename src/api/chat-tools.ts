@@ -20,6 +20,7 @@ import { createGoogleTaskSchema, googleTaskListTitle } from "../connectors/googl
 import { postSlackMessageSchema } from "../connectors/slack/tools.js";
 import { bookInvoiceSchema, createDraftInvoiceSchema, economicCustomerName, economicDraftSummary } from "../connectors/economic/tools.js";
 import { createContactSchema, createInvoiceSchema, dineroContactName } from "../connectors/dinero/tools.js";
+import { type EregnskabConfirmTool, eregnskabConfirmDetails } from "../connectors/eregnskab/tools.js";
 import {
   autoLinkInvoicesConfirmDetails,
   confirmImportDetails,
@@ -82,6 +83,15 @@ interface ConfirmTool {
   prepare?: (input: unknown, ctx: ToolContext) => Promise<PreparedConfirm>;
   cancelled: string;
   notes: readonly [string, string];
+}
+
+function eregnskabConfirm(name: EregnskabConfirmTool): ConfirmTool {
+  return {
+    event: "confirm_eregnskab_action",
+    details: (input, ctx) => eregnskabConfirmDetails(ctx.userId, name, input),
+    cancelled: "Brugeren annullerede handlingen i e-Regnskab.",
+    notes: ["[Brugeren bekræftede handlingen i e-Regnskab.]", "[Brugeren annullerede handlingen i e-Regnskab.]"],
+  };
 }
 
 // Tools med sideeffekter kører først, når brugeren har bekræftet i chatten.
@@ -404,6 +414,15 @@ export const CONFIRM_TOOLS = {
     cancelled: "Brugeren annullerede. Tilbuddet er ikke markeret som tabt.",
     notes: ["[Brugeren bekræftede, at tilbuddet markeres som tabt.]", "[Brugeren annullerede markeringen af tilbuddet som tabt.]"],
   },
+  // e-Regnskab: ét kort for alle skrivende tools; serveren leverer titel, rækker og linjer (connectors/eregnskab/tools.ts).
+  create_eregnskab_customer: eregnskabConfirm("create_eregnskab_customer"),
+  create_eregnskab_offer: eregnskabConfirm("create_eregnskab_offer"),
+  add_eregnskab_offer_line_work: eregnskabConfirm("add_eregnskab_offer_line_work"),
+  add_eregnskab_offer_line_item: eregnskabConfirm("add_eregnskab_offer_line_item"),
+  accept_eregnskab_offer: eregnskabConfirm("accept_eregnskab_offer"),
+  create_eregnskab_appointment: eregnskabConfirm("create_eregnskab_appointment"),
+  update_eregnskab_appointment: eregnskabConfirm("update_eregnskab_appointment"),
+  invoice_and_close_eregnskab_appointment: eregnskabConfirm("invoice_and_close_eregnskab_appointment"),
 } as const satisfies Record<string, ConfirmTool>;
 type ConfirmToolName = keyof typeof CONFIRM_TOOLS;
 export const CONFIRM_TOOL_NAMES = Object.keys(CONFIRM_TOOLS) as [ConfirmToolName, ...ConfirmToolName[]];

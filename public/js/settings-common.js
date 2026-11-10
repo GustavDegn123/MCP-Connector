@@ -144,6 +144,7 @@ export function connectorChips(c, user, onChange) {
     chip("google", "Google", c?.google?.connected, c?.google?.connected ? "Forbundet" : "Ikke forbundet"),
     chip("economic", "e-conomic", c?.economic?.connected, c?.economic?.connected ? `Forbundet: ${c.economic.companyName || "e-conomic"}` : "Ikke forbundet"),
     chip("dinero", "Dinero", c?.dinero?.connected, c?.dinero?.connected ? `Forbundet: ${c.dinero.organizationName || "Dinero"}` : "Ikke forbundet"),
+    chip("eregnskab", "e-Regnskab", c?.eregnskab?.connected, c?.eregnskab?.connected ? `Forbundet: ${c.eregnskab.companyName || "e-Regnskab"}${c.eregnskab.demo ? " (demo)" : ""}` : "Ikke forbundet"),
   );
 }
 

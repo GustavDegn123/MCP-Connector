@@ -440,6 +440,7 @@ td select { width: auto; height: 32px; padding: 0 8px; font-size: 12.5px; }
 .modal .divider { display: flex; align-items: center; gap: 10px; color: var(--faint); font-size: 12.5px; }
 .modal .divider::before, .modal .divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
 .form-error { padding: 10px 12px; border-radius: 8px; background: var(--danger-soft); color: var(--danger-text) !important; }
+.form-success { padding: 10px 12px; border-radius: 8px; background: var(--success-soft, var(--hover)); color: var(--success, var(--text)) !important; }
 
 @media (hover: hover) {
   .icon-button:hover, .back-link:hover { background: var(--hover); opacity: 1; }

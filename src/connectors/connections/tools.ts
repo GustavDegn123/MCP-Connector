@@ -13,12 +13,13 @@ const CONNECTOR_LABELS: Record<PersonalConnector, string> = {
   slack: "Slack",
   economic: "e-conomic",
   dinero: "Dinero (fakturaer, kontakter, produkter og saldobalance)",
+  eregnskab: "e-Regnskab (kunder, tilbud, aftaler, fakturaer, tid og lager)",
 };
 
 export const connectionStatusSchema = z.object({});
 
 export const connectServiceSchema = z.object({
-  service: z.enum(PERSONAL_CONNECTORS).describe("Servicen der skal forbindes: outlook (Microsoft 365), google, slack, economic eller dinero"),
+  service: z.enum(PERSONAL_CONNECTORS).describe("Servicen der skal forbindes: outlook (Microsoft 365), google, slack, economic, dinero eller eregnskab"),
 });
 
 async function connectionStatus(userId: string): Promise<string> {
@@ -32,6 +33,7 @@ async function connectionStatus(userId: string): Promise<string> {
     slack: status.slack.connected ? (status.slack.teamName ?? "") : null,
     economic: status.economic.connected ? (status.economic.companyName ?? "") : null,
     dinero: status.dinero.connected ? (status.dinero.organizationName ?? "") : null,
+    eregnskab: status.eregnskab.connected ? `${status.eregnskab.companyName ?? ""}${status.eregnskab.demo ? " – demo mode" : ""}`.trim() : null,
   };
   const allowed = enabledPersonalConnectors(user);
 

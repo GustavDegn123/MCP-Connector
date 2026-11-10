@@ -392,6 +392,7 @@ export async function streamInto(turn, url, body) {
         case "confirm_book_economic_invoice":
         case "confirm_create_dinero_invoice":
         case "confirm_create_dinero_contact":
+        case "confirm_eregnskab_action":
         case "confirm_payment_reminder":
         case "confirm_create_project":
         case "confirm_update_project":

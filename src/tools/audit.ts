@@ -44,6 +44,8 @@ export const ACTION_LABELS: Record<string, string> = {
   "customer.list": "Kunder vist",
   "customer.create": "Kunde oprettet",
   "quote.create": "Tilbud oprettet",
+  "quote.update": "Tilbudslinje tilføjet",
+  "quote.accept": "Tilbud markeret som accepteret",
   "quote.view": "Tilbud vist",
   "quote.compare": "Tilbud sammenlignet med faktiske tal",
   "quote_item.actuals": "Registrerede faktiske tal",
