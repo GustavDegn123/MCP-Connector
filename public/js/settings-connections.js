@@ -23,6 +23,9 @@ const CONNECTIONS = [
   { key: "ordrestyring", name: "Ordrestyring.dk", services: "Sager, kunder, timer, materialer, fakturaer og kalender", connectUrl: null, dialog: "ordrestyring",
     connected: (c) => Boolean(c.ordrestyring?.connected),
     detail: (c) => `${c.ordrestyring.companyName || "Ordrestyring.dk"}${c.ordrestyring.demo ? " (demo mode)" : ""}` },
+  { key: "minuba", name: "Minuba", services: "Ordrer, kunder, timer, udgifter, fakturaer, ekstraarbejde og kalkulation", connectUrl: null, dialog: "minuba",
+    connected: (c) => Boolean(c.minuba?.connected),
+    detail: (c) => `${c.minuba.companyName || "Minuba"}${c.minuba.demo ? " (demo mode)" : ""}` },
 ];
 
 export async function refreshMe() {
@@ -196,8 +199,9 @@ economicForm.addEventListener("submit", async (event) => {
   }
 });
 
-// --- e-Regnskab og Ordrestyring: API-nøgle, eller tom for demo mode. "Test forbindelse" tester uden at gemme ---
+// --- e-Regnskab, Ordrestyring og Minuba: API-nøgle(r), eller tomme felter for demo mode. "Test forbindelse" tester uden at gemme ---
 // Dialogerne har samme opbygning (#<key>-dialog, -form, -error, -result, -cancel, -test, -save) og API (/api/<key>-connection).
+// Alle udfyldte felter i formularen sendes med deres name (apiKey, og for Minuba også authKey).
 
 function apiKeyDialog(key, name) {
   const dialog = $(`${key}-dialog`);
@@ -205,10 +209,10 @@ function apiKeyDialog(key, name) {
   const error = $(`${key}-error`);
   const result = $(`${key}-result`);
 
-  // POST til test eller gem; kaster med serverens besked, hvis nøglen afvises.
+  // POST til test eller gem; kaster med serverens besked, hvis nøglerne afvises.
   async function postKey(path) {
-    const apiKey = form.elements.apiKey.value.trim();
-    const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(apiKey ? { apiKey } : {}) });
+    const fields = [...form.elements].filter((input) => input.name && input.value.trim()).map((input) => [input.name, input.value.trim()]);
+    const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.fromEntries(fields)) });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.success) throw new Error(data.error || data.message || `Kunne ikke forbinde til ${name}.`);
     return data;
@@ -265,7 +269,7 @@ function apiKeyDialog(key, name) {
   };
 }
 
-const KEY_DIALOGS = { eregnskab: apiKeyDialog("eregnskab", "e-Regnskab"), ordrestyring: apiKeyDialog("ordrestyring", "Ordrestyring.dk") };
+const KEY_DIALOGS = { eregnskab: apiKeyDialog("eregnskab", "e-Regnskab"), ordrestyring: apiKeyDialog("ordrestyring", "Ordrestyring.dk"), minuba: apiKeyDialog("minuba", "Minuba") };
 
 // Resultat fra OAuth-callbacks: /settings?google=connected#connections
 const RESULT_TEXT = {

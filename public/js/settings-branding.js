@@ -38,7 +38,7 @@ $("org-settings").addEventListener("submit", (event) => {
   });
 });
 
-const PERSONAL_NAMES = { outlook: "Outlook", slack: "Slack", google: "Google Workspace", economic: "e-conomic", dinero: "Dinero", eregnskab: "e-Regnskab", ordrestyring: "Ordrestyring.dk" };
+const PERSONAL_NAMES = { outlook: "Outlook", slack: "Slack", google: "Google Workspace", economic: "e-conomic", dinero: "Dinero", eregnskab: "e-Regnskab", ordrestyring: "Ordrestyring.dk", minuba: "Minuba" };
 $("personal-connectors").addEventListener("change", (event) => {
   const boxes = [...$("personal-connectors").querySelectorAll("input")];
   const changed = event.target;

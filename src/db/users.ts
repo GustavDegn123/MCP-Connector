@@ -33,6 +33,7 @@ export interface ConnectorStatus {
   dinero: { connected: boolean; organizationName: string | null };
   eregnskab: { connected: boolean; companyName: string | null; demo: boolean };
   ordrestyring: { connected: boolean; companyName: string | null; demo: boolean };
+  minuba: { connected: boolean; companyName: string | null; demo: boolean };
   sql: { personal: boolean; shared: boolean; sharedName: string | null };
 }
 
@@ -106,6 +107,7 @@ const DISABLED_MESSAGES: Record<PersonalConnector, string> = {
   dinero: "Din organisation har ikke aktiveret Dinero-integration.",
   eregnskab: "Din organisation har ikke aktiveret e-Regnskab-integration.",
   ordrestyring: "Din organisation har ikke aktiveret Ordrestyring.dk-integration.",
+  minuba: "Din organisation har ikke aktiveret Minuba-integration.",
 };
 
 // Returnerer en forklaring, hvis connectoren ikke er tilladt for brugeren, ellers null.
@@ -214,12 +216,12 @@ export async function getConnectorStatus(emails: string[]): Promise<Map<string, 
   const status = new Map<string, ConnectorStatus>(
     emails.map((email) => [
       email,
-      { outlook: false, slack: { connected: false, teamName: null }, google: { connected: false }, economic: { connected: false, companyName: null }, dinero: { connected: false, organizationName: null }, eregnskab: { connected: false, companyName: null, demo: false }, ordrestyring: { connected: false, companyName: null, demo: false }, sql: { personal: false, shared: false, sharedName: null } },
+      { outlook: false, slack: { connected: false, teamName: null }, google: { connected: false }, economic: { connected: false, companyName: null }, dinero: { connected: false, organizationName: null }, eregnskab: { connected: false, companyName: null, demo: false }, ordrestyring: { connected: false, companyName: null, demo: false }, minuba: { connected: false, companyName: null, demo: false }, sql: { personal: false, shared: false, sharedName: null } },
     ]),
   );
   if (emails.length === 0) return status;
 
-  const [outlook, slack, google, economic, dinero, eregnskab, ordrestyring, sql] = await Promise.all([
+  const [outlook, slack, google, economic, dinero, eregnskab, ordrestyring, minuba, sql] = await Promise.all([
     supabase().from("oauth_tokens").select("user_id").eq("provider", "outlook").in("user_id", emails),
     supabase().from("slack_tokens").select("user_id, team_name, updated_at").in("user_id", emails).order("updated_at", { ascending: true }),
     supabase().from("google_tokens").select("user_id").in("user_id", emails),
@@ -227,9 +229,10 @@ export async function getConnectorStatus(emails: string[]): Promise<Map<string, 
     supabase().from("dinero_connections").select("user_id, organization_name").in("user_id", emails),
     supabase().from("eregnskab_connections").select("user_id, api_key, company_name").in("user_id", emails),
     supabase().from("ordrestyring_connections").select("user_id, api_token, company_name").in("user_id", emails),
+    supabase().from("minuba_connections").select("user_id, api_key, company_name").in("user_id", emails),
     supabase().from("sql_connections").select("user_id").in("user_id", emails),
   ]);
-  for (const result of [outlook, slack, google, economic, dinero, eregnskab, ordrestyring, sql]) {
+  for (const result of [outlook, slack, google, economic, dinero, eregnskab, ordrestyring, minuba, sql]) {
     if (result.error) throw new Error(`Kunne ikke hente forbindelser: ${result.error.message}`);
   }
 
@@ -242,6 +245,7 @@ export async function getConnectorStatus(emails: string[]): Promise<Map<string, 
   // Uden API-nøgle er forbindelsen i demo mode (eksempeldata); nøglen selv forlader aldrig serveren.
   for (const row of eregnskab.data ?? []) status.get(row.user_id)!.eregnskab = { connected: true, companyName: row.company_name, demo: !row.api_key };
   for (const row of ordrestyring.data ?? []) status.get(row.user_id)!.ordrestyring = { connected: true, companyName: row.company_name, demo: !row.api_token };
+  for (const row of minuba.data ?? []) status.get(row.user_id)!.minuba = { connected: true, companyName: row.company_name, demo: !row.api_key };
   for (const row of sql.data ?? []) status.get(row.user_id)!.sql.personal = true;
 
   // Delte SQL-connectors: ét opslag for brugernes org_id og ét for orgernes connectors.

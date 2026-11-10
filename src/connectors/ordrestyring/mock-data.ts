@@ -1,4 +1,4 @@
-import { DEFAULT_TIME_ZONE } from "../../lib/format.js";
+import { addDays, danishDate, round2, weekdays } from "../../lib/listing.js";
 import type {
   OrdrestyringApi,
   OrdrestyringCalendarEvent,
@@ -20,23 +20,6 @@ import type {
 
 export const DEMO_COMPANY_NAME = "Demo Tømrer & Snedker ApS";
 const VAT_RATE = 0.25;
-const DAY_MS = 86_400_000;
-
-// --- Datoer (YYYY-MM-DD i dansk tid) ---
-
-export function danishDate(date: Date): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: DEFAULT_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
-}
-
-const addDays = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
-const isWeekday = (date: string) => ![0, 6].includes(new Date(`${date}T00:00:00Z`).getUTCDay());
-const round2 = (n: number) => Math.round(n * 100) / 100;
-
-function weekdays(from: string, to: string): string[] {
-  const days: string[] = [];
-  for (let d = from; d <= to; d = addDays(d, 1)) if (isWeekday(d)) days.push(d);
-  return days;
-}
 
 // --- Stamdata ---
 

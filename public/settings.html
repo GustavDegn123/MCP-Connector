@@ -402,6 +402,7 @@
                 <label class="toggle"><input type="checkbox" value="dinero"><span data-connector-logo="dinero" data-size="24"></span><span><strong>Dinero</strong><small>Fakturaer, kontakter, produkter og saldobalance; kan oprette fakturakladder og kontakter efter bekræftelse. Brugerne forbinder med en API-nøgle fra deres egen Dinero</small></span></label>
                 <label class="toggle"><input type="checkbox" value="eregnskab"><span data-connector-logo="eregnskab" data-size="24"></span><span><strong>e-Regnskab</strong><small>Kunder, tilbud, aftaler, fakturaer, tidsregistrering og lager; kan oprette tilbud, aftaler og fakturaer efter bekræftelse. Kan prøves i demo mode uden API-nøgle</small></span></label>
                 <label class="toggle"><input type="checkbox" value="ordrestyring"><span data-connector-logo="ordrestyring" data-size="24"></span><span><strong>Ordrestyring.dk</strong><small>Sager, kunder, tidsregistrering, materialer, fakturaer og kalender (kun læsning). Kan prøves i demo mode uden API-token</small></span></label>
+                <label class="toggle"><input type="checkbox" value="minuba"><span data-connector-logo="minuba" data-size="24"></span><span><strong>Minuba</strong><small>Ordrer, kunder, tidsregistrering, udgifter, fakturaer, ekstraarbejde, kalkulation og leverandørfakturaer (kun læsning). Kan prøves i demo mode uden nøgler</small></span></label>
               </div>
             </section>
           </div>
@@ -611,6 +612,27 @@
         <button type="button" class="secondary" id="ordrestyring-cancel">Annullér</button>
         <button type="button" class="secondary" id="ordrestyring-test">Test forbindelse</button>
         <button type="submit" id="ordrestyring-save">Forbind</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="modal" id="minuba-dialog" aria-labelledby="minuba-dialog-title">
+    <form id="minuba-form" method="dialog" novalidate>
+      <h2 id="minuba-dialog-title" class="with-logo"><span data-connector-logo="minuba" data-size="24"></span>Forbind Minuba</h2>
+      <p>Minuba kræver to nøgler: <strong>ApiKey</strong> får I ved at skrive til integrationer@minuba.dk, og <strong>AuthKey</strong> finder du i Minuba under Administration → Brugere → Udvidede indstillinger. Nøglerne testes, før de gemmes, og gemmes krypteret.</p>
+      <p>Lad begge felter være tomme for at prøve <strong>demo mode</strong> med eksempeldata fra en fiktiv VVS-virksomhed. I demo mode hentes intet fra Minuba.</p>
+      <p class="form-error" id="minuba-error" role="alert" hidden></p>
+      <p class="form-success" id="minuba-result" role="status" hidden></p>
+      <label class="field">ApiKey
+        <input type="password" name="apiKey" autocomplete="off" spellcheck="false" maxlength="512" placeholder="Tom = demo mode">
+      </label>
+      <label class="field">AuthKey
+        <input type="password" name="authKey" autocomplete="off" spellcheck="false" maxlength="512" placeholder="Tom = demo mode">
+      </label>
+      <div class="actions">
+        <button type="button" class="secondary" id="minuba-cancel">Annullér</button>
+        <button type="button" class="secondary" id="minuba-test">Test forbindelse</button>
+        <button type="submit" id="minuba-save">Forbind</button>
       </div>
     </form>
   </dialog>

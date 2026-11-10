@@ -15,12 +15,13 @@ const CONNECTOR_LABELS: Record<PersonalConnector, string> = {
   dinero: "Dinero (fakturaer, kontakter, produkter og saldobalance)",
   eregnskab: "e-Regnskab (kunder, tilbud, aftaler, fakturaer, tid og lager)",
   ordrestyring: "Ordrestyring.dk (sager, kunder, timer, materialer, fakturaer og kalender)",
+  minuba: "Minuba (ordrer, kunder, timer, udgifter, fakturaer, ekstraarbejde og kalkulation)",
 };
 
 export const connectionStatusSchema = z.object({});
 
 export const connectServiceSchema = z.object({
-  service: z.enum(PERSONAL_CONNECTORS).describe("Servicen der skal forbindes: outlook (Microsoft 365), google, slack, economic, dinero, eregnskab eller ordrestyring"),
+  service: z.enum(PERSONAL_CONNECTORS).describe("Servicen der skal forbindes: outlook (Microsoft 365), google, slack, economic, dinero, eregnskab, ordrestyring eller minuba"),
 });
 
 async function connectionStatus(userId: string): Promise<string> {
@@ -36,6 +37,7 @@ async function connectionStatus(userId: string): Promise<string> {
     dinero: status.dinero.connected ? (status.dinero.organizationName ?? "") : null,
     eregnskab: status.eregnskab.connected ? `${status.eregnskab.companyName ?? ""}${status.eregnskab.demo ? " – demo mode" : ""}`.trim() : null,
     ordrestyring: status.ordrestyring.connected ? `${status.ordrestyring.companyName ?? ""}${status.ordrestyring.demo ? " – demo mode" : ""}`.trim() : null,
+    minuba: status.minuba.connected ? `${status.minuba.companyName ?? ""}${status.minuba.demo ? " – demo mode" : ""}`.trim() : null,
   };
   const allowed = enabledPersonalConnectors(user);
 

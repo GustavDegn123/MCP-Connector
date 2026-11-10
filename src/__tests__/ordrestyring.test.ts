@@ -13,9 +13,10 @@ vi.mock("../db/supabase.js", async (importOriginal) => ({
   syncDb: () => fake.db.client("sync"),
 }));
 
-const { OrdrestyringClient, ORDRESTYRING_GRAPHQL, ordrestyringHeaders, retryDelayMs } = await import("../connectors/ordrestyring/client.js");
+const { OrdrestyringClient, ORDRESTYRING_GRAPHQL, ordrestyringHeaders } = await import("../connectors/ordrestyring/client.js");
+const { danishDate, retryDelayMs } = await import("../lib/listing.js");
 const { createOrdrestyringClient, isDemoMode, saveOrdrestyringConnection, testOrdrestyringToken } = await import("../connectors/ordrestyring/auth.js");
-const { DEMO_COMPANY_NAME, danishDate } = await import("../connectors/ordrestyring/mock-data.js");
+const { DEMO_COMPANY_NAME } = await import("../connectors/ordrestyring/mock-data.js");
 const { OrdrestyringApiError } = await import("../connectors/ordrestyring/types.js");
 const { ordrestyringTools } = await import("../connectors/ordrestyring/tools.js");
 const { allTools, toolsFor } = await import("../tools/registry.js");

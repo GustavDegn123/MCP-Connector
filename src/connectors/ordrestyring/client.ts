@@ -10,6 +10,7 @@ import {
   type OrdrestyringMaterial,
   type OrdrestyringUser,
 } from "./types.js";
+import { defaultSleep, retryDelayMs } from "../../lib/listing.js";
 
 // GraphQL-klient mod graphql.ordrestyring.dk. Tokenet sendes som "Authorization: Bearer". Lister er cursor-paginerede
 // (pagination: { cursor, limit } → items + nextCursor), og queryAll følger nextCursor til sidste side. GraphQL-fejl kommer
@@ -24,7 +25,6 @@ const PAGE_LIMIT = 100;
 // Stopklods, så en fejl i cursoren aldrig giver en uendelig løkke (50 × 100 = 5.000 rækker).
 const MAX_PAGES = 50;
 const MAX_RETRIES = 3;
-const MAX_RETRY_WAIT_MS = 60_000;
 
 // --- Felter og queries ---
 
@@ -87,15 +87,6 @@ export function ordrestyringHeaders(apiToken: string): Record<string, string> {
   return { Authorization: `Bearer ${apiToken}`, "Content-Type": "application/json", Accept: "application/json" };
 }
 
-// Retry-After er sekunder eller en HTTP-dato; uden header bruges eksponentiel backoff (1, 2, 4 s).
-export function retryDelayMs(header: string | null, attempt: number, now = Date.now()): number {
-  const fallback = 1000 * 2 ** attempt;
-  if (!header) return fallback;
-  const seconds = Number(header);
-  const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(header) - now;
-  return Number.isFinite(ms) ? Math.min(Math.max(ms, 0), MAX_RETRY_WAIT_MS) : fallback;
-}
-
 // GraphQL-fejl med en auth-kode oversættes til 401/403, så de håndteres som HTTP-fejlene.
 function graphqlError(errors: NonNullable<GraphQLResponse<unknown>["errors"]>): OrdrestyringApiError {
   const codes = errors.map((e) => e.extensions?.code);
@@ -109,7 +100,7 @@ export class OrdrestyringClient implements OrdrestyringApi {
   readonly #apiToken: string;
   readonly #sleep: (ms: number) => Promise<void>;
 
-  constructor(apiToken: string, { sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }: ClientOptions = {}) {
+  constructor(apiToken: string, { sleep = defaultSleep }: ClientOptions = {}) {
     this.#apiToken = apiToken;
     this.#sleep = sleep;
   }

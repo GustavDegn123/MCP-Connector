@@ -146,6 +146,7 @@ export function connectorChips(c, user, onChange) {
     chip("dinero", "Dinero", c?.dinero?.connected, c?.dinero?.connected ? `Forbundet: ${c.dinero.organizationName || "Dinero"}` : "Ikke forbundet"),
     chip("eregnskab", "e-Regnskab", c?.eregnskab?.connected, c?.eregnskab?.connected ? `Forbundet: ${c.eregnskab.companyName || "e-Regnskab"}${c.eregnskab.demo ? " (demo)" : ""}` : "Ikke forbundet"),
     chip("ordrestyring", "Ordrestyring.dk", c?.ordrestyring?.connected, c?.ordrestyring?.connected ? `Forbundet: ${c.ordrestyring.companyName || "Ordrestyring.dk"}${c.ordrestyring.demo ? " (demo)" : ""}` : "Ikke forbundet"),
+    chip("minuba", "Minuba", c?.minuba?.connected, c?.minuba?.connected ? `Forbundet: ${c.minuba.companyName || "Minuba"}${c.minuba.demo ? " (demo)" : ""}` : "Ikke forbundet"),
   );
 }
 

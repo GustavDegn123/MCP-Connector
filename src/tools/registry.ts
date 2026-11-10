@@ -20,6 +20,7 @@ import { economicTools } from "../connectors/economic/tools.js";
 import { dineroTools } from "../connectors/dinero/tools.js";
 import { eregnskabTools } from "../connectors/eregnskab/tools.js";
 import { ordrestyringTools } from "../connectors/ordrestyring/tools.js";
+import { minubaTools } from "../connectors/minuba/tools.js";
 import { constructionTools } from "../connectors/construction/tools.js";
 import { inboxTools } from "../connectors/inbox/tools.js";
 import { webTools } from "../connectors/web/tools.js";
@@ -47,6 +48,7 @@ const toolGroups: [connector: string, tools: ConnectorTool[]][] = [
   ["dinero", dineroTools],
   ["eregnskab", eregnskabTools],
   ["ordrestyring", ordrestyringTools],
+  ["minuba", minubaTools],
   ["construction", constructionTools],
   ["inbox", inboxTools],
   ["web", webTools],

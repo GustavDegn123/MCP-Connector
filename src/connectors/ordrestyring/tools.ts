@@ -2,7 +2,7 @@ import * as z from "zod/v4";
 import { personalConnectorBlocked } from "../../db/users.js";
 import type { ConnectorTool, ToolSpec } from "../../tools/types.js";
 import { withOrdrestyringClient } from "./auth.js";
-import { danishDate } from "./mock-data.js";
+import { addDays, byId, daysBetween, inPeriod, isoWeek, matches, mondayOf, paged, round2, sum, today } from "../../lib/listing.js";
 import type { OrdrestyringApi, OrdrestyringCase, OrdrestyringDebtor, OrdrestyringHours, OrdrestyringInvoice, OrdrestyringMaterial, OrdrestyringUser } from "./types.js";
 
 // Ordrestyring.dk-tools: sager, kunder (debitorer), tidsregistrering, materialer, fakturaer, medarbejdere, kalender og et
@@ -11,7 +11,6 @@ import type { OrdrestyringApi, OrdrestyringCase, OrdrestyringDebtor, Ordrestyrin
 
 const MAX_ITEMS = 100;
 const DEMO_NOTE = "Demo mode: eksempeldata fra en fiktiv tømrervirksomhed. Intet er hentet fra Ordrestyring.";
-const DAY_MS = 86_400_000;
 
 const id = (what: string) => z.number().int().min(1).describe(what);
 const date = (what: string) => z.iso.date().optional().describe(`${what} (YYYY-MM-DD)`);
@@ -84,35 +83,6 @@ export const listCalendarSchema = z.object({
 
 // --- Hjælpere ---
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
-const sum = <T>(items: T[], value: (item: T) => number) => round2(items.reduce((s, item) => s + value(item), 0));
-const addDays = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
-const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
-const today = () => danishDate(new Date());
-
-// Mandag i ugen, og ISO-ugenummeret (fx 2026-W46).
-function mondayOf(day: string): string {
-  const weekday = (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;
-  return addDays(day, -weekday);
-}
-
-function isoWeek(day: string): string {
-  const thursday = addDays(mondayOf(day), 3);
-  const yearStart = `${thursday.slice(0, 4)}-01-01`;
-  return `${thursday.slice(0, 4)}-W${String(Math.floor(daysBetween(yearStart, thursday) / 7) + 1).padStart(2, "0")}`;
-}
-
-const inPeriod = (day: string | null, { fromDate, toDate }: { fromDate?: string; toDate?: string }) =>
-  (!fromDate || (day !== null && day.slice(0, 10) >= fromDate)) && (!toDate || (day !== null && day.slice(0, 10) <= toDate));
-
-// Alle ord i søgeteksten skal findes i et af felterne; telefonnumre sammenlignes uden mellemrum.
-export function matches(fields: (string | number | null | undefined)[], text: string | undefined): boolean {
-  if (!text) return true;
-  const haystack = fields.filter((f) => f !== null && f !== undefined).join(" ").toLowerCase();
-  const compact = haystack.replace(/\s+/g, "");
-  return text.toLowerCase().split(/\s+/).filter(Boolean).every((word) => haystack.includes(word) || compact.includes(word));
-}
-
 const hoursValue = (h: OrdrestyringHours) => h.hours * h.hourlyRate;
 const materialValue = (m: OrdrestyringMaterial) => m.quantity * m.unitPrice;
 
@@ -121,8 +91,6 @@ function invoiceStatus(invoice: OrdrestyringInvoice, day: string): { status: str
   if (invoice.status === "Sendt" && invoice.dueDate < day) return { status: "Forfalden", overdueDays: daysBetween(invoice.dueDate, day) };
   return { status: invoice.status, overdueDays: null };
 }
-
-const byId = <T extends { id: number }>(items: T[]) => new Map(items.map((item) => [item.id, item]));
 
 // Lister afkortes til limit/offset; demo-svar siger, at det er eksempeldata.
 function answer(client: OrdrestyringApi, value: unknown): string {
@@ -134,11 +102,6 @@ function answer(client: OrdrestyringApi, value: unknown): string {
     result = value && typeof value === "object" ? (value as Record<string, unknown>) : { value };
   }
   return JSON.stringify(client.demo ? { demo: DEMO_NOTE, ...result } : result, null, 2);
-}
-
-function paged<T>(items: T[], { limit, offset }: { limit: number; offset: number }): Record<string, unknown> {
-  const slice = items.slice(offset, offset + limit);
-  return { total: items.length, count: slice.length, offset, ...(offset + limit < items.length ? { nextOffset: offset + limit } : {}), items: slice };
 }
 
 function notFound(what: string): never {
