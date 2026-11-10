@@ -31,6 +31,7 @@ export interface ConnectorStatus {
   google: { connected: boolean };
   economic: { connected: boolean; companyName: string | null };
   dinero: { connected: boolean; organizationName: string | null };
+  eregnskab: { connected: boolean; companyName: string | null; demo: boolean };
   sql: { personal: boolean; shared: boolean; sharedName: string | null };
 }
 
@@ -102,6 +103,7 @@ const DISABLED_MESSAGES: Record<PersonalConnector, string> = {
   google: "Din organisation har ikke aktiveret Google Workspace-integration.",
   economic: "Din organisation har ikke aktiveret e-conomic-integration.",
   dinero: "Din organisation har ikke aktiveret Dinero-integration.",
+  eregnskab: "Din organisation har ikke aktiveret e-Regnskab-integration.",
 };
 
 // Returnerer en forklaring, hvis connectoren ikke er tilladt for brugeren, ellers null.
@@ -210,20 +212,21 @@ export async function getConnectorStatus(emails: string[]): Promise<Map<string, 
   const status = new Map<string, ConnectorStatus>(
     emails.map((email) => [
       email,
-      { outlook: false, slack: { connected: false, teamName: null }, google: { connected: false }, economic: { connected: false, companyName: null }, dinero: { connected: false, organizationName: null }, sql: { personal: false, shared: false, sharedName: null } },
+      { outlook: false, slack: { connected: false, teamName: null }, google: { connected: false }, economic: { connected: false, companyName: null }, dinero: { connected: false, organizationName: null }, eregnskab: { connected: false, companyName: null, demo: false }, sql: { personal: false, shared: false, sharedName: null } },
     ]),
   );
   if (emails.length === 0) return status;
 
-  const [outlook, slack, google, economic, dinero, sql] = await Promise.all([
+  const [outlook, slack, google, economic, dinero, eregnskab, sql] = await Promise.all([
     supabase().from("oauth_tokens").select("user_id").eq("provider", "outlook").in("user_id", emails),
     supabase().from("slack_tokens").select("user_id, team_name, updated_at").in("user_id", emails).order("updated_at", { ascending: true }),
     supabase().from("google_tokens").select("user_id").in("user_id", emails),
     supabase().from("economic_connections").select("user_id, company_name").in("user_id", emails),
     supabase().from("dinero_connections").select("user_id, organization_name").in("user_id", emails),
+    supabase().from("eregnskab_connections").select("user_id, api_key, company_name").in("user_id", emails),
     supabase().from("sql_connections").select("user_id").in("user_id", emails),
   ]);
-  for (const result of [outlook, slack, google, economic, dinero, sql]) {
+  for (const result of [outlook, slack, google, economic, dinero, eregnskab, sql]) {
     if (result.error) throw new Error(`Kunne ikke hente forbindelser: ${result.error.message}`);
   }
 
@@ -233,6 +236,8 @@ export async function getConnectorStatus(emails: string[]): Promise<Map<string, 
   for (const row of google.data ?? []) status.get(row.user_id)!.google = { connected: true };
   for (const row of economic.data ?? []) status.get(row.user_id)!.economic = { connected: true, companyName: row.company_name };
   for (const row of dinero.data ?? []) status.get(row.user_id)!.dinero = { connected: true, organizationName: row.organization_name };
+  // Uden API-nøgle er forbindelsen i demo mode (eksempeldata); nøglen selv forlader aldrig serveren.
+  for (const row of eregnskab.data ?? []) status.get(row.user_id)!.eregnskab = { connected: true, companyName: row.company_name, demo: !row.api_key };
   for (const row of sql.data ?? []) status.get(row.user_id)!.sql.personal = true;
 
   // Delte SQL-connectors: ét opslag for brugernes org_id og ét for orgernes connectors.

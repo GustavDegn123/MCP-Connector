@@ -6,6 +6,8 @@ const CONNECTOR_META = {
   slack: { name: "Slack", services: "Kanaler, søgning og beskeder", connectUrl: "/auth/slack/login" },
   economic: { name: "e-conomic", services: "Kunder, fakturaer og varer", connectUrl: "/auth/economic/login" },
   dinero: { name: "Dinero", services: "Fakturaer, kontakter, produkter og saldobalance", connectUrl: "/auth/dinero/login" },
+  // Forbindes med en API-nøgle i en dialog på indstillingssiden (eller i demo mode uden nøgle).
+  eregnskab: { name: "e-Regnskab", services: "Kunder, tilbud, aftaler, fakturaer, tid og lager", connectUrl: "/settings#connections" },
   sql: { name: "SQL Server" },
   construction: { name: "Projekter og tilbud" },
   web: { name: "Web" },
@@ -17,6 +19,7 @@ const CONNECTOR_META = {
 // Microsoft, Google, Slack: officielle mærker (Slack-stien fra simple-icons, CC0; Google i sine fire farver).
 // e-conomic, Dinero: mærket fra deres egne officielle logo-filer
 // (e-conomic.dk/themes/custom/economic/logo-20240202.svg, developer.dinero.dk/static/favicon.svg).
+// e-Regnskab har midlertidigt en emoji som logo (CONNECTOR_EMOJI), indtil vi har deres officielle mærke.
 // De generiske ikoner bruger currentColor, så de kan ses i både lyst og mørkt tema.
 const CONNECTOR_ICONS = {
   outlook:
@@ -38,6 +41,9 @@ const CONNECTOR_ICONS = {
   "cross-system": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
 };
 
+// Pladsholder-logoer som emoji (tekst, aldrig HTML).
+const CONNECTOR_EMOJI = { eregnskab: "📊" };
+
 // Logoet for en connector som element (span med inline SVG). size i px: 14-20 i tekst og badges, 24-32 i kort.
 function connectorIcon(key, size = 20) {
   const span = document.createElement("span");
@@ -45,6 +51,11 @@ function connectorIcon(key, size = 20) {
   span.style.setProperty("--logo-size", `${size}px`);
   span.setAttribute("aria-hidden", "true");
   if (CONNECTOR_ICONS[key]) span.innerHTML = CONNECTOR_ICONS[key];
+  else if (CONNECTOR_EMOJI[key]) {
+    span.textContent = CONNECTOR_EMOJI[key];
+    span.style.fontSize = `${Math.round(size * 0.85)}px`;
+    span.style.lineHeight = "1";
+  }
   return span;
 }
 
