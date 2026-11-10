@@ -59,6 +59,9 @@ const artifacts = (() => {
       return null;
     }
   }
+  // Siden er zoomet ud på desktop (common.css, --page-zoom): målinger og musens position er i skærmpixels, mens bredden
+  // sættes i CSS-pixels, så de deles med zoomen.
+  const zoom = () => app.currentCSSZoom || 1;
   function setWidth(px) {
     // Chat-modulet (uden sidebaren) deles mellem chat og panel; chatten beholder mindst 380px.
     const max = Math.max(360, panel.parentElement.clientWidth - 380);
@@ -88,11 +91,11 @@ const artifacts = (() => {
     resizer.setPointerCapture(event.pointerId);
     app.classList.add("artifact-resizing");
     const right = app.getBoundingClientRect().right;
-    const move = (e) => setWidth(right - e.clientX);
+    const move = (e) => setWidth((right - e.clientX) / zoom());
     const up = () => {
       app.classList.remove("artifact-resizing");
       resizer.removeEventListener("pointermove", move);
-      try { localStorage.setItem(WIDTH_KEY, String(panel.getBoundingClientRect().width)); } catch (err) { console.warn("Artefakt: panelbredde kunne ikke gemmes:", err); }
+      try { localStorage.setItem(WIDTH_KEY, String(panel.getBoundingClientRect().width / zoom())); } catch (err) { console.warn("Artefakt: panelbredde kunne ikke gemmes:", err); }
     };
     resizer.addEventListener("pointermove", move);
     resizer.addEventListener("pointerup", up, { once: true });
@@ -101,7 +104,7 @@ const artifacts = (() => {
   resizer.addEventListener("keydown", (event) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
-    const width = setWidth(panel.getBoundingClientRect().width + (event.key === "ArrowLeft" ? 40 : -40));
+    const width = setWidth(panel.getBoundingClientRect().width / zoom() + (event.key === "ArrowLeft" ? 40 : -40));
     try { localStorage.setItem(WIDTH_KEY, String(width)); } catch (err) { console.warn("Artefakt: panelbredde kunne ikke gemmes:", err); }
   });
   const reapplyWidth = () => {

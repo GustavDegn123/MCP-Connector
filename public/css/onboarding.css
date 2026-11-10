@@ -34,12 +34,12 @@
   place-items: center;
   height: 44px;
   border-radius: 8px;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--action);
+  color: var(--on-action);
   font-weight: 500;
   text-decoration: none;
 }
-.button:hover { background: var(--accent-hover); color: var(--on-accent); }
+.button:hover { background: var(--action-hover); color: var(--on-action); }
 button.secondary { border: 1px solid var(--border); background: var(--surface); color: var(--text); }
 button.secondary:hover { background: var(--hover); }
 .skip { margin-right: auto; color: var(--muted); font-size: 14px; }

@@ -1,4 +1,4 @@
-/* Delt af alle sider. Login- og OAuth-siderne har egne farver (auth.css, oauth.css). */
+/* Delt af alle sider: designsystemets skrift og farver (nedenfor) og fælles komponenter. */
 *, *::before, *::after { box-sizing: border-box; }
 
 /* Connector-logoer (connectors.js): samme logo for samme system overalt; størrelsen sættes pr. sted via --logo-size. */
@@ -9,98 +9,157 @@
 /* Overskrifter med et systems logo foran (fx "Forbind Dinero"). */
 .with-logo { display: flex; align-items: center; gap: 10px; }
 
-/* Brandfarven defineres kun her; app-, login- og OAuth-siderne bygger deres accent-variabler på den.
-   Orgens tema kan stadig overstyre --primary og --accent i chatten. */
-:root {
-  /* NAVAI: dæmpet grafit, samme primærfarve som knapperne i appen (layout.css). */
-  --brand: #2f3237;
-  --brand-hover: #45474d;
-  --brand-active: #1f2023;
-  --brand-soft: rgba(47, 50, 55, 0.08);
-}
+/* ===================== Designsystemet: ÉN skrift og ÉN palette for alle sider =====================
+   Alle sider (chat, indstillinger, login, velkomst og OAuth) læser farver og skrift herfra; de øvrige stylesheets
+   definerer ingen egne farver. Rollerne:
+     --action      primærknapper (dyb grafit; orgens primærfarve i chatten via --org-primary)
+     --accent      blå fremhævning: links, fokus, valgte faner og markeringer
+     --success / --warning / --danger   status (betalt, udestående, fejl)
+   Lyst tema er standard (også på sider uden data-theme); theme-init.js sætter data-theme="dark". */
+:root,
+:root[data-theme="light"] {
+  --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
-/* App-tema for chat og indstillinger (sider med data-theme på <html>; theme-init.js sætter mørkt tema).
-   Orgens farver sættes inline som --primary, --accent og --org-header-*. */
-:root[data-theme] {
-  --bg: #fafafa;
-  --sidebar: #f4f4f5;
-  --border: rgba(0, 0, 0, 0.08);
-  --text: #27282c;
-  --muted: #6b7280;
-  --faint: #9ca3af;
-  --primary: var(--brand);
-  --accent: var(--brand);
-  /* Orgens header-farver (sat inline som --org-header-*) gælder kun i lyst tema. */
-  --header-bg: var(--org-header-bg, #ffffff);
-  --header-text: var(--org-header-text, #111827);
-  --header-border: var(--border);
-  --accent-base: var(--primary);
-  --accent-hover: var(--brand-hover);
-  --accent-active: var(--brand-active);
-  /* Tekst i accentfarve på lys baggrund bruger den mørkeste nuance af kontrasthensyn. */
-  --accent-text: var(--brand-active);
-  --accent-soft: var(--brand-soft);
-  --on-accent: #ffffff;
-  --bubble-user: var(--primary);
-  --bubble-ai: #f3f4f6;
+  /* Flader: let køligt grå side, hvide kort, sidebar en tak mørkere. */
+  --bg: #f7f7f8;
+  --sidebar: #f1f1f3;
   --card: #ffffff;
-  --card-border: rgba(0, 0, 0, 0.08);
+  --surface: var(--card);
+  --text: #18191d;
+  --muted: #5c606a;
+  --faint: #979aa3;
+  --nav-label: #3b3e45;
+  --border: rgba(17, 19, 26, 0.08);
+  --hairline: rgba(17, 19, 26, 0.11);
+  --hairline-strong: rgba(17, 19, 26, 0.24);
+  --card-border: rgba(17, 19, 26, 0.08);
+  --hover: rgba(17, 19, 26, 0.04);
+  --active: rgba(17, 19, 26, 0.07);
+
+  /* Primærknapper */
+  --action: var(--org-primary, #1d1f24);
+  --action-hover: color-mix(in srgb, var(--action) 88%, #ffffff);
+  --action-active: color-mix(in srgb, var(--action) 88%, #000000);
+  --on-action: #ffffff;
+
+  /* Blå accent */
+  --accent-blue: #3d5bd9;
+  --accent: var(--accent-blue);
+  --accent-text: #2f47b3;
+  --accent-soft: rgba(61, 91, 217, 0.08);
+  --accent-hover: var(--action-hover);
+  --accent-active: var(--action-active);
+  --link: #2f47b3;
+  --focus-ring: rgba(61, 91, 217, 0.42);
+
+  /* Status */
+  --success: #2e8a5f;
+  --success-soft: rgba(46, 138, 95, 0.1);
+  --warning: #c27a12;
+  --warning-soft: rgba(194, 122, 18, 0.1);
+  --danger: #d14545;
+  --danger-soft: rgba(209, 69, 69, 0.08);
+  --danger-text: #b23434;
+
+  /* Ældre navne, som sider og orgens tema stadig bruger. --primary er primærknappens farve (orgen kan sætte den). */
+  --primary: var(--action);
+  --on-accent: var(--on-action);
+  --accent-base: var(--primary);
+  --brand: var(--action);
+  --brand-hover: var(--action-hover);
+  --brand-active: var(--action-active);
+  --brand-soft: var(--hover);
+
+  /* Header, bobler, tabeller og kode */
+  --header-bg: var(--org-header-bg, var(--card));
+  --header-text: var(--org-header-text, var(--text));
+  --header-border: var(--border);
+  --bubble-user: var(--action);
+  --bubble-ai: var(--card);
+  --code-bg: #f1f2f4;
+  --table-bg: var(--card);
+  --table-head: #f6f6f8;
+
+  /* Skygger bruges kun på menuer og dialoger, der svæver over siden; kort er flade. */
   --card-shadow: none;
   --card-shadow-hover: none;
-  --scroll-thumb: rgba(0, 0, 0, 0.1);
-  --scroll-thumb-hover: rgba(0, 0, 0, 0.2);
-  --hover: #f3f4f6;
-  --active: #e5e7eb;
-  --code-bg: #e9ebee;
-  --table-bg: #ffffff;
-  --table-head: #f3f4f6;
-  --danger: #ef4444;
-  --danger-soft: rgba(239, 68, 68, 0.08);
-  --danger-text: #b91c1c;
-  --overlay: rgba(17, 24, 39, 0.4);
-  --menu-shadow: 0 12px 32px -8px rgba(17, 24, 39, 0.18);
-  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --shadow: 0 24px 64px -24px rgba(17, 19, 26, 0.18);
+  --menu-shadow: 0 12px 32px -10px rgba(17, 19, 26, 0.18);
+  --overlay: rgba(17, 19, 26, 0.4);
+  --scroll-thumb: rgba(17, 19, 26, 0.12);
+  --scroll-thumb-hover: rgba(17, 19, 26, 0.22);
   --sidebar-w: 280px;
   color-scheme: light;
 }
+
+/* Mørkt tema: dyb, let blålig grafit; tekst er dæmpet hvid, ikke ren hvid. */
 :root[data-theme="dark"] {
-  --bg: #1c1d20;
-  --sidebar: #18191b;
-  --border: rgba(255, 255, 255, 0.08);
-  --text: #e6e6e6;
-  --muted: #9ca3af;
-  --faint: #6b7280;
-  --header-bg: #1c1d20;
-  --header-text: #e6e6e6;
-  --header-border: rgba(255, 255, 255, 0.08);
-  --primary: #d9d9d9;
-  --accent: #d9d9d9;
-  --accent-base: var(--primary);
-  --accent-hover: #c4c5c9;
-  --accent-active: #b0b2b7;
-  --accent-text: #e6e6e6;
-  --accent-soft: rgba(255, 255, 255, 0.08);
-  --on-accent: #1c1d20;
-  --bubble-ai: #222326;
-  --card: #222326;
-  --card-border: rgba(255, 255, 255, 0.08);
-  /* Kort adskilles med tynde borders, ikke skygger. */
-  --card-shadow: none;
-  --card-shadow-hover: none;
+  --bg: #131417;
+  --sidebar: #0f1012;
+  --card: #1a1c20;
+  --text: #e7e8eb;
+  --muted: #a1a5ae;
+  --faint: #6c707a;
+  --nav-label: #c9cbd1;
+  --border: rgba(255, 255, 255, 0.07);
+  --hairline: rgba(255, 255, 255, 0.1);
+  --hairline-strong: rgba(255, 255, 255, 0.24);
+  --card-border: rgba(255, 255, 255, 0.07);
+  --hover: rgba(255, 255, 255, 0.045);
+  --active: rgba(255, 255, 255, 0.08);
+
+  --action: var(--org-primary, #34373f);
+  --action-hover: color-mix(in srgb, var(--action) 86%, #ffffff);
+  --action-active: color-mix(in srgb, var(--action) 86%, #000000);
+
+  --accent-blue: #8099f2;
+  --accent-text: #a3b6f7;
+  --accent-soft: rgba(128, 153, 242, 0.12);
+  --link: #a3b6f7;
+  --focus-ring: rgba(163, 182, 247, 0.5);
+
+  --success: #5cc493;
+  --success-soft: rgba(92, 196, 147, 0.12);
+  --warning: #e5ad4f;
+  --warning-soft: rgba(229, 173, 79, 0.12);
+  --danger: #ef6f6f;
+  --danger-soft: rgba(239, 111, 111, 0.12);
+  --danger-text: #f4a3a3;
+
+  --header-bg: var(--bg);
+  --header-text: var(--text);
+  --code-bg: #0f1012;
+  --table-head: #202227;
+
+  --shadow: 0 24px 64px -24px rgba(0, 0, 0, 0.7);
+  --menu-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.7);
+  --overlay: rgba(0, 0, 0, 0.6);
   --scroll-thumb: rgba(255, 255, 255, 0.08);
   --scroll-thumb-hover: rgba(255, 255, 255, 0.16);
-  --hover: rgba(255, 255, 255, 0.06);
-  --active: rgba(255, 255, 255, 0.1);
-  --code-bg: #141416;
-  --table-bg: #1f2023;
-  --table-head: #2a2a2e;
-  --danger-soft: rgba(239, 68, 68, 0.12);
-  --danger-text: #fca5a5;
-  --overlay: rgba(0, 0, 0, 0.6);
-  --menu-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.7);
   color-scheme: dark;
 }
+
+/* Hele platformen vises let udzoomet på desktop (80 %), så der er overblik uden at man selv skal zoome i browseren.
+   Højder i viewport-enheder divideres med --page-zoom, så siderne stadig fylder hele vinduet. Tablets og mobil vises 1:1. */
+:root { --page-zoom: 1; }
+@media (min-width: 1024px) {
+  :root { --page-zoom: 0.8; }
+  html { zoom: var(--page-zoom); }
+}
+
+/* Fælles typografi: Inter med tabelcifre og tydelige tegnvarianter, blød kantudjævning. */
+html { -webkit-text-size-adjust: 100%; }
+body {
+  font-family: var(--font);
+  font-feature-settings: "cv11", "ss01", "ss03";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+input, select, textarea, button { font-family: inherit; }
+code, kbd, pre, samp { font-family: var(--mono); }
+::selection { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 
 /* ---------- Brugermenu i headeren (chat og indstillinger) ---------- */
 .user-menu { position: relative; flex: none; }

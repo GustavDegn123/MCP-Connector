@@ -4,7 +4,6 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: var(--font);
   font-size: 13px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
@@ -12,7 +11,7 @@ body {
 }
 a { color: inherit; }
 button { font: inherit; color: inherit; }
-:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 svg { flex: none; }
 
 .icon-button {
@@ -143,7 +142,7 @@ svg { flex: none; }
   font-size: 12.5px;
 }
 .toast.success { color: var(--accent-text); }
-.toast.error { color: var(--danger-text); border-color: rgba(239, 68, 68, 0.35); }
+.toast.error { color: var(--danger-text); border-color: color-mix(in srgb, var(--danger) 35%, transparent); }
 
 main {
   flex: 1;
@@ -274,7 +273,7 @@ main {
 .message.assistant.wide { width: auto; }
 .message.error {
   align-self: flex-start;
-  border: 1px solid rgba(239, 68, 68, 0.35);
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
   background: var(--danger-soft);
   color: var(--danger-text);
 }
@@ -1051,7 +1050,7 @@ textarea::placeholder { color: var(--faint); }
 }
 
 /* ===================== Chat-redesign: header, bobler med avatarer, kilde-tags, hurtige handlinger, rund composer ===================== */
-/* Fladt: 0.5px kanter, ingen skygger. --hairline kommer fra projects.css (samme side); --border er reserven. */
+/* Fladt: 0.5px kanter, ingen skygger. --hairline og --hairline-strong kommer fra designsystemet i common.css. */
 
 /* Header: avatar, titel og (når samtalen handler om et projekt) projekt · kunde · status og "Åbn projekt". */
 .chat-avatar {
@@ -1061,7 +1060,7 @@ textarea::placeholder { color: var(--faint); }
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: var(--nav-accent);
+  background: var(--bubble-accent, var(--nav-accent));
   color: #ffffff;
   font-size: 12px;
   font-weight: 500;
@@ -1076,6 +1075,10 @@ textarea::placeholder { color: var(--faint); }
 .messages { gap: 18px; }
 .message.assistant,
 .message.user { --avatar-space: 38px; }
+/* Brugerens boble og AI-avataren: accentfarven; i mørkt tema dæmpet mod kortfladen, så hvid tekst står tydeligt. */
+.messages { --bubble-accent: var(--nav-accent); }
+:root[data-theme="dark"] .messages,
+:root[data-theme="dark"] .chat-avatar { --bubble-accent: color-mix(in srgb, var(--nav-accent) 58%, var(--card)); }
 .message.assistant {
   align-self: flex-start;
   max-width: calc(100% - var(--avatar-space));
@@ -1101,13 +1104,13 @@ textarea::placeholder { color: var(--faint); }
   line-height: 1;
   white-space: nowrap;
 }
-.message.assistant::before { content: "N"; left: calc(-1 * var(--avatar-space)); background: var(--nav-accent); color: #ffffff; }
+.message.assistant::before { content: "N"; left: calc(-1 * var(--avatar-space)); background: var(--bubble-accent); color: #ffffff; }
 .message.user {
   max-width: calc(75% - var(--avatar-space));
   margin-right: var(--avatar-space);
   padding: 8px 14px;
   border-radius: 14px 14px 4px 14px;
-  background: var(--nav-accent);
+  background: var(--bubble-accent);
   color: #ffffff;
 }
 .message.user::after { content: var(--user-initial, "?"); right: calc(-1 * var(--avatar-space)); border: 0.5px solid var(--hairline, var(--border)); background: var(--card); color: var(--text); }

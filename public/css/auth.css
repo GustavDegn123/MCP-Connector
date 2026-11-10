@@ -1,17 +1,13 @@
-/* Login og magic link bruger appens tema fra common.css (data-theme på <html>, theme-init.js sætter mørkt),
-   så de ligner chat og indstillinger; accenten er brandfarven. */
-:root[data-theme] {
-  --surface: var(--card);
-}
+/* Login, magic link og velkomst: designsystemets farver og skrift fra common.css (data-theme på <html>,
+   theme-init.js sætter mørkt), så de ligner chat og indstillinger. Knapper er grafit, links og fokus blå. */
 
 body {
   margin: 0;
-  min-height: 100dvh;
+  min-height: calc(100dvh / var(--page-zoom, 1));
   display: flex;
   flex-direction: column;
   background: var(--bg) radial-gradient(ellipse 70% 45% at 50% 0%, var(--accent-soft), transparent 70%) no-repeat;
   color: var(--muted);
-  font-family: var(--font);
   font-size: 15px;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
@@ -27,7 +23,7 @@ header {
 }
 .logo {
   color: var(--header-text);
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.02em;
   text-decoration: none;
 }
@@ -45,7 +41,7 @@ main {
   border: 1px solid var(--border);
   border-radius: 16px;
   background: var(--surface);
-  box-shadow: var(--card-shadow);
+  box-shadow: var(--shadow);
 }
 h1 {
   margin: 0;
@@ -84,15 +80,15 @@ button {
   margin-top: 14px;
   border: 0;
   border-radius: 10px;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--action);
+  color: var(--on-action);
   font: inherit;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
   transition: background 0.2s ease, opacity 0.2s ease;
 }
-button:hover { background: var(--accent-hover); }
-button:not(:disabled):active { background: var(--accent-active); }
+button:hover { background: var(--action-hover); }
+button:not(:disabled):active { background: var(--action-active); }
 button:disabled { opacity: 0.5; cursor: default; }
 button:focus-visible, a:focus-visible {
   outline: 2px solid var(--accent);
@@ -107,9 +103,9 @@ button:focus-visible, a:focus-visible {
 }
 .notice[hidden] { display: none; }
 .notice.success {
-  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
-  background: var(--accent-soft);
-  color: var(--accent-text);
+  border: 1px solid color-mix(in srgb, var(--success) 30%, transparent);
+  background: var(--success-soft);
+  color: var(--success);
 }
 .notice.error {
   border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
@@ -118,7 +114,7 @@ button:focus-visible, a:focus-visible {
 }
 .notice a { color: inherit; font-weight: 600; }
 a { color: var(--accent-text); }
-a:hover { color: var(--accent-hover); }
+a:hover { color: var(--accent); }
 .logo:hover { color: var(--header-text); }
 
 .foot {

@@ -6,7 +6,6 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: var(--font);
   font-size: 13.5px;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
@@ -16,7 +15,7 @@ body {
 :where(a) { color: inherit; }
 input, select, textarea { font: inherit; color: inherit; }
 button { font-family: inherit; }
-:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 svg { flex: none; }
 h1, h2, h3 { color: var(--text); letter-spacing: -0.02em; }
 .muted { color: var(--muted); }
@@ -31,7 +30,7 @@ h1, h2, h3 { color: var(--text); letter-spacing: -0.02em; }
   white-space: nowrap;
 }
 
-.settings-app { display: flex; flex-direction: column; height: 100dvh; }
+.settings-app { display: flex; flex-direction: column; height: calc(100dvh / var(--page-zoom, 1)); }
 
 /* ---------- Header (som chatten) ---------- */
 .topbar {
@@ -179,9 +178,9 @@ textarea {
   line-height: 1.5;
   resize: vertical;
 }
-input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--accent-soft); }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 input::placeholder, textarea::placeholder { color: var(--faint); }
-input[type="checkbox"], input[type="radio"] { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); }
+input[type="checkbox"], input[type="radio"] { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
 input[type="color"] { min-width: 64px; padding: 4px; cursor: pointer; }
 input[type="file"] { display: none; }
 
@@ -212,8 +211,8 @@ legend { padding: 0; }
   padding: 0 16px;
   border: 1px solid transparent;
   border-radius: 8px;
-  background: var(--primary);
-  color: var(--on-accent);
+  background: var(--action);
+  color: var(--on-action);
   font-size: 13px;
   font-weight: 500;
   text-decoration: none;
@@ -243,13 +242,13 @@ button.link-button {
   max-width: 920px;
   margin: 0 auto 16px;
   padding: 12px 14px;
-  border: 1px solid rgba(239, 68, 68, 0.3);
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
   border-radius: 8px;
   background: var(--danger-soft);
   color: var(--danger-text);
   font-size: 13px;
 }
-.notice.success { border-color: color-mix(in srgb, var(--brand) 30%, transparent); background: var(--accent-soft); color: var(--accent-text); }
+.notice.success { border-color: color-mix(in srgb, var(--success) 30%, transparent); background: var(--success-soft); color: var(--success); }
 
 /* ---------- Profil ---------- */
 .profile-row { display: flex; align-items: center; gap: 20px; }
@@ -269,7 +268,7 @@ button.link-button {
   background: var(--card);
   box-shadow: var(--card-shadow);
 }
-.connection-card.connected { border-color: color-mix(in srgb, var(--brand) 40%, transparent); }
+.connection-card.connected { border-color: color-mix(in srgb, var(--success) 40%, transparent); }
 .connection-icon {
   flex: none;
   display: grid;
@@ -299,7 +298,7 @@ button.link-button {
 .sync-info .sync-error { color: var(--danger-text); }
 .sync-state { display: inline-flex; flex: none; align-items: center; gap: 6px; color: var(--muted); font-size: 12.5px; font-weight: 500; }
 .sync-state::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
-.sync-state.completed::before { background: #16a34a; }
+.sync-state.completed::before { background: var(--success); }
 .sync-state.failed { color: var(--danger-text); }
 .sync-state.failed::before { background: var(--danger); }
 .sync-note { margin: 12px 0 0; color: var(--muted); font-size: 12.5px; }
@@ -316,7 +315,7 @@ button.link-button {
   border-radius: 8px;
   cursor: pointer;
 }
-.choice:has(input:checked), .toggle:has(input:checked) { border-color: var(--primary); background: var(--accent-soft); }
+.choice:has(input:checked), .toggle:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
 .choice span, .toggle span { display: grid; }
 .choice strong, .toggle strong { font-size: 13px; }
 .choice small, .toggle small { color: var(--muted); font-size: 12.5px; }
@@ -445,16 +444,16 @@ td select { width: auto; height: 32px; padding: 0 8px; font-size: 12.5px; }
 @media (hover: hover) {
   .icon-button:hover, .back-link:hover { background: var(--hover); opacity: 1; }
   .settings-nav a:not([aria-current="page"]):hover { background: var(--hover); color: var(--text); }
-  :where(button:not(:disabled), .button):hover { background: var(--accent-hover); }
+  :where(button:not(:disabled), .button):hover { background: var(--action-hover); }
   :where(button.secondary:not(:disabled), .button.secondary):hover { background: var(--hover); }
-  :where(button.danger:not(:disabled)):hover { background: rgba(239, 68, 68, 0.18); }
+  :where(button.danger:not(:disabled)):hover { background: color-mix(in srgb, var(--danger) 18%, transparent); }
   .link-button:hover { text-decoration: underline; }
 }
 
 /* Pressed: primærknapper bliver mørkere; sekundære og farlige beholder deres egen farve. */
-:where(button:not(:disabled), .button):active { background: var(--accent-active); }
+:where(button:not(:disabled), .button):active { background: var(--action-active); }
 :where(button.secondary:not(:disabled), .button.secondary):active { background: var(--active); }
-:where(button.danger:not(:disabled)):active { background: rgba(239, 68, 68, 0.24); }
+:where(button.danger:not(:disabled)):active { background: color-mix(in srgb, var(--danger) 24%, transparent); }
 
 @media (min-width: 720px) {
   .form-row.org { grid-template-columns: 2fr 1.4fr 1fr auto; align-items: end; }

@@ -1,31 +1,20 @@
 /* Fælles lyst layout for OAuth-siderne (oauth-login, oauth-connect). */
 :root {
-  --bg: #f7fbfa;
-  --surface: #ffffff;
-  --text: #0f172a;
-  --muted: #64748b;
-  --accent: var(--brand);
-  --accent-hover: var(--brand-hover);
-  --accent-text: var(--brand-active);
-  --accent-soft: var(--brand-soft);
-  --border: #d9e7e4;
-  --shadow: 0 20px 60px rgba(15, 23, 42, 0.08);
-  --error-bg: #fef2f2;
-  --error-border: #fecaca;
-  --error-text: #b91c1c;
-  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* Farver og skrift kommer fra designsystemet i common.css; her er kun OAuth-sidernes egne navne på dem. */
+  --error-bg: var(--danger-soft);
+  --error-border: color-mix(in srgb, var(--danger) 30%, transparent);
+  --error-text: var(--danger-text);
 }
 
 body {
   margin: 0;
-  min-height: 100dvh;
+  min-height: calc(100dvh / var(--page-zoom, 1));
   display: flex;
   flex-direction: column;
   background:
-    radial-gradient(ellipse 75% 50% at 50% 0%, color-mix(in srgb, var(--brand) 16%, transparent), transparent 70%),
+    radial-gradient(ellipse 75% 50% at 50% 0%, var(--accent-soft), transparent 70%),
     var(--bg);
   color: var(--muted);
-  font-family: var(--font);
   font-size: 15px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
@@ -36,15 +25,15 @@ header {
   align-items: center;
   height: 60px;
   padding: 0 18px;
-  border-bottom: 1px solid color-mix(in srgb, var(--brand) 12%, transparent);
-  background: rgba(255, 255, 255, 0.72);
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--card) 72%, transparent);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
 }
 
 .logo {
   color: var(--text);
-  font-weight: 800;
+  font-weight: 600;
   letter-spacing: -0.02em;
   text-decoration: none;
 }
@@ -68,8 +57,8 @@ main {
 h1 {
   margin: 0;
   color: var(--text);
-  font-size: 28px;
-  font-weight: 750;
+  font-size: 26px;
+  font-weight: 600;
   letter-spacing: -0.03em;
   line-height: 1.15;
 }
@@ -83,7 +72,7 @@ h1 {
   font-size: 14px;
 }
 .notice[hidden] { display: none; }
-.notice.success { border: 1px solid color-mix(in srgb, var(--brand) 25%, transparent); background: var(--accent-soft); color: var(--accent-text); }
+.notice.success { border: 1px solid color-mix(in srgb, var(--success) 30%, transparent); background: var(--success-soft); color: var(--success); }
 .notice.error { border: 1px solid var(--error-border); background: var(--error-bg); color: var(--error-text); }
 
 @media (min-width: 640px) {

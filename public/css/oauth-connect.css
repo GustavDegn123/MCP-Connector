@@ -19,10 +19,10 @@
   padding: 18px;
   border: 1px solid var(--border);
   border-radius: 14px;
-  background: #fff;
+  background: var(--card);
 }
 .card[hidden] { display: none; }
-.card.connected { border-color: color-mix(in srgb, var(--brand) 40%, transparent); background: var(--brand-soft); }
+.card.connected { border-color: color-mix(in srgb, var(--success) 40%, transparent); background: var(--success-soft); }
 
 .card-head {
   display: flex;
@@ -38,7 +38,7 @@
   height: 38px;
   border: 1px solid rgba(15, 23, 42, 0.08);
   border-radius: 10px;
-  background: #fff;
+  background: var(--card);
   color: #181717;
 }
 
@@ -46,7 +46,7 @@
   margin: 0;
   color: var(--text);
   font-size: 16px;
-  font-weight: 700;
+  font-weight: 600;
 }
 .status {
   margin-left: auto;
@@ -71,13 +71,13 @@
   padding: 0 16px;
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: #fff;
+  background: var(--card);
   color: var(--text);
-  font-weight: 700;
+  font-weight: 600;
   text-decoration: none;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
-.connect:hover { border-color: var(--accent); box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06); }
+.connect:hover { border-color: var(--accent); box-shadow: none; }
 .connect:focus-visible, .continue:focus-visible {
   outline: 3px solid var(--accent-soft);
   outline-offset: 3px;
@@ -99,16 +99,16 @@
   height: 48px;
   border: 0;
   border-radius: 12px;
-  background: var(--accent);
-  color: #fff;
+  background: var(--action);
+  color: var(--on-action);
   font: inherit;
   font-size: 16px;
-  font-weight: 700;
+  font-weight: 600;
   text-decoration: none;
   transition: background 0.2s ease, opacity 0.2s ease;
 }
-.continue:hover { background: var(--accent-hover); }
-.continue:active { background: var(--brand-active); }
+.continue:hover { background: var(--action-hover); }
+.continue:active { background: var(--action-active); }
 .continue[aria-disabled="true"] { opacity: 0.45; pointer-events: none; }
 
 .hint { margin: 0; font-size: 13px; text-align: center; }

@@ -19,7 +19,7 @@ input#code {
   padding: 0 14px;
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: #fff;
+  background: var(--card);
   color: var(--text);
   font: inherit;
   font-size: 16px;
@@ -39,15 +39,15 @@ button {
   margin-top: 14px;
   border: 0;
   border-radius: 10px;
-  background: var(--accent);
-  color: #fff;
+  background: var(--action);
+  color: var(--on-action);
   font: inherit;
-  font-weight: 700;
+  font-weight: 500;
   cursor: pointer;
   transition: background 0.2s ease, opacity 0.2s ease;
 }
-button:hover { background: var(--accent-hover); }
-button:not(:disabled):active { background: var(--brand-active); }
+button:hover { background: var(--action-hover); }
+button:not(:disabled):active { background: var(--action-active); }
 button:disabled { opacity: 0.55; cursor: default; }
 button:focus-visible {
   outline: 3px solid var(--accent-soft);

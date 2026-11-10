@@ -5,104 +5,28 @@
 /* Princippet er "less is more": neutrale flader, tynde borders, næsten ingen skygger og dæmpede farver.
    Sidebar og header følger temaet; sidebaren er kun en anelse mørkere end indholdet. */
 :root[data-theme] {
-  --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  /* Farver og skrift kommer fra designsystemet i common.css; her er kun layoutets egne mål og roller. */
   --nav-w: 260px;
   --nav-rail-w: 56px;
-  --accent-blue: #3b6fd8;
-  --primary: var(--accent-blue);
-  --success: #3f8f6b;
-  --warning: #b7791f;
-  --danger: #c24141;
   --nav-bg: var(--sidebar);
   --nav-accent: var(--org-primary, var(--accent-blue));
-  /* Primærknapper (send, handlinger): dæmpet grafit, medmindre orgen har sin egen primærfarve. */
-  --action: var(--org-primary, #2f3237);
-  --on-action: #ffffff;
   --header-bg: var(--bg);
   --header-text: var(--text);
   --header-border: var(--border);
+  --user-bubble: var(--hover);
   --bubble-user: var(--user-bubble);
   --on-bubble-user: var(--text);
-}
-
-/* Lyst tema */
-:root[data-theme="light"] {
-  --bg: #fafafa;
-  --sidebar: #f4f4f5;
-  --border: rgba(0, 0, 0, 0.08);
-  --text: #27282c;
-  --muted: #6b6d74;
-  --faint: #9b9da4;
-  --nav-label: #45474d;
-  --accent: var(--accent-blue);
-  --accent-text: #2f5bb5;
-  --accent-soft: rgba(59, 111, 216, 0.08);
-  --link: #2f5bb5;
-  --user-bubble: #efeff1;
   --bubble-ai: transparent;
   --bubble-shadow: none;
-  --card: #ffffff;
-  --card-border: rgba(0, 0, 0, 0.08);
-  --card-shadow: none;
-  --card-shadow-hover: none;
-  --menu-shadow: 0 8px 24px -10px rgba(0, 0, 0, 0.14);
-  --composer-bg: #ffffff;
-  --chip-bg: #ffffff;
-  --chip-border-hover: rgba(0, 0, 0, 0.16);
-  --hover: rgba(0, 0, 0, 0.035);
-  --active: rgba(0, 0, 0, 0.06);
-  --code-bg: #f1f1f3;
-  --table-head: #f6f6f7;
-  --danger-text: #a83232;
-  --focus-ring: rgba(59, 111, 216, 0.45);
-  --scroll-thumb: rgba(0, 0, 0, 0.1);
-  --scroll-thumb-hover: rgba(0, 0, 0, 0.2);
-}
-/* Mørkt tema: tekst er dæmpet hvid, ikke ren hvid; borders er næsten usynlige. */
-:root[data-theme="dark"] {
-  --bg: #1c1d20;
-  --sidebar: #18191b;
-  --border: rgba(255, 255, 255, 0.08);
-  --text: #e6e6e6;
-  --muted: #9a9ca3;
-  --faint: #6c6e75;
-  --nav-label: #c4c5c9;
-  --header-border: rgba(255, 255, 255, 0.08);
-  --accent: #7ea2e6;
-  --accent-text: #9db7ec;
-  --accent-soft: rgba(126, 162, 230, 0.1);
-  --link: #9db7ec;
-  --success: #6cbf98;
-  --warning: #d9a548;
-  --danger: #e07070;
-  --action: var(--org-primary, #4a4d55);
-  --user-bubble: #2a2b2f;
-  --bubble-ai: transparent;
-  --bubble-shadow: none;
-  --card: #222326;
-  --card-border: rgba(255, 255, 255, 0.08);
-  --card-shadow: none;
-  --card-shadow-hover: none;
-  --menu-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.6);
-  --composer-bg: #222326;
-  --chip-bg: transparent;
-  --chip-border-hover: rgba(255, 255, 255, 0.16);
-  --hover: rgba(255, 255, 255, 0.04);
-  --active: rgba(255, 255, 255, 0.07);
-  --code-bg: #18191b;
-  --table-bg: #222326;
-  --table-head: #26272a;
-  --danger-text: #f0a0a0;
-  --focus-ring: rgba(157, 183, 236, 0.5);
-  --scroll-thumb: rgba(255, 255, 255, 0.08);
-  --scroll-thumb-hover: rgba(255, 255, 255, 0.16);
+  --composer-bg: var(--card);
+  --chip-bg: var(--card);
+  --chip-border-hover: var(--hairline-strong);
 }
 
 body { font-size: 13px; line-height: 1.5; }
 :focus-visible { outline-color: var(--focus-ring); }
 
-.app { display: flex; height: 100dvh; overflow: hidden; }
+.app { display: flex; height: calc(100dvh / var(--page-zoom, 1)); overflow: hidden; }
 .workspace { flex: 1; min-width: 0; display: flex; }
 .module { flex: 1; min-width: 0; display: flex; }
 /* Modulskift: det nye modul toner ind (backwards, så der ikke står en transform tilbage efter animationen). */
@@ -180,7 +104,7 @@ main, .artifact-body { scrollbar-width: thin; scrollbar-color: var(--scroll-thum
   font-size: 12.5px;
   font-weight: 500;
 }
-.brand-mark.has-logo { width: auto; max-width: 104px; padding: 4px 6px; border-radius: 6px; background: #1f2023; }
+.brand-mark.has-logo { width: auto; max-width: 104px; padding: 4px 6px; border-radius: 6px; background: #1d1f24; }
 .brand-mark img { display: block; width: auto; max-width: 100%; height: 20px; object-fit: contain; }
 
 .nav-label {
@@ -401,8 +325,8 @@ main, .artifact-body { scrollbar-width: thin; scrollbar-color: var(--scroll-thum
 .connection > span:not(.connection-dot):not(.connector-logo) { flex: 1; min-width: 0; }
 .connection strong { display: block; font-weight: 500; }
 .connection small { display: block; overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-.connection-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: #ef4444; }
-.connection-dot.on { background: #4ade80; }
+.connection-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--danger); }
+.connection-dot.on { background: var(--success); }
 /* Små neutrale knapper i forbindelseslisten. */
 .connect-link {
   flex: none;

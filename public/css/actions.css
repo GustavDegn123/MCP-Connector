@@ -6,19 +6,17 @@
 .agents-page { padding: 22px 32px 48px; container-type: inline-size; }
 .agents-page > * { max-width: 920px; margin-left: auto; margin-right: auto; }
 
-/* Kategoriernes farver: baggrund til ikonet og farve på ikon og tal. Lilla findes ikke i platformens tokens. */
+/* Kategoriernes farver fra designsystemet (common.css): baggrund til ikonet og farve på ikon og tal. Lilla er modulets egen. */
 .module-actions {
-  --tone-warning-bg: rgba(183, 121, 31, 0.1);
-  --tone-success-bg: rgba(63, 143, 107, 0.1);
-  --tone-purple: #534ab7;
-  --tone-purple-bg: #eeedfe;
-  --hairline: 0.5px solid var(--card-border);
+  --tone-warning-bg: var(--warning-soft);
+  --tone-success-bg: var(--success-soft);
+  --tone-purple: #5b51c2;
+  --tone-purple-bg: rgba(91, 81, 194, 0.1);
+  --agents-line: 0.5px solid var(--hairline);
 }
 :root[data-theme="dark"] .module-actions {
-  --tone-warning-bg: rgba(217, 165, 72, 0.12);
-  --tone-success-bg: rgba(108, 191, 152, 0.12);
-  --tone-purple: #a9a2f0;
-  --tone-purple-bg: rgba(83, 74, 183, 0.22);
+  --tone-purple: #aaa3f2;
+  --tone-purple-bg: rgba(170, 163, 242, 0.14);
 }
 
 /* ---------- Header ---------- */
@@ -31,7 +29,7 @@
 
 /* ---------- Tal ---------- */
 .agents-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 22px; }
-.agents-stat { display: grid; gap: 4px; padding: 12px 14px; border: var(--hairline); border-radius: 8px; background: var(--card); }
+.agents-stat { display: grid; gap: 4px; padding: 12px 14px; border: var(--agents-line); border-radius: 8px; background: var(--card); }
 .agents-stat.skeleton-card { gap: 10px; }
 .agents-stat-label { color: var(--muted); font-size: 12px; }
 .agents-stat-value { color: var(--text); font-size: 22px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
@@ -42,7 +40,7 @@
 
 /* ---------- Kategorier ---------- */
 .agents-queue { display: grid; gap: 10px; }
-.agents-category { min-width: 0; border: var(--hairline); border-radius: 10px; background: var(--card); }
+.agents-category { min-width: 0; border: var(--agents-line); border-radius: 10px; background: var(--card); }
 .agents-category.skeleton-card { padding: 14px 16px; }
 .agents-category-head { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; border: 0; border-radius: 10px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .agents-category-icon { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--hover); color: var(--muted); }
@@ -64,13 +62,13 @@
 .agents-category-panel { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.24s ease; }
 .agents-category.open .agents-category-panel { grid-template-rows: 1fr; }
 .agents-category-inner { min-height: 0; overflow: hidden; }
-.agents-category.open .agents-category-inner { border-top: var(--hairline); }
+.agents-category.open .agents-category-inner { border-top: var(--agents-line); }
 .agents-empty { margin: 0; padding: 16px; color: var(--faint); font-size: 12.5px; }
 
 /* ---------- Mails i køen ---------- */
 .agents-tasks, .agents-feed { margin: 0; padding: 0; list-style: none; }
 .agents-task { overflow: hidden; transition: height 0.2s ease, opacity 0.2s ease; }
-.agents-task + .agents-task { border-top: var(--hairline); }
+.agents-task + .agents-task { border-top: var(--agents-line); }
 .agents-task.leaving { height: 0 !important; opacity: 0; }
 .agents-task-row { display: flex; align-items: center; gap: 8px; padding-right: 12px; }
 .agents-task-open { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; padding: 12px 4px 12px 16px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -85,7 +83,7 @@
 .agents-estimate-note { color: var(--warning); font-weight: 500; }
 .task-time { flex: none; color: var(--faint); font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .agents-task-quick { display: flex; flex: none; gap: 4px; }
-.agents-quick { display: grid; place-items: center; width: 28px; height: 28px; border: var(--hairline); border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+.agents-quick { display: grid; place-items: center; width: 28px; height: 28px; border: var(--agents-line); border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
 .agents-quick svg { width: 14px; height: 14px; }
 .agents-task.open .agents-task-row { background: var(--hover); }
 
@@ -94,8 +92,8 @@
 .agents-task-detail[hidden] { display: none; }
 .agents-task-context { margin: 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .agents-task-context a { color: var(--link, var(--accent-text)); text-decoration: none; }
-.agents-mail { display: grid; gap: 10px; padding: 14px 16px; border: var(--hairline); border-radius: 8px; background: var(--card); }
-.agents-mail-fields { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; padding-bottom: 10px; border-bottom: var(--hairline); font-size: 12.5px; }
+.agents-mail { display: grid; gap: 10px; padding: 14px 16px; border: var(--agents-line); border-radius: 8px; background: var(--card); }
+.agents-mail-fields { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; padding-bottom: 10px; border-bottom: var(--agents-line); font-size: 12.5px; }
 .agents-mail-fields dt { color: var(--faint); }
 .agents-mail-fields dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
 .agents-mail-body { max-height: 360px; margin: 0; overflow: auto; color: var(--text); font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -126,7 +124,7 @@
 
 /* ---------- Statusopdateringer ---------- */
 .agents-feed-row { display: flex; align-items: flex-start; gap: 12px; padding: 12px 16px; }
-.agents-feed-row + .agents-feed-row { border-top: var(--hairline); }
+.agents-feed-row + .agents-feed-row { border-top: var(--agents-line); }
 .agents-feed-dot { flex: none; width: 8px; height: 8px; margin-top: 5px; border-radius: 50%; }
 .agents-feed-dot.ok { background: var(--success); }
 .agents-feed-dot.lost { background: var(--danger); }
@@ -136,24 +134,24 @@
 .agents-feed-link { justify-self: start; color: var(--link, var(--accent-text)); font-size: 12px; text-decoration: none; }
 
 /* ---------- Indstillinger: panel fra højre ---------- */
-.agents-settings { position: fixed; inset: 0 0 0 auto; width: min(440px, 100vw); max-width: 100vw; height: 100%; max-height: 100%; margin: 0; padding: 0; border: 0; border-left: var(--hairline); background: var(--bg); color: var(--text); }
+.agents-settings { position: fixed; inset: 0 0 0 auto; width: min(440px, 100vw); max-width: 100vw; height: 100%; max-height: 100%; margin: 0; padding: 0; border: 0; border-left: var(--agents-line); background: var(--bg); color: var(--text); }
 .agents-settings[open] { display: flex; flex-direction: column; animation: agents-slide-in 0.22s ease; }
 .agents-settings::backdrop { background: var(--overlay); }
 @keyframes agents-slide-in { from { transform: translateX(24px); opacity: 0; } }
-.agents-settings-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: var(--hairline); }
+.agents-settings-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: var(--agents-line); }
 .agents-settings-head h3 { margin: 0; font-size: 15px; font-weight: 500; }
 .agents-settings-body { flex: 1; overflow: auto; padding: 18px 20px 24px; }
 .agents-settings-body > .skeleton-card + .skeleton-card { margin-top: 10px; }
 .agents-settings-form { display: grid; gap: 22px; }
 .agents-settings-group { display: grid; gap: 10px; }
 .agents-settings-group h4 { margin: 0; color: var(--muted); font-size: 12px; font-weight: 500; }
-.agents-settings-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px; border: var(--hairline); border-radius: 8px; background: var(--card); }
+.agents-settings-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px; border: var(--agents-line); border-radius: 8px; background: var(--card); }
 .agents-settings-status-head { display: flex; flex-basis: 100%; align-items: center; justify-content: space-between; font-size: 13px; }
 .agents-settings-last { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 12px; }
 .agents-settings-last.error { color: var(--danger-text); }
-.agents-toggles, .agents-choices { display: grid; border: var(--hairline); border-radius: 8px; background: var(--card); }
+.agents-toggles, .agents-choices { display: grid; border: var(--agents-line); border-radius: 8px; background: var(--card); }
 .agents-toggle, .agents-choice { display: flex; align-items: center; gap: 12px; padding: 11px 14px; cursor: pointer; }
-.agents-toggle + .agents-toggle, .agents-choice + .agents-choice { border-top: var(--hairline); }
+.agents-toggle + .agents-toggle, .agents-choice + .agents-choice { border-top: var(--agents-line); }
 .agents-toggle-text { display: grid; flex: 1; gap: 1px; }
 .agents-toggle-text strong { font-size: 13px; font-weight: 500; }
 .agents-toggle-text small { color: var(--muted); font-size: 12px; }
