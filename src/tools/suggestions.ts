@@ -10,6 +10,7 @@ export const SUGGESTIONS: Record<PersonalConnector | "sql" | "cross", string[]> 
   economic: ["Hvilke fakturaer er forfaldne?", "Hvem er vores største kunder i år?"],
   dinero: ["Vis saldobalancen for i år", "Hvilke fakturaer er forfaldne i Dinero?"],
   eregnskab: ["Hvilke aftaler er i gang i e-Regnskab?", "Hvor mange tilbud har vi vundet i år?"],
+  ordrestyring: ["Giv mig et overblik over vores sager i Ordrestyring", "Hvilke fakturaer er forfaldne i Ordrestyring?"],
   sql: ["Hvilke tabeller er der i databasen?"],
   cross: ["Find alt vi har om vores største kunde", "Hvilke kunder har forfaldne fakturaer, og hvad har vi skrevet med dem?"],
 };
@@ -42,6 +43,7 @@ async function connectorState(userId: string): Promise<{ connected: SuggestionCo
     economic: status.economic.connected,
     dinero: status.dinero.connected,
     eregnskab: status.eregnskab.connected,
+    ordrestyring: status.ordrestyring.connected,
   };
   const active: SuggestionConnector[] = enabled.filter((c) => connected[c]);
   if (status.sql.personal || status.sql.shared) active.push("sql");
@@ -50,7 +52,7 @@ async function connectorState(userId: string): Promise<{ connected: SuggestionCo
 
 // Forretningssystemerne først, så forslagene matcher det, platformen typisk bruges til; Google efter Microsoft,
 // så to næsten ens kalenderforslag ikke fylder, når begge er slået til.
-const PRIORITY: string[] = ["economic", "dinero", "eregnskab", "outlook", "sql", "slack", "google"];
+const PRIORITY: string[] = ["economic", "dinero", "eregnskab", "ordrestyring", "outlook", "sql", "slack", "google"];
 
 // Ét forslag fra hver connector på skift (i prioriteret rækkefølge) og et spørgsmål på tværs ved flere systemer.
 export function pickSuggestions(connectors: string[]): SuggestedQuestion[] {
