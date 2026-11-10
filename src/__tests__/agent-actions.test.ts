@@ -13,6 +13,9 @@ const fake = vi.hoisted(() => ({
   mailboxes: [] as { orgId: string; userId: string }[],
   messages: new Map<string, ReceivedMessage[]>(),
   assessment: "",
+  threadAssessment: "",
+  // Claudes klassificering af svar ("Re: …"); standard er lead.
+  replyClassification: "lead",
   sendFails: false,
 }));
 
@@ -58,8 +61,10 @@ const client = vi.hoisted(() => ({
     create: async ({ messages }: { messages: { content: string }[] }) => {
       const prompt = messages[0]!.content;
       let text = '{"classification": "lead", "confidence": 0.95, "reason": "Vil have nyt tag"}';
+      if (prompt.includes("Klassificér denne indkommende email") && prompt.includes("Emne: Re:")) text = JSON.stringify({ classification: fake.replyClassification, confidence: 0.9, reason: "Svar" });
       if (prompt.includes("Udtræk strukturerede data")) text = JSON.stringify(LEAD);
       if (prompt.includes("Vurdér, om henvendelsen")) text = fake.assessment;
+      if (prompt.includes("Samtalen indtil nu")) text = fake.threadAssessment;
       return { model: "fake", usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: "text", text }] };
     },
   },
@@ -69,7 +74,7 @@ vi.mock("../lib/anthropic.js", () => ({ anthropic: () => client }));
 const { scanAllInboxes } = await import("../jobs/inbox-scan.js");
 const { allocateLines } = await import("../jobs/process-lead.js");
 const { listAgentActions } = await import("../db/agent-actions.js");
-const { agentActionViews, approveAgentAction, rejectAgentActionById, AgentActionError } = await import("../connectors/inbox/agent-actions.js");
+const { agentActionViews, approveAgentAction, editAgentActionDraft, rejectAgentActionById, AgentActionError } = await import("../connectors/inbox/agent-actions.js");
 const { getQuoteWithItems } = await import("../db/quotes.js");
 const { getProject } = await import("../db/projects.js");
 const { getInboxItem } = await import("../db/inbox.js");
@@ -133,6 +138,7 @@ beforeEach(() => {
   fake.mailboxes = [{ orgId: ORG_A, userId: MAILBOX }];
   fake.messages = new Map();
   fake.sendFails = false;
+  fake.replyClassification = "lead";
   // BBR-opslaget i berigelsen må ikke gå på nettet.
   vi.stubGlobal("fetch", async () => {
     throw new Error("intet net i tests");
@@ -218,6 +224,175 @@ describe("lead der mangler information", () => {
     const [stored] = await listAgentActions(ORG_A);
     expect(stored).toMatchObject({ status: "rejected", rejectedBy: APPROVER.email, rejectedReason: "Ringer selv til kunden" });
     await expect(approveAgentAction(APPROVER, ORG_A, action.id)).rejects.toBeInstanceOf(AgentActionError);
+  });
+});
+
+describe("svar i en tråd med en henvendelse", () => {
+  // Kundens svar på agentens spørgsmål (samme afsender som henvendelsen).
+  const reply = (id: string, body: string): ReceivedMessage =>
+    ({ id, fromName: "Mette Jensen", fromEmail: "mette@example.dk", subject: "Re: Tilbud på nyt tag", body, receivedAt: new Date().toISOString() }) as ReceivedMessage;
+
+  const LEAD_DATA = { ...LEAD, address: "Nøjsomhedsvej 9, 4. th.", project_type: "maling og gulvslibning", description: "maling og gulvslibning", area_m2: 80 };
+  const COMPLETE = JSON.stringify({
+    kind: "complete",
+    missing: [],
+    reply: null,
+    lead: LEAD_DATA,
+    project_type: "maling og gulvslibning",
+    quantity: 80,
+    line_items: [
+      { description: "Maling af vægge og lofter, 2 gange", share: 0.6 },
+      { description: "Slibning og lakering af gulve", share: 0.4 },
+    ],
+    estimated_total: 52_000,
+    lost_reason: null,
+  });
+
+  // Henvendelsen får et svar, der beder om mere; brugeren godkender det, og kunden svarer.
+  async function answeredThread(answer: string, { approve = true } = {}) {
+    const { action: first } = await scanOne(INSUFFICIENT);
+    if (approve) await approveAgentAction(APPROVER, ORG_A, first.id);
+    fake.threadAssessment = answer;
+    fake.messages.set(MAILBOX, [incoming(), reply("msg-2", "Nøjsomhedsvej 9, 4. th. Maling og gulvslibning. Området er 80 kvm.")]);
+    const summary = await scanAllInboxes();
+    const answerItem = fake.db.rows("inbox_items").find((r) => r.outlook_message_id === "msg-2")!;
+    const pending = await listAgentActions(ORG_A, { status: "pending_approval" });
+    return { first, summary, answerItem, pending };
+  }
+
+  it("bliver til et tilbud med Claudes prisskøn, når svaret har oplysningerne og der ingen prisregel er", async () => {
+    const { first, summary, answerItem, pending } = await answeredThread(COMPLETE);
+    expect(summary).toMatchObject({ scanned: 1, quotes_drafted: 1 });
+    expect(pending).toHaveLength(1);
+    const quote = pending[0]!;
+    expect(quote).toMatchObject({
+      actionType: "quote_send",
+      inboxItemId: answerItem.id,
+      relatedIds: { lead_id: first.inboxItemId, previous_action_id: first.id },
+      draft: { to: "mette@example.dk", subject: "Tilbud: Maling og gulvslibning, Nøjsomhedsvej 9, 4. th.", totalExclVat: 52_000, priceSource: "ai_estimate", attachment: expect.stringMatching(/\.pdf$/) },
+    });
+    // Ét kunde- og sagsforløb: sagen har oplysningerne fra hele tråden, og den oprindelige henvendelse er koblet til den.
+    const project = await getProject(ORG_A, quote.relatedIds.project_id!);
+    expect(project).toMatchObject({ address: "Nøjsomhedsvej 9, 4. th.", squareMeters: 80 });
+    expect(fake.db.rows("construction.customers")).toHaveLength(1);
+    expect((await getInboxItem(ORG_A, first.inboxItemId!))?.projectId).toBe(project!.id);
+    const items = (await getQuoteWithItems(ORG_A, quote.relatedIds.quote_id!))!.items;
+    expect(items.map((i) => i.fixedPrice)).toEqual([31_200, 20_800]);
+  });
+
+  it("brugeren retter prisen i køen: tilbudslinjerne og tilbudssummen følger med, og mailen sendes med agentens emne", async () => {
+    const { pending } = await answeredThread(COMPLETE);
+    const quote = pending[0]!;
+    const view = await editAgentActionDraft(ORG_A, quote.id, { body: quote.draft.body, totalExclVat: 47_500 });
+    expect(view.mail).toMatchObject({ totalExclVat: 47_500, priceSource: "user" });
+    expect(view.mail.body).toContain("Tilbudssum: 47.500 kr. ekskl. moms");
+    expect(view.quote?.totalExclVat).toBe(47_500);
+    expect((await getQuoteWithItems(ORG_A, quote.relatedIds.quote_id!))!.items.map((i) => i.fixedPrice)).toEqual([28_500, 19_000]);
+
+    fake.sent = [];
+    await approveAgentAction(APPROVER, ORG_A, quote.id);
+    expect(fake.sent).toMatchObject([{ args: { to: ["mette@example.dk"], subject: "Tilbud: Maling og gulvslibning, Nøjsomhedsvej 9, 4. th." }, attachments: [{ contentType: "application/pdf" }] }]);
+    expect(fake.sent[0]!.args.body).toContain("47.500");
+  });
+
+  it("bruger prisreglen, når opgavetypen har en", async () => {
+    const { pending } = await answeredThread(JSON.stringify({ ...JSON.parse(COMPLETE), project_type: "tagudskiftning", quantity: 140, lead: { ...LEAD_DATA, project_type: "tagudskiftning", area_m2: 140 } }));
+    expect(pending[0]!.draft.priceSource).toBe("calculated");
+    expect(pending[0]!.draft.totalExclVat).toBeGreaterThan(0);
+    expect(pending[0]!.draft.totalExclVat).not.toBe(52_000);
+  });
+
+  it("beder om det, der stadig mangler, i samme tråd", async () => {
+    const partial = JSON.stringify({ kind: "partial", missing: ["Størrelsen i m²"], reply: "Kære Mette,\n\nTak. Hvor mange m² er det?\n\nMed venlig hilsen\nTømrerfirmaet A", lead: LEAD_DATA });
+    const { first, answerItem, pending } = await answeredThread(partial);
+    expect(pending).toMatchObject([{ actionType: "reply_draft", inboxItemId: answerItem.id, relatedIds: { lead_id: first.inboxItemId, previous_action_id: first.id }, draft: { missing: ["Størrelsen i m²"], subject: "Re: Tilbud på nyt tag" } }]);
+    expect(fake.db.rows("construction.projects")).toHaveLength(0);
+  });
+
+  it("svarer på et spørgsmål og lukker henvendelsen, når kunden ikke er interesseret", async () => {
+    const question = JSON.stringify({ kind: "question", reply: "Kære Mette,\n\nJa, vi kan starte i uge 48.\n\nMed venlig hilsen\nTømrerfirmaet A", lead: LEAD_DATA });
+    expect((await answeredThread(question)).pending).toMatchObject([{ actionType: "reply_to_question", draft: { responseType: "question" } }]);
+
+    fake.db = new FakeDatabase();
+    fake.db.seed("organizations", [{ id: ORG_A, name: "Tømrerfirmaet A", theme: {} }]);
+    const { answerItem, pending } = await answeredThread(JSON.stringify({ kind: "declined", lead: LEAD_DATA, lost_reason: "Har valgt en anden" }));
+    expect(pending).toHaveLength(0);
+    const [status] = await listAgentActions(ORG_A, { status: "approved" }).then((all) => all.filter((a) => a.actionType === "status_update"));
+    expect(status!.draft.body).toContain("Har valgt en anden");
+    expect(answerItem.processed).toBe(true);
+  });
+
+  it("genkender svaret, også når Claude ser det som et kundesvar på et tilbud, der ikke findes (\"Re: Tilbud\")", async () => {
+    fake.replyClassification = "quote_response";
+    const { first, answerItem, pending } = await answeredThread(COMPLETE);
+    expect(pending).toMatchObject([{ actionType: "quote_send", relatedIds: { lead_id: first.inboxItemId, previous_action_id: first.id } }]);
+    expect(answerItem).toMatchObject({ classification: "lead", processed: true });
+  });
+
+  it("tager et svar op, som en tidligere kørsel gemte uden at genkende tråden", async () => {
+    const { action: first } = await scanOne(INSUFFICIENT);
+    await approveAgentAction(APPROVER, ORG_A, first.id);
+    // Som før rettelsen: svaret er gemt som kundesvar uden tilbud og ligger ubehandlet.
+    const [orphan] = fake.db.seed("inbox_items", [
+      { org_id: ORG_A, outlook_message_id: "msg-old", classification: "quote_response", from_email: "mette@example.dk", from_name: "Mette Jensen", subject: "Re: Tilbud på nyt tag", body_preview: "Nøjsomhedsvej 9, 4. th. Maling og gulvslibning. 80 kvm.", received_at: new Date(Date.now() + 1000).toISOString(), processed: false, quote_id: null, parsed_data: null },
+    ]);
+    fake.threadAssessment = COMPLETE;
+    fake.messages.set(MAILBOX, [incoming()]);
+    const summary = await scanAllInboxes();
+    expect(summary).toMatchObject({ scanned: 0, quotes_drafted: 1 });
+    const pending = await listAgentActions(ORG_A, { status: "pending_approval" });
+    expect(pending).toMatchObject([{ actionType: "quote_send", inboxItemId: orphan!.id, relatedIds: { lead_id: first.inboxItemId } }]);
+    expect(fake.db.rows("inbox_items").find((r) => r.id === orphan!.id)).toMatchObject({ classification: "lead", processed: true });
+    // Næste kørsel laver ikke et tilbud til igen.
+    expect(await scanAllInboxes()).toMatchObject({ quotes_drafted: 0 });
+  });
+
+  it("behandler mailen som en ny henvendelse, når den ikke hører til tråden eller agentens svar ikke er sendt", async () => {
+    const unrelated = await answeredThread(JSON.stringify({ kind: "unrelated" }));
+    // Den nye mail får sit eget svar-udkast (fake.assessment er stadig "mangler information"), uden kobling til den første tråd.
+    expect(unrelated.pending).toMatchObject([{ actionType: "reply_draft", inboxItemId: unrelated.answerItem.id, relatedIds: { lead_id: unrelated.answerItem.id } }]);
+    expect(unrelated.pending[0]!.relatedIds.previous_action_id).toBeUndefined();
+
+    fake.db = new FakeDatabase();
+    fake.db.seed("organizations", [{ id: ORG_A, name: "Tømrerfirmaet A", theme: {} }]);
+    const unsent = await answeredThread(COMPLETE, { approve: false });
+    expect(unsent.pending.map((a) => a.relatedIds.previous_action_id)).toEqual([undefined, undefined]);
+  });
+});
+
+describe("agentindstillinger", () => {
+  // Ny database med organisationens indstillinger; prisreglen fra beforeEach seedes igen.
+  const settings = (agent_settings: unknown) => {
+    const rules = fake.db.rows("construction.pricing_rules");
+    fake.db = new FakeDatabase();
+    fake.db.seed("organizations", [
+      { id: ORG_A, name: "Tømrerfirmaet A", theme: {}, agent_settings },
+      { id: ORG_B, name: "Firma B", theme: {} },
+    ]);
+    fake.db.seed("construction.pricing_rules", rules);
+  };
+
+  it("bruger organisationens signatur i agentens mails", async () => {
+    settings({ signature: "Mvh.\nOle, Tømrerfirmaet A\n12 34 56 78" });
+    const { action } = await scanOne(INSUFFICIENT);
+    expect(action.draft.body.endsWith("Mvh.\nOle, Tømrerfirmaet A\n12 34 56 78")).toBe(true);
+    expect(action.draft.body).not.toContain("Med venlig hilsen");
+  });
+
+  it("forbereder intet fra nye henvendelser, når trinnet er slået fra; leadet venter ubehandlet", async () => {
+    settings({ tasks: { leads: false } });
+    const { summary, action } = await scanOne(SUFFICIENT);
+    expect(summary).toMatchObject({ leads: 1, quotes_drafted: 0, replies_drafted: 0 });
+    expect(action).toBeUndefined();
+    expect(fake.db.rows("inbox_items")[0]).toMatchObject({ classification: "lead", processed: false });
+  });
+
+  it("springer organisationer med manuel kørsel over i planlagte kørsler, men ikke ved Kør nu", async () => {
+    settings({ schedule: "manual" });
+    fake.assessment = SUFFICIENT;
+    fake.messages.set(MAILBOX, [incoming()]);
+    expect(await scanAllInboxes({ scheduled: true })).toMatchObject({ orgs: 0, scanned: 0 });
+    expect(await scanAllInboxes()).toMatchObject({ orgs: 1, scanned: 1, quotes_drafted: 1 });
   });
 });
 

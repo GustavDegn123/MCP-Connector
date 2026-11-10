@@ -3,11 +3,13 @@ import { OutlookNotConnectedError, refreshTokenIfNeeded } from "../connectors/mi
 import { listMessagesSince, type ReceivedMessage } from "../connectors/microsoft/mail.js";
 import { findQuoteForResponse, type QuoteResponse, quoteResponseSchema } from "../connectors/inbox/followups.js";
 import { amountFormat, type QuoteMailContext } from "../connectors/inbox/quote-email.js";
-import { getKnownMessageIds, INBOX_CLASSIFICATIONS, type InboxClassification, type InboxItem, insertInboxItem, leadSchema, type ParsedLead } from "../db/inbox.js";
+import { type AgentSchedule, type AgentSettings, DEFAULT_AGENT_SETTINGS, getAgentSettings } from "../db/agent-settings.js";
+import { getKnownMessageIds, reclassifyInboxItem, INBOX_CLASSIFICATIONS, type InboxClassification, type InboxItem, insertInboxItem, leadSchema, type ParsedLead } from "../db/inbox.js";
 import { listOutlookMailboxes } from "../db/supabase.js";
 import { createSyncJob, getLatestSyncJob, updateSyncJob } from "../db/sync.js";
 import { errorMessage, logWarning } from "../lib/log.js";
 import { type AgentContext, askForJson, type EmailInput, isReply } from "./agent-common.js";
+import { assessThreadReply, findAwaitingThreads, handleThreadReply, type LeadThread, type ReplyAssessment, unhandledThreadReplies } from "./lead-thread.js";
 import { processLead } from "./process-lead.js";
 import { handleQuoteResponse, runFollowups, runPaymentReminders } from "./sales-pipeline.js";
 
@@ -18,6 +20,7 @@ export { type AgentContext, askForJson, type EmailInput, isReply } from "./agent
 // 1. Scanner Outlook-indbakkerne for nye mails, klassificerer dem med Claude og udtrækker detaljerne fra kundehenvendelser (leads).
 //    Kundesvar kobles til det nyeste sendte tilbud fra samme email (også svar-emner som "Re: Tilbud …") og klassificeres igen.
 // 2. Nye leads: processLead (jobs/process-lead.ts) skriver et svar, der beder om mere, eller opretter kunde, sag og tilbud.
+//    Svarer kunden på agentens spørgsmål (jobs/lead-thread.ts), vurderes svaret ud fra hele tråden i stedet.
 // 3. Kundesvar: accept og afslag ændrer status; spørgsmål og forhandling får et svar-udkast (jobs/sales-pipeline.ts).
 // 4-5. Kun ved fuld kørsel (morgenkørslen og "Kør nu"): opfølgning på ubesvarede tilbud og betalingspåmindelser.
 // Alt, der skal sendes til en kunde, gemmes som en agent-handling, der venter på godkendelse (db/agent-actions.ts).
@@ -38,6 +41,22 @@ export interface ScanOptions {
   // Trin 4 og 5 (opfølgning og betalingspåmindelser) køres med.
   full?: boolean;
   now?: Date;
+  // Planlagt kørsel (scheduleren eller /api/agents/scan-inbox): organisationens kørselsplan afgør, om den køres med.
+  scheduled?: boolean;
+}
+
+// Fejler opslaget, kører agenten med standarden, så en fejl i indstillingerne aldrig stopper pipelinen.
+function settingsOrDefault(orgId: string): Promise<AgentSettings> {
+  return getAgentSettings(orgId).catch((err: unknown) => {
+    logWarning(`[Salgsagent] Indstillinger for org ${orgId} kunne ikke hentes; standarden bruges`, err);
+    return DEFAULT_AGENT_SETTINGS;
+  });
+}
+
+// Kører den planlagte kørsel for en organisation med denne plan? Den fulde morgenkørsel kører for alle undtagen "manual".
+export function scheduledFor(schedule: AgentSchedule, full: boolean): boolean {
+  if (schedule === "manual") return false;
+  return full || schedule === "three_daily";
 }
 
 export interface InboxScanSummary {
@@ -164,6 +183,26 @@ interface Stored {
   email: EmailInput;
   // Kun kundesvar: Claudes klassificering af svaret (null uden et koblet tilbud, eller hvis den fejlede).
   response: QuoteResponse | null;
+  // Kun svar i en tråd med en henvendelse: tråden og Claudes vurdering af svaret (null, hvis vurderingen fejlede).
+  thread?: { thread: LeadThread; assessment: ReplyAssessment | null };
+}
+
+// Tråde, der venter på kundens svar, hentes kun, når de skal bruges, og kun én gang pr. organisation og scanning.
+interface ThreadLookup {
+  get(email: string | null): Promise<LeadThread | null>;
+  all(): Promise<Map<string, LeadThread>>;
+}
+
+function threadLookup(orgId: string, enabled: boolean): ThreadLookup {
+  let threads: Promise<Map<string, LeadThread>> | null = null;
+  const all = () =>
+    (threads ??= enabled
+      ? findAwaitingThreads(orgId).catch((err: unknown) => {
+          logWarning(`[Salgsagent] Ventende tråde for org ${orgId} kunne ikke hentes`, err);
+          return new Map<string, LeadThread>();
+        })
+      : Promise.resolve(new Map<string, LeadThread>()));
+  return { all, get: async (email) => (email ? ((await all()).get(email.trim().toLowerCase()) ?? null) : null) };
 }
 
 // Et kundesvar kobles til det nyeste sendte tilbud fra samme email og klassificeres. Uden et tilbud eller ved fejl gemmes svaret
@@ -179,16 +218,29 @@ async function quoteResponseData(email: EmailInput, messageId: string, ctx: Agen
   }
 }
 
+// Claudes vurdering af et svar i en tråd; null, hvis mailen ikke hører til tråden. Fejler vurderingen, hører svaret stadig til
+// tråden, men venter som ubehandlet lead, så brugeren selv kan se det.
+async function threadAssessment(email: EmailInput, thread: LeadThread, mailId: string, ctx: AgentContext): Promise<NonNullable<Stored["thread"]> | null> {
+  try {
+    const assessment = await assessThreadReply(email, thread, ctx);
+    return assessment.kind === "unrelated" ? null : { thread, assessment };
+  } catch (err) {
+    logWarning(`[Salgsagent] Vurdering af svar ${mailId} i tråden med henvendelse ${thread.lead.id} fejlede`, err);
+    return { thread, assessment: null };
+  }
+}
+
 // Klassificerer og gemmer én mail; leads får også udtrukket deres detaljer. Fejler parsingen, gemmes mailen uden dem.
-// null: en samtidig scanning nåede at gemme den først.
-async function storeMessage(message: ReceivedMessage, ctx: AgentContext): Promise<Stored | null> {
+// Et svar i en tråd, der venter på kunden, gemmes som lead med de samlede oplysninger fra hele tråden; hører det ikke til tråden,
+// behandles mailen som alle andre. null: en samtidig scanning nåede at gemme den først.
+async function storeMessage(message: ReceivedMessage, ctx: AgentContext, threads: ThreadLookup): Promise<Stored | null> {
   const email: EmailInput = { fromName: message.fromName, fromEmail: message.fromEmail, subject: message.subject, body: message.body };
   let { classification } = await classifyEmail(email, ctx);
   let parsedData: ParsedLead | QuoteResponse | null = null;
   let quoteId: string | null = null;
   // Et svar ("Re: Tilbud …") fra en kunde med et sendt tilbud er et kundesvar, også hvis Claude har set det som en ny henvendelse,
   // fx fordi kunden stiller et spørgsmål. Ellers ville svaret blive en ny sag i stedet for at blive koblet til tilbuddet.
-  if (classification !== "quote_response" && classification !== "invoice" && isReply(email.subject)) {
+  if (classification === "quote_response" || (classification !== "invoice" && isReply(email.subject))) {
     const reply = await quoteResponseData(email, message.id, ctx);
     if (reply.quoteId) {
       classification = "quote_response";
@@ -196,17 +248,24 @@ async function storeMessage(message: ReceivedMessage, ctx: AgentContext): Promis
       parsedData = reply.response;
     }
   }
-  if (classification === "lead") {
+  // Uden et tilbud at koble til kan mailen være kundens svar på agentens spørgsmål i en tråd, også når Claude har set den som et
+  // kundesvar (fx "Re: Tilbud", fordi kunden bad om et tilbud). Hører den ikke til tråden, gemmes den som klassificeret.
+  let thread: Stored["thread"];
+  if (classification !== "invoice" && !quoteId) {
+    const waiting = await threads.get(email.fromEmail);
+    const assessed = waiting ? await threadAssessment(email, waiting, message.id, ctx) : null;
+    if (assessed) {
+      classification = "lead";
+      parsedData = assessed.assessment?.lead ?? null;
+      thread = assessed;
+    }
+  }
+  if (classification === "lead" && !thread) {
     try {
       parsedData = await parseLead(email, ctx);
     } catch (err) {
       logWarning(`[Salgsagent] Parsing af lead ${message.id} fejlede`, err);
     }
-  }
-  if (classification === "quote_response" && !quoteId) {
-    const { quoteId: matched, response } = await quoteResponseData(email, message.id, ctx);
-    quoteId = matched;
-    parsedData = response;
   }
   const item = await insertInboxItem(ctx.orgId, {
     outlookMessageId: message.id,
@@ -220,7 +279,7 @@ async function storeMessage(message: ReceivedMessage, ctx: AgentContext): Promis
     quoteId,
   });
   if (!item) return null;
-  return { item, email, response: classification === "quote_response" ? (parsedData as QuoteResponse | null) : null };
+  return { item, email, response: classification === "quote_response" ? (parsedData as QuoteResponse | null) : null, thread };
 }
 
 export type OrgScanResult = Omit<InboxScanSummary, "orgs">;
@@ -254,10 +313,13 @@ async function step<T>(label: string, run: () => Promise<T>): Promise<T | null> 
 }
 
 // Én organisations pipeline. Kaster aldrig; fejl i scanningen tælles og står i sync-jobbet.
-export async function scanOrganization(orgId: string, userIds: string[], { full = false, now = new Date() }: ScanOptions = {}): Promise<OrgScanResult> {
+// settings: organisationens agentindstillinger (hvilke trin, signaturen); hentes, hvis de ikke er givet.
+export async function scanOrganization(orgId: string, userIds: string[], { full = false, now = new Date() }: ScanOptions = {}, settings?: AgentSettings): Promise<OrgScanResult> {
   const result = emptyResult();
+  const { tasks, signature } = settings ?? (await settingsOrDefault(orgId));
   const errors: string[] = [];
   const stored: { ctx: AgentContext; entry: Stored }[] = [];
+  const threads = threadLookup(orgId, tasks.leads);
   let jobId: string | null = null;
   try {
     const last = await getLatestSyncJob(orgId, CONNECTOR, ENTITY, "completed");
@@ -265,7 +327,7 @@ export async function scanOrganization(orgId: string, userIds: string[], { full 
     jobId = await createSyncJob(orgId, CONNECTOR, ENTITY);
 
     for (const userId of userIds) {
-      const ctx = { orgId, userId };
+      const ctx = { orgId, userId, signature };
       let messages: ReceivedMessage[];
       try {
         messages = await listMessagesSince(await refreshTokenIfNeeded(userId), since, MAX_MESSAGES);
@@ -278,7 +340,7 @@ export async function scanOrganization(orgId: string, userIds: string[], { full 
       const known = await getKnownMessageIds(messages.map((m) => m.id));
       for (const message of messages.filter((m) => !known.has(m.id))) {
         try {
-          const entry = await storeMessage(message, ctx);
+          const entry = await storeMessage(message, ctx, threads);
           if (!entry) continue;
           stored.push({ ctx, entry });
           result.scanned++;
@@ -294,9 +356,31 @@ export async function scanOrganization(orgId: string, userIds: string[], { full 
   }
   log(`Org ${orgId} trin 1: ${result.scanned} nye mails, ${result.leads} leads, ${result.quote_responses} kundesvar, ${result.failed} fejl`);
 
-  // Trin 2: nye leads. Fejler behandlingen, forbliver leadet ubehandlet, så brugeren kan oprette tilbuddet fra chatten.
-  for (const { ctx, entry } of stored.filter((s) => s.entry.item.classification === "lead" && s.entry.item.parsedData)) {
-    const outcome = await step(`Behandling af lead ${entry.item.id}`, () => processLead(entry.item, entry.email, ctx));
+  // Svar i ventende tråde, som en tidligere scanning gemte uden at genkende tråden, tages med i trin 2.
+  if (tasks.leads && userIds.length) {
+    const replies = await unhandledThreadReplies(orgId, await threads.all(), new Set(stored.map((s) => s.entry.item.id))).catch((err: unknown) => {
+      logWarning(`[Salgsagent] Ubehandlede svar i tråde for org ${orgId} kunne ikke hentes`, err);
+      return [];
+    });
+    for (const { item, thread } of replies) {
+      const mailbox = thread.anchor.mailboxUser && userIds.includes(thread.anchor.mailboxUser) ? thread.anchor.mailboxUser : userIds[0]!;
+      const ctx = { orgId, userId: mailbox, signature };
+      const email: EmailInput = { fromName: item.fromName, fromEmail: item.fromEmail, subject: item.subject, body: item.bodyPreview ?? "" };
+      // Hører svaret ikke til tråden, eller fejler vurderingen, bliver det liggende som kundesvar.
+      const assessed = await threadAssessment(email, thread, item.id, ctx);
+      if (!assessed?.assessment) continue;
+      const updated = await step(`Svar ${item.id} i tråd`, () => reclassifyInboxItem(orgId, item.id, "lead", assessed.assessment!.lead));
+      if (updated) stored.push({ ctx, entry: { item: updated, email, response: null, thread: assessed } });
+    }
+  }
+
+  // Trin 2: nye leads. Fejler behandlingen (eller er trinnet slået fra), forbliver leadet ubehandlet, så brugeren kan oprette
+  // tilbuddet fra chatten.
+  for (const { ctx, entry } of tasks.leads ? stored.filter((s) => s.entry.item.classification === "lead" && (s.entry.thread ? s.entry.thread.assessment : s.entry.item.parsedData)) : []) {
+    const { thread } = entry;
+    const outcome = await step(`Behandling af lead ${entry.item.id}`, () =>
+      thread?.assessment ? handleThreadReply(entry.item, thread.thread, thread.assessment, ctx) : processLead(entry.item, entry.email, ctx),
+    );
     if (outcome?.kind === "reply_draft") result.replies_drafted++;
     if (outcome?.kind === "quote_send") result.quotes_drafted++;
   }
@@ -304,7 +388,7 @@ export async function scanOrganization(orgId: string, userIds: string[], { full 
 
   // Trin 3: kundesvar.
   for (const { ctx, entry } of stored.filter((s) => s.entry.item.classification === "quote_response")) {
-    const outcome = await step(`Kundesvar ${entry.item.id}`, () => handleQuoteResponse(entry.item, entry.email, entry.response, ctx));
+    const outcome = await step(`Kundesvar ${entry.item.id}`, () => handleQuoteResponse(entry.item, entry.email, entry.response, ctx, { draftReply: tasks.replies }));
     if (outcome?.quoteStatus === "accepteret") result.quotes_accepted++;
     if (outcome?.quoteStatus === "afvist") result.quotes_rejected++;
     if (outcome?.action?.actionType === "reply_to_question") result.answers_drafted++;
@@ -313,11 +397,13 @@ export async function scanOrganization(orgId: string, userIds: string[], { full 
 
   // Trin 4 og 5: kun ved fuld kørsel. Handlingerne knyttes til organisationens første postkasse.
   if (full && userIds.length) {
-    const ctx = { orgId, userId: userIds[0]! };
-    const followups = await step(`Opfølgning for org ${orgId}`, () => runFollowups(ctx, now));
-    result.followups_drafted = followups?.drafted ?? 0;
-    result.quotes_lost = followups?.lost ?? 0;
-    result.reminders_drafted = (await step(`Betalingspåmindelser for org ${orgId}`, () => runPaymentReminders(ctx, now))) ?? 0;
+    const ctx = { orgId, userId: userIds[0]!, signature };
+    if (tasks.followups) {
+      const followups = await step(`Opfølgning for org ${orgId}`, () => runFollowups(ctx, now));
+      result.followups_drafted = followups?.drafted ?? 0;
+      result.quotes_lost = followups?.lost ?? 0;
+    }
+    if (tasks.reminders) result.reminders_drafted = (await step(`Betalingspåmindelser for org ${orgId}`, () => runPaymentReminders(ctx, now))) ?? 0;
     log(`Org ${orgId} trin 4-5: ${result.followups_drafted} opfølgninger, ${result.quotes_lost} tabte tilbud, ${result.reminders_drafted} påmindelser`);
   }
   result.pending_actions = result.replies_drafted + result.quotes_drafted + result.answers_drafted + result.followups_drafted + result.reminders_drafted;
@@ -356,7 +442,8 @@ export async function scanOrganizationNow(orgId: string): Promise<OrgScanResult 
   }
 }
 
-// Alle postkasser, én organisation ad gangen. null, hvis en scanning allerede kører. full: også trin 4 og 5.
+// Alle postkasser, én organisation ad gangen. null, hvis en scanning allerede kører. full: også trin 4 og 5. scheduled: organisationer,
+// hvis kørselsplan ikke omfatter denne kørsel, springes over.
 export async function scanAllInboxes(options: ScanOptions = {}): Promise<InboxScanSummary | null> {
   if (running || scanningOrgs.size) return null;
   running = (async () => {
@@ -364,9 +451,12 @@ export async function scanAllInboxes(options: ScanOptions = {}): Promise<InboxSc
     const byOrg = new Map<string, string[]>();
     for (const { orgId, userId } of mailboxes) byOrg.set(orgId, [...(byOrg.get(orgId) ?? []), userId]);
 
-    const summary: InboxScanSummary = { orgs: byOrg.size, ...emptyResult() };
+    const summary: InboxScanSummary = { orgs: 0, ...emptyResult() };
     for (const [orgId, userIds] of byOrg) {
-      const result = await scanOrganization(orgId, userIds, options);
+      const settings = await settingsOrDefault(orgId);
+      if (options.scheduled && !scheduledFor(settings.schedule, Boolean(options.full))) continue;
+      summary.orgs++;
+      const result = await scanOrganization(orgId, userIds, options, settings);
       for (const key of Object.keys(result) as (keyof OrgScanResult)[]) summary[key] += result[key];
     }
     log(`${options.full ? "Fuld kørsel" : "Kørsel"} af ${summary.orgs} organisationer: ${summary.scanned} nye mails, ${summary.leads} leads, ${summary.pending_actions} handlinger til godkendelse, ${summary.failed} fejl`);

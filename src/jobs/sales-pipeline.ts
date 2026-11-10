@@ -9,7 +9,7 @@ import { getSyncedContact, getSyncedInvoices, invoiceState, today } from "../db/
 import { DEFAULT_TIME_ZONE } from "../lib/format.js";
 import { logWarning } from "../lib/log.js";
 import { quoteSender } from "../lib/quote-pdf.js";
-import { type AgentContext, askForJson, type EmailInput, isReply } from "./agent-common.js";
+import { type AgentContext, askForJson, type EmailInput, isReply, withSignature } from "./agent-common.js";
 
 // Salgsagentens trin 3-5 (kaldes fra jobs/inbox-scan.ts efter scanningen og leads):
 // 3. Kundesvar på sendte tilbud: accept og afslag ændrer status selv (med en notifikation); spørgsmål og forhandling får et svar-udkast.
@@ -60,7 +60,8 @@ function statusUpdate(ctx: AgentContext, related: { quote_id: string; project_id
   return createAgentAction(ctx.orgId, { mailboxUser: ctx.userId, inboxItemId: related.lead_id ?? null, actionType: "status_update", relatedIds: related, draft: { to, subject, body } });
 }
 
-export async function handleQuoteResponse(item: InboxItem, email: EmailInput, response: QuoteResponse | null, ctx: AgentContext): Promise<ResponseOutcome> {
+// draftReply: false (agentindstillingen "replies" slået fra) registrerer stadig accept og afslag, men skriver ikke svar på spørgsmål.
+export async function handleQuoteResponse(item: InboxItem, email: EmailInput, response: QuoteResponse | null, ctx: AgentContext, { draftReply = true } = {}): Promise<ResponseOutcome> {
   if (!item.quoteId || !response) return { quoteStatus: null, action: null };
   const context = await loadQuoteMailContext(ctx.orgId, item.quoteId);
   if (!context) return { quoteStatus: null, action: null };
@@ -85,7 +86,7 @@ export async function handleQuoteResponse(item: InboxItem, email: EmailInput, re
     return { quoteStatus, action };
   }
 
-  if (response.response_type !== "question" && response.response_type !== "negotiation") return { quoteStatus: null, action: null };
+  if (!draftReply || (response.response_type !== "question" && response.response_type !== "negotiation")) return { quoteStatus: null, action: null };
   const to = validEmail(email.fromEmail) ?? context.to;
   if (!to) return { quoteStatus: null, action: null };
   const negotiation = response.response_type === "negotiation";
@@ -109,7 +110,7 @@ Skriv et kort, venligt og naturligt dansk svar til ${context.contactPerson}, der
     inboxItemId: item.id,
     actionType: "reply_to_question",
     relatedIds: related,
-    draft: { to, subject: isReply(item.subject) ? (item.subject ?? "") : `Re: ${item.subject ?? "Tilbud"}`, body, responseType: negotiation ? "negotiation" : "question" },
+    draft: { to, subject: isReply(item.subject) ? (item.subject ?? "") : `Re: ${item.subject ?? "Tilbud"}`, body: withSignature(body, ctx.signature), responseType: negotiation ? "negotiation" : "question" },
   });
   return { quoteStatus: null, action };
 }
@@ -173,7 +174,7 @@ ${tone} Den skal lyde naturlig og personlig, ikke som en standardtekst. Nævn op
         inboxItemId: null,
         actionType: "followup",
         relatedIds: { quote_id: state.id, project_id: state.projectId },
-        draft: { to: mail.to, subject: mail.subject, body, followupNumber: due.number, totalExclVat: mail.totalExclVat },
+        draft: { to: mail.to, subject: mail.subject, body: withSignature(body, ctx.signature), followupNumber: due.number, totalExclVat: mail.totalExclVat },
       });
       result.drafted++;
     } catch (err) {
@@ -230,7 +231,7 @@ Gå ud fra, at det er en forglemmelse. Bed venligt om betaling hurtigst muligt, 
         draft: {
           to,
           subject: `Påmindelse: faktura ${invoice.invoiceNumber ?? ""}`.trim(),
-          body,
+          body: withSignature(body, ctx.signature),
           invoice: { number: invoice.invoiceNumber ?? null, amount: invoice.amount ?? null, currency, dueDate: invoice.dueDate!, daysOverdue },
         },
       });

@@ -18,6 +18,9 @@ export interface AgentActionDraft {
   // Kun quote_send: PDF'ens filnavn og tilbuddets beløb til forhåndsvisningen.
   attachment?: string;
   totalExclVat?: number;
+  // Kun quote_send: hvor prisen kommer fra. calculated: prisregler og historik; ai_estimate: Claudes skøn, som brugeren skal
+  // rette; user: rettet af brugeren i køen. Vises kun for brugeren, aldrig for kunden.
+  priceSource?: "calculated" | "ai_estimate" | "user";
   // Kun reply_draft: hvad agenten mangler at vide.
   missing?: string[];
   // Kun reply_to_question: kundens svar var et spørgsmål eller en forhandling.
@@ -35,6 +38,9 @@ export interface AgentActionRelated {
   quote_id?: string;
   // sync.invoices.id (payment_reminder).
   invoice_id?: string;
+  // Svar i en tråd med en henvendelse (jobs/lead-thread.ts): agentens forrige, sendte mail i tråden. lead_id er altid den
+  // oprindelige henvendelse, så alle handlinger i tråden hænger sammen.
+  previous_action_id?: string;
 }
 
 export interface AgentAction {
@@ -125,6 +131,31 @@ export async function listAgentActionsSince(orgId: string, since: string, types?
   const { data, error } = await query.order("created_at", { ascending: false }).range(0, 999);
   if (error) throw new Error(`Kunne ikke hente agent-handlinger: ${error.message}`);
   return (data ?? []).map(toAction);
+}
+
+// Godkendt eller afvist siden since (til tallene på Agenter-siden); statusopdateringer er godkendt af agenten selv og tælles ikke.
+export async function listDecidedSince(orgId: string, since: string): Promise<AgentAction[]> {
+  const decided = (column: "approved_at" | "rejected_at") =>
+    supabase().from("agent_actions").select(COLUMNS).eq("org_id", orgId).gte(column, since).range(0, 999);
+  const [approved, rejected] = await Promise.all([decided("approved_at"), decided("rejected_at")]);
+  for (const result of [approved, rejected]) if (result.error) throw new Error(`Kunne ikke hente agent-handlinger: ${result.error.message}`);
+  return [...(approved.data ?? []), ...(rejected.data ?? [])].map(toAction).filter((a) => a.actionType !== "status_update");
+}
+
+// Brugerens rettelse af udkastet (tekst, og for tilbud prisen). Kun en ventende handling kan rettes; null ellers (eller hvis den
+// ikke findes).
+export async function updateAgentActionDraft(orgId: string, id: string, patch: Partial<AgentActionDraft>): Promise<AgentAction | null> {
+  const current = await getAgentAction(orgId, id);
+  if (!current || current.status !== "pending_approval" || current.actionType === "status_update") return null;
+  const { data, error } = await supabase()
+    .from("agent_actions")
+    .update({ draft_content: { ...current.draft, ...patch } })
+    .eq("org_id", orgId)
+    .eq("id", id)
+    .eq("status", "pending_approval")
+    .select(COLUMNS);
+  if (error) throw new Error(`Kunne ikke gemme udkastet: ${error.message}`);
+  return data?.[0] ? toAction(data[0]) : null;
 }
 
 export async function getAgentAction(orgId: string, id: string): Promise<AgentAction | null> {

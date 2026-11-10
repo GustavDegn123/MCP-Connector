@@ -1,7 +1,16 @@
 import { type Response, Router } from "express";
 import * as z from "zod/v4";
 import { requireOrg } from "../auth/session.js";
-import { AgentActionError, agentActionViews, approveAgentAction, rejectAgentActionById } from "../connectors/inbox/agent-actions.js";
+import {
+  AgentActionError,
+  agentActionStats,
+  agentActionViews,
+  approveAgentAction,
+  editAgentActionDraft,
+  MAX_DRAFT_BODY_CHARS,
+  pendingAgentQueue,
+  rejectAgentActionById,
+} from "../connectors/inbox/agent-actions.js";
 import { FollowupError } from "../connectors/inbox/followups.js";
 import { QuoteEmailError } from "../connectors/inbox/quote-email.js";
 import { AGENT_ACTION_STATUSES, listAgentActions } from "../db/agent-actions.js";
@@ -9,8 +18,9 @@ import type { User } from "../db/users.js";
 
 export const agentActionsRouter = Router();
 
-// Salgsagentens handlinger, der venter på godkendelse (connectors/inbox/agent-actions.ts): listen til Agenter-siden og
-// sidebarens badge, og "Godkend" (sender mailen) og "Afvis". Alt i den indloggede brugers organisation.
+// Salgsagentens handlinger, der venter på godkendelse (connectors/inbox/agent-actions.ts): listen til sidebarens badge, køen
+// pr. kategori og tallene til Agenter-siden, rettelse af mailens tekst, "Godkend" (sender mailen) og "Afvis". Alt i den
+// indloggede brugers organisation.
 
 const listQuery = z.object({ status: z.enum(AGENT_ACTION_STATUSES).optional() });
 
@@ -23,6 +33,26 @@ agentActionsRouter.get("/api/agent-actions", requireOrg("Agent-handlingerne"), a
     const actions = await listAgentActions(orgId, query.data);
     res.set("Cache-Control", "private, no-store");
     res.json({ actions: await agentActionViews(orgId, actions) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Køen på Agenter-siden: ventende handlinger pr. kategori med antal, og de seneste statusopdateringer.
+agentActionsRouter.get("/api/agent-actions/pending", requireOrg("Agent-handlingerne"), async (_req, res, next) => {
+  try {
+    res.set("Cache-Control", "private, no-store");
+    res.json(await pendingAgentQueue(res.locals.orgId as string));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Venter på dig, godkendt og afvist i dag, sendt denne uge.
+agentActionsRouter.get("/api/agent-actions/stats", requireOrg("Agent-handlingerne"), async (_req, res, next) => {
+  try {
+    res.set("Cache-Control", "private, no-store");
+    res.json(await agentActionStats(res.locals.orgId as string));
   } catch (err) {
     next(err);
   }
@@ -56,6 +86,24 @@ agentActionsRouter.post("/api/agent-actions/:id/reject", requireOrg("Agent-handl
   if (!body.success) return void res.status(400).json({ error: "Årsagen må højst være 500 tegn." });
   try {
     res.json(await rejectAgentActionById(res.locals.user as User, res.locals.orgId as string, id.data, body.data.reason || null));
+  } catch (err) {
+    if (!sendError(res, err)) next(err);
+  }
+});
+
+const draftBody = z.object({
+  body: z.string().trim().min(1).max(MAX_DRAFT_BODY_CHARS),
+  totalExclVat: z.number().positive().max(1_000_000_000).optional(),
+});
+
+// Brugerens rettelse af mailens tekst og, for tilbud, prisen; kun mens handlingen venter.
+agentActionsRouter.put("/api/agent-actions/:id/draft", requireOrg("Agent-handlingerne"), async (req, res, next) => {
+  const id = z.uuid().safeParse(req.params.id);
+  const body = draftBody.safeParse(req.body ?? {});
+  if (!id.success) return void res.status(404).json({ error: "Handlingen findes ikke." });
+  if (!body.success) return void res.status(400).json({ error: `Mailens tekst skal være mellem 1 og ${MAX_DRAFT_BODY_CHARS} tegn, og prisen et positivt beløb.` });
+  try {
+    res.json({ action: await editAgentActionDraft(res.locals.orgId as string, id.data, body.data) });
   } catch (err) {
     if (!sendError(res, err)) next(err);
   }

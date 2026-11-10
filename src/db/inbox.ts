@@ -178,6 +178,19 @@ export async function listInboxItemsForProject(orgId: string, projectId: string,
 }
 
 // Markerer elementet som behandlet og kobler det evt. til den sag og det tilbud, det blev til. null, hvis det ikke findes i organisationen.
+// Ny klassificering og nye detaljer for en ubehandlet mail (fx et kundesvar, der viste sig at høre til en tråd med en henvendelse).
+export async function reclassifyInboxItem(orgId: string, id: string, classification: InboxClassification, parsedData: unknown): Promise<InboxItem | null> {
+  const { data, error } = await supabase()
+    .from("inbox_items")
+    .update({ classification, parsed_data: parsedData })
+    .eq("org_id", orgId)
+    .eq("id", id)
+    .eq("processed", false)
+    .select(COLUMNS);
+  if (error) throw new Error(`Kunne ikke opdatere indbakke-element: ${error.message}`);
+  return data?.[0] ? toItem(data[0]) : null;
+}
+
 export async function markProcessed(orgId: string, id: string, projectId?: string, quoteId?: string): Promise<InboxItem | null> {
   const patch: Record<string, unknown> = { processed: true };
   if (projectId) patch.project_id = projectId;

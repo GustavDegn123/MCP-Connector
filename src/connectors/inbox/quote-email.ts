@@ -117,9 +117,11 @@ export async function buildQuoteEmail(orgId: string, input: SendQuoteEmailInput)
   };
 }
 
-// Sender mailen med PDF'en og markerer tilbuddet som sendt. accessToken er brugerens Microsoft-token.
-export async function sendQuoteEmail(orgId: string, accessToken: string, input: SendQuoteEmailInput) {
-  const mail = await buildQuoteEmail(orgId, input);
+// Sender mailen med PDF'en og markerer tilbuddet som sendt. accessToken er brugerens Microsoft-token. subject erstatter
+// standardemnet (agentens udkast har sit eget emne, fx "Tilbud: Maling og gulvslibning, Nøjsomhedsvej 9").
+export async function sendQuoteEmail(orgId: string, accessToken: string, input: SendQuoteEmailInput, options: { subject?: string } = {}) {
+  const built = await buildQuoteEmail(orgId, input);
+  const mail = { ...built, subject: options.subject?.trim() || built.subject };
   const pdf = await buildQuotePdf(mail.quoteId, orgId);
   if (!pdf) throw new QuoteEmailError("Tilbuddet findes ikke.");
 

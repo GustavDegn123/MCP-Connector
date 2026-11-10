@@ -10,6 +10,14 @@ export function danishDate(date: Date): string {
 }
 
 export const today = () => danishDate(new Date());
+
+// Midnat dansk tid for dagen (YYYY-MM-DD) som tidspunkt, fx til "godkendt i dag" mod tidsstempler i UTC.
+export function danishMidnight(day: string): Date {
+  const noon = new Date(`${day}T12:00:00Z`);
+  const offset = new Intl.DateTimeFormat("en-US", { timeZone: DEFAULT_TIME_ZONE, timeZoneName: "longOffset" }).formatToParts(noon).find((p) => p.type === "timeZoneName")?.value.replace("GMT", "") || "+00:00";
+  return new Date(`${day}T00:00:00${offset}`);
+}
+
 export const addDays = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
 export const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
 export const isWeekday = (day: string) => ![0, 6].includes(new Date(`${day}T00:00:00Z`).getUTCDay());

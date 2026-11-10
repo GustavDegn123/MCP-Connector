@@ -17,10 +17,18 @@ export interface EmailInput {
   body: string;
 }
 
-// Til forbrugsloggen: postkassens ejer og organisation.
+// Til forbrugsloggen: postkassens ejer og organisation. signature er organisationens egen signatur (db/agent-settings.ts).
 export interface AgentContext {
   orgId: string;
   userId: string;
+  signature?: string | null;
+}
+
+// Organisationens egen signatur erstatter mailens afslutning ("Med venlig hilsen" og firmanavnet); uden signatur er mailen uændret.
+export function withSignature(body: string, signature: string | null | undefined): string {
+  if (!signature?.trim()) return body;
+  const end = body.lastIndexOf("Med venlig hilsen");
+  return `${(end >= 0 ? body.slice(0, end) : body).trimEnd()}\n\n${signature.trim()}`;
 }
 
 // Svar-præfikser på dansk, engelsk og tysk (Re:, SV:, AW:, VS:), også gentaget ("Re: SV: …").

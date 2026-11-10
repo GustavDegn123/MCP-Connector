@@ -24,10 +24,10 @@ export async function runScheduledSync(): Promise<void> {
   }
 }
 
-// null fra scanAllInboxes: en kørsel er allerede i gang, og tick'et springes over.
+// null fra scanAllInboxes: en kørsel er allerede i gang, og tick'et springes over. Organisationernes kørselsplan afgør, hvem der køres.
 export async function runScheduledSalesAgent(full: boolean): Promise<void> {
   try {
-    await scanAllInboxes({ full });
+    await scanAllInboxes({ full, scheduled: true });
   } catch (err) {
     logError("Salgsagent", `Scheduled run failed: ${err instanceof Error ? err.message : err}`);
   }

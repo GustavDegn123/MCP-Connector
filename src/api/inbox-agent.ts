@@ -3,6 +3,7 @@ import * as z from "zod/v4";
 import { requireOrg } from "../auth/session.js";
 import { getAgentOverview } from "../connectors/inbox/agent-overview.js";
 import { getAgentsPage, manualScanSummary } from "../connectors/inbox/agents.js";
+import { AGENT_SCHEDULES, AGENT_TASKS, getAgentSettings, MAX_SIGNATURE_CHARS, setAgentSettings } from "../db/agent-settings.js";
 import { INBOX_CLASSIFICATIONS, listInboxItems, listInboxItemsForProject, setInboxItemProcessed } from "../db/inbox.js";
 import { getProject } from "../db/projects.js";
 import { getQuotes } from "../db/quotes.js";
@@ -22,7 +23,7 @@ inboxAgentRouter.post("/api/agents/scan-inbox", async (req, res, next) => {
     return void res.status(401).json({ ok: false, error: "Ugyldig eller manglende X-Sync-Key." });
   }
   try {
-    const summary = await scanAllInboxes({ full: req.query.full === "true" });
+    const summary = await scanAllInboxes({ full: req.query.full === "true", scheduled: true });
     if (!summary) return void res.status(409).json({ ok: false, error: "En scanning kører allerede. Prøv igen, når den er færdig." });
     res.json({ ok: true, ...summary });
   } catch (err) {
@@ -62,6 +63,36 @@ inboxAgentRouter.get("/api/agents", requireOrg("Agenterne"), async (_req, res, n
   try {
     res.set("Cache-Control", "private, no-store");
     res.json(await getAgentsPage(res.locals.user as User, res.locals.orgId as string));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Salgsagentens indstillinger (db/agent-settings.ts): alle i organisationen kan se dem, kun administratorer ændre dem.
+inboxAgentRouter.get("/api/agents/settings", requireOrg("Agentindstillingerne"), async (_req, res, next) => {
+  try {
+    const user = res.locals.user as User;
+    res.set("Cache-Control", "private, no-store");
+    res.json({ settings: await getAgentSettings(res.locals.orgId as string), canEdit: user.role !== "user" });
+  } catch (err) {
+    next(err);
+  }
+});
+
+const settingsBody = z.object({
+  tasks: z.object(Object.fromEntries(AGENT_TASKS.map((task) => [task, z.boolean()])) as Record<(typeof AGENT_TASKS)[number], z.ZodBoolean>),
+  schedule: z.enum(AGENT_SCHEDULES),
+  signature: z.string().trim().max(MAX_SIGNATURE_CHARS).nullable().transform((v) => v || null),
+});
+
+inboxAgentRouter.put("/api/agents/settings", requireOrg("Agentindstillingerne"), async (req, res, next) => {
+  if ((res.locals.user as User).role === "user") return void res.status(403).json({ error: "Kun administratorer kan ændre agentens indstillinger." });
+  const body = settingsBody.safeParse(req.body ?? {});
+  if (!body.success) return void res.status(400).json({ error: `Ugyldige indstillinger. Signaturen må højst være ${MAX_SIGNATURE_CHARS} tegn.` });
+  try {
+    const settings = await setAgentSettings(res.locals.orgId as string, body.data);
+    if (!settings) return void res.status(404).json({ error: "Organisationen findes ikke." });
+    res.json({ settings, canEdit: true });
   } catch (err) {
     next(err);
   }

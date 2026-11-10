@@ -8,7 +8,7 @@ import { listPricingRules, type PricingRule } from "../db/pricing-rules.js";
 import type { QuoteItemInput } from "../db/quote-items.js";
 import { formatDKK } from "../lib/format.js";
 import { buildQuotePdf, quoteSender } from "../lib/quote-pdf.js";
-import { type AgentContext, askForJson, type EmailInput, isReply } from "./agent-common.js";
+import { type AgentContext, askForJson, type EmailInput, isReply, withSignature } from "./agent-common.js";
 
 // Indbakke-agentens næste skridt efter et nyt lead (kaldes fra jobs/inbox-scan.ts): Claude vurderer, om mailen er nok til et tilbud.
 // Mangler der noget, skriver Claude et venligt svar, der beder om det. Ellers opretter agenten selv kunde, sag og tilbud
@@ -104,7 +104,7 @@ export async function processLead(item: InboxItem, email: EmailInput, ctx: Agent
       inboxItemId: item.id,
       actionType: "reply_draft",
       relatedIds: { lead_id: item.id },
-      draft: { to, subject: isReply(item.subject) ? (item.subject ?? "") : `Re: ${item.subject ?? "Din henvendelse"}`, body, missing: assessment.missing },
+      draft: { to, subject: isReply(item.subject) ? (item.subject ?? "") : `Re: ${item.subject ?? "Din henvendelse"}`, body: withSignature(body, ctx.signature), missing: assessment.missing },
     });
     return { kind: "reply_draft", action };
   }
@@ -124,7 +124,7 @@ export async function processLead(item: InboxItem, email: EmailInput, ctx: Agent
     inboxItemId: item.id,
     actionType: "quote_send",
     relatedIds: { lead_id: item.id, customer_id: created.customer.id, project_id: created.projectId, quote_id: created.quoteId },
-    draft: { to: mail.to, subject: mail.subject, body: mail.body, attachment: pdf.fileName, totalExclVat: mail.totalExclVat },
+    draft: { to: mail.to, subject: mail.subject, body: withSignature(mail.body, ctx.signature), attachment: pdf.fileName, totalExclVat: mail.totalExclVat },
   });
   return { kind: "quote_send", action };
 }
