@@ -648,9 +648,13 @@ function initOverview(section) {
 
   const SOURCE_OF_CARD = { navai: "construction", inbox: "outlook", ordrestyring: "ordrestyring" };
 
+  const quotePageHref = (card) => (card.source === "navai" || card.source === "inbox" ? `/quotes/${encodeURIComponent(card.id)}` : null);
+
   function quoteCard(card) {
-    const item = el(card.projectId ? "a" : "div", "overview-quote");
-    if (card.projectId) item.href = `#projects/${encodeURIComponent(card.projectId)}`;
+    // NAVAI-tilbud og henvendelser åbner tilbudssiden; sagssystemets tilbud har ingen.
+    const page = quotePageHref(card);
+    const item = el(page ? "a" : "div", "overview-quote");
+    if (page) item.href = page;
     const top = el("div", "overview-quote-top");
     top.append(renderSourceIcon(SOURCE_OF_CARD[card.source] ?? "construction"));
     if (card.number) top.append(el("span", "overview-quote-number", card.number));
@@ -697,9 +701,10 @@ function initOverview(section) {
     for (const phase of quotes.phases) {
       for (const card of phase.cards.filter(matches)) {
         let title = card.title;
-        if (card.projectId) {
+        const page = quotePageHref(card);
+        if (page) {
           title = el("a", "overview-link", card.title);
-          title.href = `#projects/${encodeURIComponent(card.projectId)}`;
+          title.href = page;
         }
         rows.push([title, card.number, card.customer, card.convertedToProject ? `${phase.label} → Projekt` : phase.label, card.amount === null ? null : kr(card.amount), deadlineEl(card.deadline)]);
       }

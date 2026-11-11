@@ -105,10 +105,26 @@ pagesRouter.get("/chat", async (req, res, next) => {
   }
 });
 
-// Overblik er et modul i platformen (chat.html#overview); /overview er en genvej til det.
-pagesRouter.get(["/overview", "/overview.html"], (_req, res) => {
+// Overblik er et modul i platformen (chat.html#overview); /overview er en genvej til det. ?tab=quotes åbner Tilbud-fanen.
+pagesRouter.get(["/overview", "/overview.html"], (req, res) => {
   res.set("Cache-Control", "no-store");
-  res.redirect("/chat#overview");
+  res.redirect(req.query.tab === "quotes" ? "/chat#overview/tilbud" : "/chat#overview");
+});
+
+// Tilbudssiden: ét tilbud (henvendelsens eller tilbuddets id) med gennemgang, mængder og pris, underentreprenører, brev og
+// godkendelse. Data hentes af quotes.js fra GET /api/quotes/:id.
+pagesRouter.get("/quotes/:id", async (req, res, next) => {
+  try {
+    const user = await getSessionUser(req);
+    if (!user) {
+      res.redirect("/login");
+      return;
+    }
+    res.set("Cache-Control", "no-store");
+    res.type("html").send(await userPage("quotes.html", user));
+  } catch (err) {
+    next(err);
+  }
 });
 
 // Godkendelser er et modul i platformen (chat.html#approvals); /approvals er en genvej til det, fx fra en notifikationsmail.

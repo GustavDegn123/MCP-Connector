@@ -1,0 +1,308 @@
+/* Tilbudssiden (quotes.js, /quotes/:id): hoved, trin-indikator, fem sektioner og en sidebar med prisoversigt og kommentarer.
+   Samme designsprog som projektdetaljen (projects.css: .detail-card, .detail-table, .status-pill, tone-klasserne) og
+   Godkendelser (approvals.css): 0.5px kanter, ingen skygger, 12px radius på kort, 8px på mindre elementer. Tokens fra common.css.
+   Siden står alene (ikke i chat.html), så de få basisregler fra chat.css (body, .button, .icon-button) gentages her. */
+
+[hidden] { display: none !important; }
+html, body { min-height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font-size: 13px; line-height: 1.5; -webkit-tap-highlight-color: transparent; }
+a { color: inherit; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+svg { flex: none; }
+
+:root[data-theme="light"] { --priority-high: #b91c1c; --priority-medium: #a16207; }
+:root[data-theme="dark"] { --priority-high: #f87171; --priority-medium: #facc15; }
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--action);
+  color: var(--on-action);
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+}
+.button svg { width: 15px; height: 15px; }
+.button:hover:not(:disabled) { background: var(--action-hover); }
+.button:active:not(:disabled) { opacity: 0.75; }
+.button:disabled { opacity: 0.45; cursor: not-allowed; }
+.button.secondary { border: 0.5px solid var(--hairline-strong); background: var(--card); color: var(--text); }
+.button.secondary:hover:not(:disabled) { background: var(--hover); }
+.button.secondary.is-on { border-color: color-mix(in srgb, var(--success) 45%, transparent); background: var(--success-soft); color: color-mix(in srgb, var(--success) 85%, var(--text)); }
+.icon-button { display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--faint); cursor: pointer; }
+.icon-button:hover { background: var(--hover); color: var(--text); }
+.icon-button svg { width: 15px; height: 15px; }
+
+/* ---------- Layout: indhold og sidebar ---------- */
+.quote-page { --side-w: 340px; display: grid; grid-template-columns: minmax(0, 1fr) var(--side-w); min-height: 100vh; }
+.quote-main { display: flex; flex-direction: column; gap: 1.25rem; min-width: 0; padding: 24px 32px 64px; }
+.quote-main > * { width: 100%; max-width: 1080px; margin-left: auto; margin-right: auto; }
+.quote-main > .detail-back { width: auto; margin-left: max(0px, calc((100% - 1080px) / 2)); }
+#quote-content { display: flex; flex-direction: column; gap: 1.25rem; animation: view-in 0.25s ease; }
+.quote-loading { display: grid; gap: 12px; }
+
+.quote-sidebar {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100vh;
+  padding: 24px 20px;
+  overflow-y: auto;
+  border-left: 0.5px solid var(--hairline);
+  background: var(--sidebar);
+  box-sizing: border-box;
+}
+.quote-sidebar-scrim { position: fixed; inset: 0; z-index: 40; background: var(--overlay); }
+.quote-sidebar-toggle, .quote-sidebar-close { display: none !important; }
+
+/* ---------- Hoved ---------- */
+.quote-head { margin-top: 0; }
+.quote-eyebrow { margin: 0 0 4px; color: var(--muted); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.quote-description { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
+.quote-head-aside { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
+.quote-type { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+.quote-type select, .quote-inline-select {
+  height: 32px;
+  padding: 0 28px 0 10px;
+  border: 0.5px solid var(--hairline-strong);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 13px;
+}
+.quote-inline-select.empty { color: var(--faint); }
+.quote-save-status { min-width: 80px; color: var(--faint); font-size: 12px; text-align: right; }
+.quote-save-status.error { color: var(--danger-text); }
+
+/* ---------- Trin ---------- */
+.quote-steps ol { display: flex; gap: 6px; margin: 0; padding: 4px; overflow-x: auto; list-style: none; border: 0.5px solid var(--hairline); border-radius: 12px; background: var(--card); scrollbar-width: none; }
+.quote-steps li { flex: 1 1 0; min-width: max-content; }
+.quote-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.quote-step:hover { background: var(--hover); color: var(--text); }
+.quote-step-number { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--hover); color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.quote-step[aria-current="step"] { background: var(--accent-soft); color: var(--accent-text); }
+.quote-step[aria-current="step"] .quote-step-number { background: var(--accent); color: #fff; }
+
+.quote-step-body { display: flex; flex-direction: column; gap: 12px; animation: view-in 0.2s ease; }
+.quote-step-title { margin: 4px 0 0; color: var(--text); font-size: 16px; font-weight: 500; letter-spacing: -0.01em; }
+.quote-section { display: flex; flex-direction: column; gap: 12px; }
+.quote-step-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; padding-top: 16px; border-top: 0.5px solid var(--hairline); }
+
+/* ---------- Felter ---------- */
+.quote-input {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 0.5px solid var(--hairline-strong);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 13px;
+  box-sizing: border-box;
+}
+.quote-input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
+.quote-input.num { width: 96px; text-align: right; font-variant-numeric: tabular-nums; }
+.quote-input.unit { width: 70px; }
+textarea.quote-input { height: auto; padding: 8px 10px; resize: vertical; line-height: 1.45; }
+.quote-unit { margin-left: 4px; color: var(--muted); font-size: 12px; }
+.quote-not-set { color: var(--faint); }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.detail-table th.num { text-align: right; }
+
+/* ---------- Gennemgang ---------- */
+.quote-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0; }
+.quote-fact { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.quote-fact dt { color: var(--muted); font-size: 12px; }
+.quote-fact dd { display: flex; flex-direction: column; gap: 2px; margin: 0; overflow-wrap: anywhere; }
+.quote-fact-main { color: var(--text); font-size: 14px; font-weight: 500; }
+.quote-fact-sub { color: var(--muted); font-size: 12.5px; }
+
+.quote-radios { display: flex; flex-wrap: wrap; gap: 8px; }
+.quote-radio { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border: 0.5px solid var(--hairline-strong); border-radius: 24px; cursor: pointer; }
+.quote-radio:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
+.quote-radio input { margin: 0; accent-color: var(--accent); }
+.quote-milestones { display: flex; flex-direction: column; gap: 8px; }
+.quote-milestone-table td { vertical-align: middle; }
+.quote-milestone-sum.warn { color: var(--warning); }
+.quote-card > .button { align-self: flex-start; }
+
+.quote-findings, .quote-questions, .quote-mails, .quote-reservations, .quote-suppliers { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.quote-finding, .quote-question, .quote-supplier { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; border-top: 0.5px solid var(--hairline); }
+.quote-finding:first-child, .quote-question:first-child, .quote-supplier:first-child { border-top: 0; padding-top: 0; }
+.quote-finding-top, .quote-supplier-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.quote-finding-title, .quote-supplier-name { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--text); font-size: 13.5px; font-weight: 500; }
+.quote-finding-text { margin: 0; color: var(--muted); }
+.quote-priority { padding: 2px 8px; border-radius: 24px; font-size: 11px; font-weight: 500; }
+.quote-priority.priority-high { background: color-mix(in srgb, var(--priority-high) 12%, transparent); color: var(--priority-high); }
+.quote-priority.priority-medium { background: color-mix(in srgb, var(--priority-medium) 14%, transparent); color: var(--priority-medium); }
+.quote-priority.priority-low { background: var(--hover); color: var(--muted); }
+.quote-source { display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; padding: 3px 10px; border: 0.5px solid var(--hairline); border-radius: 24px; background: var(--card); color: var(--link); font-size: 12px; cursor: pointer; }
+.quote-source svg { width: 13px; height: 13px; }
+.quote-question { flex-direction: row; align-items: center; justify-content: space-between; }
+.quote-question p { margin: 0; }
+
+.quote-mail { border-top: 0.5px solid var(--hairline); }
+.quote-mail:first-child { border-top: 0; }
+.quote-mail summary { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 9px 0; list-style: none; cursor: pointer; }
+.quote-mail summary::-webkit-details-marker { display: none; }
+.quote-mail summary svg { width: 15px; height: 15px; color: var(--faint); }
+.quote-mail.out summary svg { color: var(--accent); }
+.quote-mail-subject { overflow: hidden; color: var(--text); text-overflow: ellipsis; white-space: nowrap; }
+.quote-mail-meta { color: var(--faint); font-size: 12px; white-space: nowrap; }
+.quote-mail-body { margin: 0 0 12px 25px; padding: 10px 12px; border-left: 2px solid var(--hairline-strong); color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ---------- Mængder og pris ---------- */
+.quote-confirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border: 0.5px solid color-mix(in srgb, var(--warning) 35%, transparent); border-radius: 12px; background: var(--warning-soft); }
+.quote-confirm.confirmed { border-color: color-mix(in srgb, var(--success) 35%, transparent); background: var(--success-soft); }
+.quote-confirm-text { display: flex; align-items: center; gap: 10px; color: var(--text); }
+.quote-confirm-text svg { width: 17px; height: 17px; color: var(--warning); }
+.quote-confirm-text svg.ok { color: var(--success); }
+
+.quote-lines td { vertical-align: middle; }
+.quote-lines td.title-cell { min-width: 220px; }
+.quote-category td { padding: 6px 12px; background: var(--table-head); color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.quote-line-total { font-weight: 500; }
+.quote-basis { min-width: 140px; color: var(--muted); font-size: 12px; white-space: normal !important; }
+.quote-add-line { display: grid; grid-template-columns: minmax(0, 200px) minmax(0, 1fr) auto; gap: 8px; }
+.quote-add-line:has(> input:only-of-type) { grid-template-columns: minmax(0, 1fr) auto; }
+.quote-add-line datalist { display: none; }
+
+.quote-markup { display: flex; flex-direction: column; gap: 12px; }
+.quote-markup-row { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto 110px; align-items: center; gap: 14px; }
+.quote-markup-label { color: var(--text); font-weight: 500; }
+.quote-slider { width: 100%; accent-color: var(--accent); }
+.quote-markup-field { display: inline-flex; align-items: center; }
+.quote-markup-field .quote-input.num { width: 72px; }
+.quote-markup-amount { color: var(--text); font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ---------- Underentreprenører ---------- */
+.quote-supplier-price { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.quote-supplier-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 12px; margin: 0; font-size: 12.5px; }
+.quote-supplier-facts dt { color: var(--muted); }
+.quote-supplier-facts dd { margin: 0; }
+.quote-supplier-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.quote-supplier-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.quote-supplier-form .button { justify-self: start; }
+
+/* ---------- Brev og forbehold ---------- */
+.quote-reservations { gap: 4px; }
+.quote-reservation { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.quote-reservation:hover { background: var(--hover); }
+.quote-reservation input { margin-top: 3px; accent-color: var(--accent); }
+.quote-reservation-text { display: flex; flex-direction: column; gap: 2px; }
+.quote-reservation-title { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--text); font-weight: 500; }
+.quote-reservation-desc { color: var(--muted); }
+.quote-letter, .quote-letter-editor {
+  padding: 24px 28px;
+  border: 0.5px solid var(--hairline);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 13.5px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.quote-letter-editor { width: 100%; min-height: 420px; box-sizing: border-box; resize: vertical; background: var(--card); }
+.quote-letter-editor:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
+
+/* ---------- Godkend og send ---------- */
+.quote-chain { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.quote-chain-item { position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 0; }
+.quote-chain-item + .quote-chain-item::before { content: ""; position: absolute; top: -10px; left: 13.5px; height: 20px; border-left: 1px solid var(--hairline-strong); }
+.quote-chain-dot { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--hover); color: var(--faint); }
+.quote-chain-dot[class*="tone-"] { background: color-mix(in srgb, var(--tone) 14%, transparent); color: var(--tone); }
+.quote-chain-dot svg { width: 14px; height: 14px; }
+.quote-chain-text { display: flex; flex-direction: column; min-width: 0; }
+.quote-chain-name { color: var(--text); font-weight: 500; }
+.quote-chain-role { color: var(--muted); font-size: 12px; }
+.quote-chain-note { color: var(--faint); font-size: 12px; }
+.quote-grand-total { margin: 0; color: var(--text); font-size: 34px; font-weight: 500; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.quote-submit-row { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 8px; }
+.quote-submit { min-height: 40px; padding: 0 18px; }
+.quote-blocker { margin: 0; color: var(--warning); font-size: 12.5px; }
+.quote-error { margin: 0; color: var(--danger-text); font-size: 12.5px; }
+
+/* ---------- Sidebar ---------- */
+.quote-side-card { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 0.5px solid var(--hairline); border-radius: 12px; background: var(--card); }
+.quote-side-head { display: flex; align-items: center; justify-content: space-between; }
+.quote-price-list { display: flex; flex-direction: column; margin: 0; }
+.quote-price-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 0.5px solid var(--hairline); }
+.quote-price-row:first-child { border-top: 0; }
+.quote-price-row dt { color: var(--muted); }
+.quote-price-row dd { margin: 0; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.quote-price-row.total { margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--hairline-strong); }
+.quote-price-row.total dt { color: var(--text); font-weight: 500; }
+.quote-price-row.total dd { font-size: 18px; font-weight: 600; letter-spacing: -0.02em; }
+
+.quote-comments { flex: 1 1 auto; min-height: 240px; }
+.quote-comment-list { display: flex; flex-direction: column; gap: 14px; max-height: 50vh; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.quote-comment { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; }
+.quote-avatar { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-text); font-size: 11px; font-weight: 600; }
+.quote-comment-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.quote-comment-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.quote-comment-name { color: var(--text); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quote-comment-time { color: var(--faint); font-size: 11.5px; white-space: nowrap; }
+.quote-comment-context { align-self: flex-start; padding: 1px 8px; border-radius: 24px; background: var(--hover); color: var(--muted); font-size: 11px; }
+.quote-comment-text { margin: 0; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.quote-comment-form { display: flex; flex-direction: column; gap: 8px; margin-top: auto; padding-top: 12px; border-top: 0.5px solid var(--hairline); }
+.quote-comment-actions { display: flex; gap: 8px; }
+.quote-comment-actions select { flex: 1 1 auto; }
+
+/* ---------- Mindre skærme ---------- */
+@media (max-width: 1100px) {
+  .quote-page { grid-template-columns: minmax(0, 1fr); }
+  .quote-sidebar {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 50;
+    width: min(var(--side-w), 92vw);
+    height: auto;
+    transform: translateX(100%);
+    transition: transform 0.25s ease;
+  }
+  .quote-page.sidebar-open .quote-sidebar { transform: none; box-shadow: var(--shadow); }
+  .quote-sidebar-toggle, .quote-sidebar-close { display: inline-flex !important; }
+  .quote-sidebar-close { display: inline-grid !important; }
+}
+@media (max-width: 720px) {
+  .quote-main { padding: 16px 16px 48px; }
+  .quote-facts { grid-template-columns: minmax(0, 1fr); }
+  .quote-markup-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .quote-markup-row .quote-slider { grid-column: 1 / -1; grid-row: 2; }
+  .quote-add-line, .quote-supplier-form { grid-template-columns: minmax(0, 1fr); }
+  .quote-question { flex-direction: column; align-items: flex-start; }
+  .quote-step-label { display: none; }
+  .quote-step[aria-current="step"] .quote-step-label { display: inline; }
+  .quote-head-aside { justify-content: flex-start; }
+  .quote-mail summary { grid-template-columns: auto minmax(0, 1fr); }
+  .quote-mail-meta { grid-column: 2; }
+  .quote-step-foot .button { flex: 1 1 auto; }
+}

@@ -76,7 +76,7 @@ function responseOf(item: InboxItem): CustomerResponse | null {
 }
 
 // Handlingernes og svarenes bidrag til tilstanden: sendte mails, ventende tilbudsmail, lukket tråd og seneste aktivitet.
-function stateFrom(actions: AgentAction[], responses: InboxItem[], base: Pick<DealState, "quoteStatus" | "projectStatus" | "hasErpProject" | "sentAt">, quoteIds: Set<string>): DealState {
+export function stateFrom(actions: AgentAction[], responses: InboxItem[], base: Pick<DealState, "quoteStatus" | "projectStatus" | "hasErpProject" | "sentAt">, quoteIds: Set<string>): DealState {
   const approved = actions.filter((a) => a.status === "approved" && SENT_MAIL_TYPES.has(a.actionType));
   const ordered = [...responses].sort((a, b) => (a.receivedAt ?? a.createdAt).localeCompare(b.receivedAt ?? b.createdAt));
   const latestResponse = ordered.length ? responseOf(ordered.at(-1)!) : null;

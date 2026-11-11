@@ -294,3 +294,7 @@
   .approval-buttons { width: 100%; margin-left: 0; }
   .approval-buttons .button:last-child { flex: 1; justify-content: center; }
 }
+
+/* Link fra et tilbudskort til tilbudssiden (/quotes/:id). */
+.approval-quote-link { display: inline-block; margin: 6px 16px 0; color: var(--link); font-size: 13px; font-weight: 500; text-decoration: none; }
+.approval-quote-link:hover { text-decoration: underline; }

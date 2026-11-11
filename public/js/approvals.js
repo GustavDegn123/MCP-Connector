@@ -538,6 +538,16 @@ function initApprovals(section) {
 
   // ---------- Et kort ----------
 
+  // Tilbudssiden (/quotes/:id) for et tilbud: henvendelsens id, ellers tilbuddets, som på Overblik-tavlen.
+  function quotePageLink(action) {
+    if (action.category !== "quote") return null;
+    const target = action.lead?.classification === "lead" ? action.lead.id : action.quote?.id;
+    if (!target) return null;
+    const link = el("a", "approval-quote-link", "Se tilbud →");
+    link.href = `/quotes/${encodeURIComponent(target)}`;
+    return link;
+  }
+
   function card(action) {
     const def = APPROVAL_TYPES[action.type] ?? APPROVAL_TYPES.reply_draft;
     const item = el("li", `approval-card ${APPROVAL_TONES[action.category] ?? ""}`);
@@ -553,6 +563,7 @@ function initApprovals(section) {
 
     const summary = el("p", "approval-summary", action.summary);
     const original = originalMail(action);
+    const quotePage = quotePageLink(action);
 
     // Bunden: beløbet og knapperne. Når kortet er foldet ud, har detaljen sine egne knapper.
     const foot = el("div", "approval-foot");
@@ -596,6 +607,7 @@ function initApprovals(section) {
       detail.showReject();
     });
     item.append(open, summary);
+    if (quotePage) item.append(quotePage);
     if (original) item.append(original);
     item.append(foot, detail.panel);
     item.expand = expand;

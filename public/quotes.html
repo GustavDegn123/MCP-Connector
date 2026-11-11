@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="da" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Tilbud · NAVAI</title>
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2327282C'/%3E%3Cpath d='M10 23V9l12 14V9' stroke='white' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <script src="/js/theme-init.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/common.css">
+  <link rel="stylesheet" href="/css/projects.css">
+  <link rel="stylesheet" href="/css/quotes.css">
+</head>
+<body>
+  <div class="quote-page" id="quote-page">
+    <main class="quote-main" id="quote-main" aria-live="polite">
+      <a class="detail-back" href="/overview?tab=quotes"><i data-lucide="arrow-left" aria-hidden="true"></i>Tilbage til tilbud</a>
+      <div id="quote-content">
+        <div class="quote-loading" aria-hidden="true">
+          <span class="skeleton skeleton-line title"></span>
+          <span class="skeleton skeleton-line wide"></span>
+          <span class="skeleton skeleton-line short"></span>
+        </div>
+      </div>
+    </main>
+    <aside class="quote-sidebar" id="quote-sidebar" aria-label="Prisoversigt og kommentarer"></aside>
+    <div class="quote-sidebar-scrim" id="quote-sidebar-scrim" hidden></div>
+  </div>
+
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <script src="/js/common.js"></script>
+  <script src="/js/ui-helpers.js"></script>
+  <script src="/js/quotes.js"></script>
+</body>
+</html>
