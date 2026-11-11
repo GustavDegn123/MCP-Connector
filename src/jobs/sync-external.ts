@@ -1,6 +1,7 @@
 import { getOrdrestyringClient } from "../connectors/ordrestyring/auth.js";
 import { splitAddress } from "../connectors/ordrestyring/tools.js";
 import type { OrdrestyringApi, OrdrestyringDebtor, OrdrestyringQuoteLine } from "../connectors/ordrestyring/types.js";
+import { getAgentSettings, isPaused } from "../db/agent-settings.js";
 import { type Customer, getCustomer } from "../db/customers.js";
 import { type ExternalRef, getProject, getProjectExternalRefs, type Project, setProjectExternalRef, updateProject } from "../db/projects.js";
 import { estimatedLineTotal } from "../db/quote-items.js";
@@ -68,13 +69,14 @@ async function saveRef(orgId: string, project: Project, ref: ExternalRef): Promi
 }
 
 // userId er brugeren, hvis forbindelse bruges (forbindelserne er personlige). null, hvis intet system er forbundet,
-// sagen ikke findes, eller oprettelsen fejlede.
+// Projektagenten er pauset (Agenter-siden), sagen ikke findes, eller oprettelsen fejlede.
 export async function syncProjectToExternalSystem(orgId: string, userId: string, projectId: string): Promise<ExternalSyncResult | null> {
   try {
     const project = await getProject(orgId, projectId);
     if (!project) return null;
     const current = (await getProjectExternalRefs(orgId, [projectId]).catch(() => new Map<string, ExternalRef>())).get(projectId);
     if (current) return { system: current.system, ref: current.caseId, caseNumber: current.caseNumber, existing: true };
+    if (isPaused(await getAgentSettings(orgId), "project")) return null;
 
     if (await personalConnectorBlocked(userId, "ordrestyring")) return null;
     const client = await getOrdrestyringClient(userId);

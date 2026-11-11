@@ -203,6 +203,16 @@ export async function listSyncJobs(orgId: string, connector: string, entity: Job
   return (data ?? []).map(toJob);
 }
 
+// Én side af kørsler for flere connectors og entities (aktivitetsloggen på Agenter-siden): oprettet før before, nyeste først.
+export async function listSyncJobsPage(orgId: string, connectors: string[], entities: string[], options: { before?: string; limit: number }): Promise<SyncJob[]> {
+  if (!connectors.length || !entities.length) return [];
+  let query = syncDb().from("sync_jobs").select(JOB_COLUMNS).eq("org_id", orgId).in("connector", connectors).in("entity", entities);
+  if (options.before) query = query.lt("created_at", options.before);
+  const { data, error } = await query.order("created_at", { ascending: false }).limit(options.limit);
+  if (error) throw new Error(`Kunne ikke hente sync-jobs: ${error.message}`);
+  return (data ?? []).map(toJob);
+}
+
 // Seneste kørsel pr. connector og entity for organisationen, sorteret på connector og entity.
 export async function getLatestSyncJobs(orgId: string): Promise<SyncJob[]> {
   const { data, error } = await syncDb().from("sync_jobs").select(JOB_COLUMNS).eq("org_id", orgId).order("created_at", { ascending: false }).limit(500);

@@ -3,7 +3,7 @@ import { OutlookNotConnectedError, refreshTokenIfNeeded } from "../connectors/mi
 import { listMessagesSince, type ReceivedMessage } from "../connectors/microsoft/mail.js";
 import { findQuoteForResponse, type QuoteResponse, quoteResponseSchema } from "../connectors/inbox/followups.js";
 import { amountFormat, type QuoteMailContext } from "../connectors/inbox/quote-email.js";
-import { type AgentSchedule, type AgentSettings, DEFAULT_AGENT_SETTINGS, getAgentSettings } from "../db/agent-settings.js";
+import { AgentPausedError, type AgentSchedule, type AgentSettings, DEFAULT_AGENT_SETTINGS, effectiveTasks, getAgentSettings, isPaused } from "../db/agent-settings.js";
 import { getKnownMessageIds, reclassifyInboxItem, INBOX_CLASSIFICATIONS, type InboxClassification, type InboxItem, insertInboxItem, leadSchema, type ParsedLead } from "../db/inbox.js";
 import { listOutlookMailboxes } from "../db/supabase.js";
 import { createSyncJob, getLatestSyncJob, updateSyncJob } from "../db/sync.js";
@@ -24,7 +24,7 @@ import { handleQuoteResponse, runFollowups, runPaymentReminders } from "./sales-
 export { type AgentContext, askForJson, type EmailInput, isReply } from "./agent-common.js";
 
 // Salgsagenten: ét job, der kører organisationernes salgs-pipeline. Trigges af scheduleren (jobs/scheduler.ts) kl. 6, 12 og 18,
-// af POST /api/agents/scan-inbox og af "Kør nu" i agentens indstillinger på Godkendelser-siden (api/inbox-agent.ts).
+// af POST /api/agents/scan-inbox og af "Kør nu" på Agenter-siden (api/agents-page.ts).
 // 1. Scanner Outlook-indbakkerne for nye mails, klassificerer dem med Claude og udtrækker detaljerne fra kundehenvendelser (leads).
 //    Kundesvar kobles til det nyeste sendte tilbud fra samme email (også svar-emner som "Re: Tilbud …") og klassificeres igen.
 // 2. Nye leads: processLead (jobs/process-lead.ts) skriver et svar, der beder om mere, eller opretter kunde, sag og tilbud.
@@ -326,7 +326,10 @@ async function step<T>(label: string, run: () => Promise<T>): Promise<T | null> 
 // settings: organisationens agentindstillinger (hvilke trin, signaturen); hentes, hvis de ikke er givet.
 export async function scanOrganization(orgId: string, userIds: string[], { full = false, now = new Date() }: ScanOptions = {}, settings?: AgentSettings): Promise<OrgScanResult> {
   const result = emptyResult();
-  const { tasks, signature } = settings ?? (await settingsOrDefault(orgId));
+  // Trin, der er slået fra, eller hvis agent er pauset på Agenter-siden, springes over.
+  const current = settings ?? (await settingsOrDefault(orgId));
+  const { signature } = current;
+  const tasks = effectiveTasks(current);
   const errors: string[] = [];
   const stored: { ctx: AgentContext; entry: Stored }[] = [];
   const threads = threadLookup(orgId, tasks.leads);
@@ -436,15 +439,18 @@ const scanningOrgs = new Set<string>();
 
 export class NoMailboxError extends Error {}
 
-// "Kør nu" fra agent-siden: hele pipelinen (trin 1-5) for kun den ene organisation. null, hvis en scanning allerede kører (manuel eller planlagt).
-// Kaster NoMailboxError, hvis ingen i organisationen har forbundet Outlook (eller Outlook ikke er slået til).
+// "Kør nu" på Agenter-siden: hele pipelinen (trin 1-5) for kun den ene organisation. null, hvis en scanning allerede kører (manuel eller planlagt).
+// Kaster NoMailboxError, hvis ingen i organisationen har forbundet Outlook (eller Outlook ikke er slået til), og AgentPausedError,
+// hvis salgsagenten er pauset.
 export async function scanOrganizationNow(orgId: string): Promise<OrgScanResult | null> {
   if (running || scanningOrgs.has(orgId)) return null;
   scanningOrgs.add(orgId);
   try {
+    const settings = await settingsOrDefault(orgId);
+    if (isPaused(settings, "sales")) throw new AgentPausedError("Salgsagenten er pauset. Genoptag den for at køre den.");
     const userIds = (await listOutlookMailboxes()).filter((m) => m.orgId === orgId).map((m) => m.userId);
     if (!userIds.length) throw new NoMailboxError("Ingen i organisationen har forbundet en Outlook-indbakke.");
-    const result = await scanOrganization(orgId, userIds, { full: true });
+    const result = await scanOrganization(orgId, userIds, { full: true }, settings);
     log(`Manuel kørsel af org ${orgId}: ${result.scanned} nye mails, ${result.pending_actions} handlinger til godkendelse, ${result.failed} fejl`);
     return result;
   } finally {

@@ -654,105 +654,6 @@ $("theme-toggle").addEventListener("click", () => {
 });
 renderThemeToggle();
 
-// ---------- Forbindelser ----------
-
-const CONNECTION_KEYS = ["outlook", "slack", "google", "economic", "dinero", "eregnskab", "ordrestyring", "minuba"];
-
-// Den kompakte linje i sidebaren: hvert system som et logo med statusprik; navn og status står i tooltippet.
-function renderConnectionSummary(failed = false) {
-  if (failed) {
-    const none = document.createElement("span");
-    none.className = "connection-none";
-    none.textContent = "Kunne ikke hente status";
-    return $("connection-summary").replaceChildren(none);
-  }
-  const items = CONNECTION_KEYS.map((key) => {
-    const row = $(`${key}-dot`).closest(".connection");
-    const on = $(`${key}-dot`).classList.contains("on");
-    const label = `${row.querySelector("strong").textContent}: ${on ? $(`${key}-status`).textContent : "Ikke forbundet"}`;
-    const item = document.createElement("span");
-    item.className = on ? "connection-icon" : "connection-icon off";
-    item.title = label;
-    item.setAttribute("role", "img");
-    item.setAttribute("aria-label", label);
-    const dot = document.createElement("span");
-    dot.className = on ? "connection-dot on" : "connection-dot";
-    item.append(connectorIcon(key, 16), dot);
-    return item;
-  });
-  $("connection-summary").replaceChildren(...items);
-}
-
-// connectors er null, hvis status ikke kunne hentes. enabled = personlige connectors orgen tillader.
-function renderConnectors(connectors, enabled = []) {
-  renderConnectorRows(connectors, enabled);
-  renderConnectionSummary(!connectors);
-}
-
-function renderConnectorRows(connectors, enabled) {
-  const set = (key, connected, text, canConnect) => {
-    $(`${key}-dot`).classList.toggle("on", connected);
-    $(`${key}-status`).textContent = text;
-    const link = document.getElementById(`${key}-connect`);
-    if (link) link.hidden = !canConnect;
-  };
-  if (!connectors) {
-    for (const key of CONNECTION_KEYS) set(key, false, "Kunne ikke hente status", false);
-    return;
-  }
-  const DISABLED = "Ikke aktiveret af din organisation";
-  if (enabled.includes("outlook")) {
-    set("outlook", connectors.outlook, connectors.outlook ? "Microsoft 365" : "Ikke forbundet", !connectors.outlook);
-  } else {
-    set("outlook", false, DISABLED, false);
-  }
-  const slack = connectors.slack || {};
-  if (enabled.includes("slack")) {
-    set("slack", Boolean(slack.connected), slack.connected ? slack.teamName || "Forbundet" : "Ikke forbundet", !slack.connected);
-  } else {
-    set("slack", false, DISABLED, false);
-  }
-  const google = connectors.google || {};
-  if (enabled.includes("google")) {
-    set("google", Boolean(google.connected), google.connected ? "Google Workspace" : "Ikke forbundet", !google.connected);
-  } else {
-    set("google", false, DISABLED, false);
-  }
-  const economic = connectors.economic || {};
-  if (enabled.includes("economic")) {
-    set("economic", Boolean(economic.connected), economic.connected ? economic.companyName || "Forbundet" : "Ikke forbundet", !economic.connected);
-  } else {
-    set("economic", false, DISABLED, false);
-  }
-  const dinero = connectors.dinero || {};
-  if (enabled.includes("dinero")) {
-    set("dinero", Boolean(dinero.connected), dinero.connected ? dinero.organizationName || "Forbundet" : "Ikke forbundet", !dinero.connected);
-  } else {
-    set("dinero", false, DISABLED, false);
-  }
-  const eregnskab = connectors.eregnskab || {};
-  if (enabled.includes("eregnskab")) {
-    const name = eregnskab.companyName || "Forbundet";
-    set("eregnskab", Boolean(eregnskab.connected), eregnskab.connected ? (eregnskab.demo ? `${name} · demo` : name) : "Ikke forbundet", !eregnskab.connected);
-  } else {
-    set("eregnskab", false, DISABLED, false);
-  }
-  const ordrestyring = connectors.ordrestyring || {};
-  if (enabled.includes("ordrestyring")) {
-    const name = ordrestyring.companyName || "Forbundet";
-    set("ordrestyring", Boolean(ordrestyring.connected), ordrestyring.connected ? (ordrestyring.demo ? `${name} · demo` : name) : "Ikke forbundet", !ordrestyring.connected);
-  } else {
-    set("ordrestyring", false, DISABLED, false);
-  }
-  const minuba = connectors.minuba || {};
-  if (enabled.includes("minuba")) {
-    const name = minuba.companyName || "Forbundet";
-    set("minuba", Boolean(minuba.connected), minuba.connected ? (minuba.demo ? `${name} · demo` : name) : "Ikke forbundet", !minuba.connected);
-  } else {
-    set("minuba", false, DISABLED, false);
-  }
-}
-
 function applyTheme(theme = {}) {
   // Platformens farver er neutrale (layout.css); orgen styrer kun primærfarven (accent-bjælke og send-knap).
   if (theme.primaryColor) {
@@ -822,23 +723,16 @@ fetch("/api/me")
     renderOverview();
 
     const enabled = data.enabledPersonalConnectors || [];
-    renderConnectors(data.connectors, enabled);
     const c = data.connectors;
     // Kun når brugeren intet har forbundet, og organisationen heller intet har sat op. Har orgen systemer slået til,
-    // viser startskærmen forslag til dem i stedet, og "+ Forbind flere systemer" ligger i Forbindelser.
+    // viser startskærmen forslag til dem i stedet, og systemerne forbindes på Integrationer (#integrations).
     const nothingConnected = c && !c.outlook && !c.slack?.connected && !c.google?.connected && !c.economic?.connected && !c.dinero?.connected && !c.eregnskab?.connected && !c.ordrestyring?.connected && !c.minuba?.connected && !c.sql?.personal && !c.sql?.shared;
     if (nothingConnected && enabled.length === 0) {
       $("welcome-hint").textContent = "Din organisation har endnu ikke slået nogen forbindelser til – men du kan altid bede mig læse en webside.";
       $("welcome-hint").hidden = false;
     }
   })
-  .catch(() => renderConnectors(null));
-
-// Luk forbindelses-menuen ved klik udenfor.
-const connectionsEl = $("connections");
-document.addEventListener("click", (event) => {
-  if (connectionsEl.open && !connectionsEl.contains(event.target)) connectionsEl.open = false;
-});
+  .catch((err) => console.warn("Brugeren kunne ikke hentes:", err));
 
 // ---------- Events ----------
 
@@ -880,10 +774,7 @@ document.addEventListener("keydown", (event) => {
   }
   // Dialogen lukker selv på Escape; resten af siden skal ikke reagere.
   if (event.key === "Escape" && !economicDialog.open) {
-    if (connectionsEl.open) {
-      connectionsEl.open = false;
-      connectionsEl.querySelector("summary").focus();
-    } else if (search) {
+    if (search) {
       closeSearch();
     } else if (app.classList.contains("open")) {
       setSidebarOpen(false);
@@ -896,26 +787,25 @@ document.addEventListener("keydown", (event) => {
 // Tilbage fra en connector-OAuth (eller en afvist admin-side): vis resultatet én gang.
 // ---------- e-conomic: tokens indtastes her, da e-conomic ikke bruger OAuth ----------
 
+// Efter en ny forbindelse: brugeren hentes igen, og Integrationer (integrations.js) tegner sig om på "connectionschange".
 async function refreshConnectors() {
   try {
     const res = await fetch("/api/me", { cache: "no-store" });
-    if (!res.ok) return;
-    const data = await res.json();
-    state.me = data;
-    renderConnectors(data.connectors, data.enabledPersonalConnectors || []);
-  } catch (err) { console.warn("Forbindelser kunne ikke opdateres:", err); }
+    if (res.ok) state.me = await res.json();
+  } catch (err) { console.warn("Forbindelserne kunne ikke opdateres:", err); }
+  document.dispatchEvent(new CustomEvent("connectionschange"));
 }
 
 const economicDialog = $("economic-dialog");
 const economicForm = $("economic-form");
 const economicError = $("economic-error");
 
-$("economic-connect").addEventListener("click", () => {
-  connectionsEl.open = false;
+// "Tilslut" på e-conomic-kortet på Integrationer åbner dialogen.
+window.openEconomicDialog = () => {
   economicForm.reset();
   economicError.hidden = true;
   economicDialog.showModal();
-});
+};
 $("economic-cancel").addEventListener("click", () => economicDialog.close());
 
 economicForm.addEventListener("submit", async (event) => {
@@ -957,24 +847,24 @@ const RESULT_MESSAGES = {
   outlook: {
     connected: ["success", "Microsoft 365 er forbundet. Du kan nu spørge til mail, kalender, filer, kontakter og opgaver."],
     cancelled: ["error", "Forbindelsen til Outlook blev annulleret."],
-    error: ["error", "Outlook-forbindelsen fejlede. Prøv igen via Forbindelser."],
+    error: ["error", "Outlook-forbindelsen fejlede. Prøv igen via Integrationer."],
   },
   slack: {
     connected: ["success", "Slack er forbundet. Du kan nu spørge til dine kanaler og beskeder."],
     cancelled: ["error", "Forbindelsen til Slack blev annulleret."],
-    error: ["error", "Slack-forbindelsen fejlede. Prøv igen via Forbindelser."],
+    error: ["error", "Slack-forbindelsen fejlede. Prøv igen via Integrationer."],
   },
   google: {
     connected: ["success", "Google er forbundet. Du kan nu spørge til Gmail, kalender, Drive, kontakter og opgaver."],
     partial: ["error", "Google er forbundet, men ikke alle tilladelser blev givet. Forbind igen og sæt flueben ved alle for at bruge alle funktioner."],
     cancelled: ["error", "Forbindelsen til Google blev annulleret."],
-    error: ["error", "Google-forbindelsen fejlede. Prøv igen via Forbindelser."],
+    error: ["error", "Google-forbindelsen fejlede. Prøv igen via Integrationer."],
   },
   economic: {
     connected: ["success", "e-conomic er forbundet. Du kan nu spørge til kunder, fakturaer og varer."],
     cancelled: ["error", "Forbindelsen til e-conomic blev annulleret."],
-    expired: ["error", "e-conomic-forbindelsen skal startes fra Forbindelser. Prøv igen derfra."],
-    error: ["error", "e-conomic-forbindelsen fejlede. Prøv igen via Forbindelser."],
+    expired: ["error", "e-conomic-forbindelsen skal startes fra Integrationer. Prøv igen derfra."],
+    error: ["error", "e-conomic-forbindelsen fejlede. Prøv igen via Integrationer."],
   },
   dinero: {
     connected: ["success", "Dinero er forbundet. Du kan nu spørge til fakturaer, kontakter, produkter og saldobalance."],

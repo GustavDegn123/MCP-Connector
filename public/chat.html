@@ -18,6 +18,8 @@
   <link rel="stylesheet" href="/css/reports.css">
   <link rel="stylesheet" href="/css/projects.css">
   <link rel="stylesheet" href="/css/approvals.css">
+  <link rel="stylesheet" href="/css/agents.css">
+  <link rel="stylesheet" href="/css/integrations.css">
   <link rel="stylesheet" href="/css/overview.css">
   <link rel="stylesheet" href="/css/mail-ui.css">
   <link rel="stylesheet" href="/css/documents.css">
@@ -41,7 +43,9 @@
         <a class="nav-item" href="#overview" data-module="overview" title="Overblik"><i data-lucide="layout-dashboard" aria-hidden="true"></i><span>Overblik</span></a>
         <a class="nav-item" href="#projects" data-module="projects" title="Projekter"><i data-lucide="clipboard-list" aria-hidden="true"></i><span>Projekter</span></a>
         <a class="nav-item" href="#approvals" data-module="approvals" title="Godkendelser"><i data-lucide="list-checks" aria-hidden="true"></i><span>Godkendelser</span><b class="nav-badge" id="approvals-badge" hidden></b></a>
+        <a class="nav-item" href="#agents" data-module="agents" title="Agenter"><i data-lucide="bot" aria-hidden="true"></i><span>Agenter</span></a>
         <a class="nav-item" href="#documents" data-module="documents" title="Dokumenter"><i data-lucide="file-search" aria-hidden="true"></i><span>Dokumenter</span></a>
+        <a class="nav-item nav-item-tools" href="#integrations" data-module="integrations" title="Integrationer"><i data-lucide="plug" aria-hidden="true"></i><span>Integrationer</span></a>
       </nav>
 
       <div class="nav-scroll">
@@ -69,67 +73,6 @@
           <p class="list-empty" id="list-empty" hidden>Ingen samtaler endnu.</p>
         </section>
       </div>
-
-      <details class="connections" id="connections">
-        <summary>
-          <span class="nav-section-head">
-            <span class="nav-label">Forbindelser</span>
-            <i data-lucide="chevron-up" class="chevron" aria-hidden="true"></i>
-          </span>
-          <span class="connection-summary" id="connection-summary"><span class="connection-none">Tjekker…</span></span>
-        </summary>
-        <div class="connections-menu">
-          <div class="connection">
-            <span class="connection-dot" id="outlook-dot" aria-hidden="true"></span>
-            <span data-connector-logo="outlook" data-size="20"></span>
-            <span><strong>Outlook</strong><small id="outlook-status">Tjekker…</small></span>
-            <a class="connect-link" id="outlook-connect" href="/auth/microsoft/connect" hidden>Forbind</a>
-          </div>
-          <div class="connection">
-            <span class="connection-dot" id="slack-dot" aria-hidden="true"></span>
-            <span data-connector-logo="slack" data-size="20"></span>
-            <span><strong>Slack</strong><small id="slack-status">Tjekker…</small></span>
-            <a class="connect-link" id="slack-connect" href="/auth/slack/login" hidden>Forbind</a>
-          </div>
-          <div class="connection">
-            <span class="connection-dot" id="google-dot" aria-hidden="true"></span>
-            <span data-connector-logo="google" data-size="20"></span>
-            <span><strong>Google</strong><small id="google-status">Tjekker…</small></span>
-            <a class="connect-link" id="google-connect" href="/auth/google/login" hidden>Forbind</a>
-          </div>
-          <div class="connection">
-            <span class="connection-dot" id="economic-dot" aria-hidden="true"></span>
-            <span data-connector-logo="economic" data-size="20"></span>
-            <span><strong>e-conomic</strong><small id="economic-status">Tjekker…</small></span>
-            <button type="button" class="connect-link" id="economic-connect" hidden>Forbind</button>
-          </div>
-          <div class="connection">
-            <span class="connection-dot" id="dinero-dot" aria-hidden="true"></span>
-            <span data-connector-logo="dinero" data-size="20"></span>
-            <span><strong>Dinero</strong><small id="dinero-status">Tjekker…</small></span>
-            <a class="connect-link" id="dinero-connect" href="/auth/dinero/login" hidden>Forbind</a>
-          </div>
-          <div class="connection">
-            <span class="connection-dot" id="eregnskab-dot" aria-hidden="true"></span>
-            <span data-connector-logo="eregnskab" data-size="20"></span>
-            <span><strong>e-Regnskab</strong><small id="eregnskab-status">Tjekker…</small></span>
-            <a class="connect-link" id="eregnskab-connect" href="/settings#connections" hidden>Forbind</a>
-          </div>
-          <div class="connection">
-            <span class="connection-dot" id="ordrestyring-dot" aria-hidden="true"></span>
-            <span data-connector-logo="ordrestyring" data-size="20"></span>
-            <span><strong>Ordrestyring.dk</strong><small id="ordrestyring-status">Tjekker…</small></span>
-            <a class="connect-link" id="ordrestyring-connect" href="/settings#connections" hidden>Forbind</a>
-          </div>
-          <div class="connection">
-            <span class="connection-dot" id="minuba-dot" aria-hidden="true"></span>
-            <span data-connector-logo="minuba" data-size="20"></span>
-            <span><strong>Minuba</strong><small id="minuba-status">Tjekker…</small></span>
-            <a class="connect-link" id="minuba-connect" href="/settings#connections" hidden>Forbind</a>
-          </div>
-          <a class="connect-more" href="/onboarding?step=connect">+ Forbind flere systemer</a>
-        </div>
-      </details>
 
       <div class="nav-foot">
         <div class="user-menu" id="user-menu" hidden>
@@ -259,6 +202,8 @@
     <section class="module" id="module-projects" data-module="projects" aria-label="Projekter" hidden></section>
     <section class="module" id="module-overview" data-module="overview" aria-label="Overblik" hidden></section>
     <section class="module" id="module-approvals" data-module="approvals" aria-label="Godkendelser" hidden></section>
+    <section class="module" id="module-agents" data-module="agents" aria-label="Agenter" hidden></section>
+    <section class="module" id="module-integrations" data-module="integrations" aria-label="Integrationer" hidden></section>
     <section class="module" id="module-reports" data-module="reports" aria-label="Rapporter" hidden></section>
     <section class="module" id="module-presentations" data-module="presentations" aria-label="Præsentationer" hidden></section>
     <section class="module" id="module-documents" data-module="documents" aria-label="Dokumenter" hidden></section>
@@ -295,6 +240,8 @@
   <script src="/js/projects.js"></script>
   <script src="/js/reports.js"></script>
   <script src="/js/approvals.js"></script>
+  <script src="/js/agents.js"></script>
+  <script src="/js/integrations.js"></script>
   <script src="/js/overview.js"></script>
   <script src="/js/documents.js"></script>
   <script src="/js/presentations.js"></script>

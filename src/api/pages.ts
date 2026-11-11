@@ -127,6 +127,19 @@ pagesRouter.get("/quotes/:id", async (req, res, next) => {
   }
 });
 
+// Agenter er et modul i platformen (chat.html#agents); /agents og /agents/:slug er genveje til oversigten og én agent.
+pagesRouter.get(["/agents", "/agents/:slug"], (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const slug = typeof req.params.slug === "string" ? req.params.slug : "";
+  res.redirect(slug ? `/chat#agents/${encodeURIComponent(slug)}` : "/chat#agents");
+});
+
+// Integrationer er et modul i platformen (chat.html#integrations); /integrations er en genvej til det.
+pagesRouter.get(["/integrations", "/integrations.html"], (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.redirect("/chat#integrations");
+});
+
 // Godkendelser er et modul i platformen (chat.html#approvals); /approvals er en genvej til det, fx fra en notifikationsmail.
 pagesRouter.get(["/approvals", "/approvals.html"], (_req, res) => {
   res.set("Cache-Control", "no-store");

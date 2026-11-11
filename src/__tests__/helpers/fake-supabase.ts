@@ -107,6 +107,10 @@ class FakeQuery implements PromiseLike<Result> {
     this.filters.push((row) => row[column] != null && (row[column] as string | number) >= value);
     return this;
   }
+  lt(column: string, value: string | number) {
+    this.filters.push((row) => row[column] != null && (row[column] as string | number) < value);
+    return this;
+  }
   lte(column: string, value: string | number) {
     this.filters.push((row) => row[column] != null && (row[column] as string | number) <= value);
     return this;

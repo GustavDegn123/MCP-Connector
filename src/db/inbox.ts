@@ -133,6 +133,14 @@ export function getUnprocessedItems(orgId: string, classification?: InboxClassif
   return listInboxItems(orgId, { classification, processed: false });
 }
 
+// Afsender og emne for flere mails på én gang (aktivitetsloggen på Agenter-siden).
+export async function getInboxSenders(orgId: string, ids: string[]): Promise<Map<string, { fromName: string | null; fromEmail: string | null; subject: string | null }>> {
+  if (!ids.length) return new Map();
+  const { data, error } = await supabase().from("inbox_items").select("id, from_name, from_email, subject").eq("org_id", orgId).in("id", ids);
+  if (error) throw new Error(`Kunne ikke hente mails: ${error.message}`);
+  return new Map((data ?? []).map((row) => [row.id as string, { fromName: row.from_name ?? null, fromEmail: row.from_email ?? null, subject: row.subject ?? null }]));
+}
+
 // null, hvis elementet ikke findes i organisationen.
 export async function getInboxItem(orgId: string, id: string): Promise<InboxItem | null> {
   const { data, error } = await supabase().from("inbox_items").select(COLUMNS).eq("org_id", orgId).eq("id", id).maybeSingle();

@@ -1,6 +1,6 @@
 /* Godkendelser-modulet (approvals.js): et hvidt bånd med overskrift og faner over en lysegrå liste af kort, der kan foldes ud
    til mailen (.agents-task-detail) og kundens oprindelige mail (.approval-original), en modal til rettelser
-   (.approval-modal) og agentens indstillinger i et panel fra højre (.agents-settings). Kortene følger projektkortene
+   (.approval-modal) og et link til Agenter-siden, hvor agenterne køres og indstilles. Kortene følger projektkortene
    (projects.css): 0.5px kant, 12px radius, ingen skygger; status-pill og tone-klasserne kommer også derfra.
    Tokens fra common.css og layout.css. */
 
@@ -10,14 +10,14 @@
   --tone-success-bg: var(--success-soft);
   --tone-mail-color: #5b51c2;
 }
-:root[data-theme="light"] .module-approvals, :root[data-theme="light"] .module-overview {
+:root[data-theme="light"] .module-approvals, :root[data-theme="light"] .module-overview, :root[data-theme="light"] .module-agents {
   --approvals-ink: #1a1a2e;
   --approvals-ink-contrast: #ffffff;
   --approvals-muted: #6b7280;
   --approvals-badge: #e5e7eb;
   --approvals-badge-text: #4b5563;
 }
-:root[data-theme="dark"] .module-approvals, :root[data-theme="dark"] .module-overview {
+:root[data-theme="dark"] .module-approvals, :root[data-theme="dark"] .module-overview, :root[data-theme="dark"] .module-agents {
   --tone-mail-color: #aaa3f2;
   --approvals-ink: var(--text);
   --approvals-ink-contrast: var(--bg);
@@ -45,8 +45,8 @@
 .approvals-head-text { min-width: 0; }
 .approvals-title { margin: 0; color: var(--approvals-ink); font-size: 28px; font-weight: 700; letter-spacing: 0.02em; line-height: 1.15; text-transform: uppercase; }
 .approvals-subtitle { margin: 6px 0 0; color: var(--approvals-muted); font-size: 14px; line-height: 1.5; }
-.approvals-settings-button { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 34px; margin-top: 2px; padding: 0 12px; border: 0.5px solid var(--hairline); border-radius: 8px; background: var(--card); color: var(--approvals-ink); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
-.approvals-settings-button svg { width: 15px; height: 15px; }
+/* Agenterne køres og indstilles på Agenter-siden (/agents). */
+.approvals-agents-link { display: inline-block; margin-top: 6px; color: var(--link); font-size: 13px; font-weight: 500; text-decoration: none; }
 .approvals-error { margin: 0 auto 12px; color: var(--danger-text); font-size: 12.5px; }
 .approvals-error[hidden] { display: none; }
 
@@ -129,8 +129,8 @@
 .agents-task-status[hidden] { display: none; }
 
 .agents-task-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.agents-task-actions .button, .agents-reject .button, .agents-settings-status .button { display: inline-flex; align-items: center; gap: 6px; }
-.agents-task-actions svg, .agents-reject svg, .agents-settings-status svg { width: 14px; height: 14px; }
+.agents-task-actions .button, .agents-reject .button { display: inline-flex; align-items: center; gap: 6px; }
+.agents-task-actions svg, .agents-reject svg { width: 14px; height: 14px; }
 .agents-task-actions .button[hidden] { display: none; }
 .agents-spacer { flex: 1; }
 .button.ghost { border: 0; background: transparent; color: var(--muted); }
@@ -146,48 +146,6 @@
 .agents-lines dd { margin: 0; padding-left: 16px; color: var(--text); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .agents-lines .agents-lines-total { padding-top: 8px; border-top: var(--agents-line); font-weight: 600; }
 
-/* ---------- Indstillinger: panel fra højre ---------- */
-.agents-settings { position: fixed; inset: 0 0 0 auto; width: min(440px, 100vw); max-width: 100vw; height: 100%; max-height: 100%; margin: 0; padding: 0; border: 0; border-left: var(--agents-line); background: var(--bg); color: var(--text); }
-.agents-settings[open] { display: flex; flex-direction: column; animation: agents-slide-in 0.22s ease; }
-.agents-settings::backdrop { background: var(--overlay); }
-@keyframes agents-slide-in { from { transform: translateX(24px); opacity: 0; } }
-.agents-settings-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: var(--agents-line); }
-.agents-settings-head h3 { margin: 0; font-size: 15px; font-weight: 500; }
-.agents-settings-body { flex: 1; overflow: auto; padding: 18px 20px 24px; }
-.agents-settings-body > .skeleton-card + .skeleton-card { margin-top: 10px; }
-.agents-settings-form { display: grid; gap: 22px; }
-.agents-settings-group { display: grid; gap: 10px; }
-.agents-settings-group h4 { margin: 0; color: var(--muted); font-size: 12px; font-weight: 500; }
-.agents-settings-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px; border: var(--agents-line); border-radius: 8px; background: var(--card); }
-.agents-settings-status-head { display: flex; flex-basis: 100%; align-items: center; justify-content: space-between; font-size: 13px; }
-.agents-settings-last { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 12px; }
-.agents-settings-last.error { color: var(--danger-text); }
-.agents-toggles, .agents-choices { display: grid; border: var(--agents-line); border-radius: 8px; background: var(--card); }
-.agents-toggle, .agents-choice { display: flex; align-items: center; gap: 12px; padding: 11px 14px; cursor: pointer; }
-.agents-toggle + .agents-toggle, .agents-choice + .agents-choice { border-top: var(--agents-line); }
-.agents-toggle-text { display: grid; flex: 1; gap: 1px; }
-.agents-toggle-text strong { font-size: 13px; font-weight: 500; }
-.agents-toggle-text small { color: var(--muted); font-size: 12px; }
-.agents-choice input { flex: none; accent-color: var(--action); }
-/* Kontakt (role="switch"): en lille pille, der skifter farve. */
-.agents-toggle input { flex: none; position: relative; width: 34px; height: 20px; margin: 0; border-radius: 999px; background: var(--active); appearance: none; cursor: pointer; transition: background-color 0.2s ease; }
-.agents-toggle input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 0.2s ease; }
-.agents-toggle input:checked { background: var(--success); }
-.agents-toggle input:checked::after { transform: translateX(14px); }
-.agents-toggle input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.agents-toggle input:disabled, .agents-choice input:disabled { opacity: 0.5; cursor: default; }
-.agents-signature { width: 100%; min-height: 80px; max-height: 40vh; padding: 10px 12px; border: 0.5px solid var(--border); border-radius: 8px; background: var(--card); color: var(--text); font: inherit; font-size: 13px; line-height: 1.5; resize: vertical; }
-.agents-settings-help { margin: 0; color: var(--faint); font-size: 12px; line-height: 1.5; }
-.agents-settings-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 4px; }
-.agents-settings-saved { margin: 0; color: var(--success); font-size: 12.5px; }
-.agents-settings-saved.error { color: var(--danger-text); }
-
-/* Agentens status (også brugt i indstillingspanelet). */
-.agent-status { display: inline-flex; flex: none; align-items: center; gap: 6px; color: var(--faint); font-size: 11.5px; font-weight: 500; }
-.agent-status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
-.agent-status.on { color: var(--success); }
-.agent-status.on .agent-status-dot { background: var(--success); }
-.agent-reason { flex-basis: 100%; margin: 0; color: var(--warning); font-size: 12px; }
 .spin { animation: agent-spin 1s linear infinite; }
 @keyframes agent-spin { to { transform: rotate(360deg); } }
 
@@ -264,7 +222,7 @@
   .approval-open:hover .approval-title { text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; }
   .approvals-tab:not([aria-selected="true"]):hover { color: var(--approvals-ink); }
   .approval-original-toggle:hover { text-decoration: underline; }
-  .approvals-settings-button:hover { border-color: var(--hairline-strong); background: var(--hover); }
+  .approvals-agents-link:hover { text-decoration: underline; }
   .button.ghost:hover, .button.danger-ghost:hover { background: var(--active); }
   .agents-task-context a:hover, .agents-mail-attachment:hover { text-decoration: underline; }
 }
@@ -288,7 +246,6 @@
   .approvals-title { font-size: 22px; }
   .approvals-subtitle { font-size: 13px; }
   .approvals-tabs { gap: 20px; }
-  .approvals-settings-button { width: 34px; padding: 0; justify-content: center; font-size: 0; }
   .agents-spacer { display: none; }
   .approval-desc { white-space: normal; }
   .approval-buttons { width: 100%; margin-left: 0; }

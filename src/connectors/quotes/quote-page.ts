@@ -55,9 +55,11 @@ const STAGE_LABELS: Record<QuoteStage, { key: string; label: string }> = {
 };
 export const stageLabel = (stage: QuoteStage) => STAGE_LABELS[stage];
 
-// Over dette beløb ekskl. moms skal tilbuddet også godkendes af ledelsen (QUOTE_APPROVAL_THRESHOLD).
+// Over dette beløb ekskl. moms skal tilbuddet også godkendes af ledelsen: organisationens egen grænse (Tilbudsagentens
+// indstillinger på /agents/quotes), ellers QUOTE_APPROVAL_THRESHOLD, ellers 250.000 kr.
 export const DEFAULT_APPROVAL_THRESHOLD = 250_000;
-export function approvalThreshold(): number {
+export function approvalThreshold(orgThreshold: number | null = null): number {
+  if (orgThreshold !== null && Number.isFinite(orgThreshold) && orgThreshold > 0) return orgThreshold;
   const configured = Number(process.env.QUOTE_APPROVAL_THRESHOLD);
   return Number.isFinite(configured) && configured > 0 ? configured : DEFAULT_APPROVAL_THRESHOLD;
 }
@@ -201,7 +203,7 @@ export async function getQuotePage(orgId: string, id: string) {
   const parsed = leadData(lead);
   const since = new Date(Date.now() - HISTORY_DAYS * 86_400_000).toISOString();
 
-  const [allActions, mails, refs, customer, workspace, comments, sender, rule] = await Promise.all([
+  const [allActions, mails, refs, customer, workspace, comments, sender, rule, settings] = await Promise.all([
     listAgentActionsSince(orgId, since),
     project ? listInboxItemsForProject(orgId, project.id, deal.quotes.map((q) => q.quote.id)) : Promise.resolve(lead ? [lead] : []),
     project
@@ -215,6 +217,7 @@ export async function getQuotePage(orgId: string, id: string) {
     listQuoteComments(orgId, deal.key),
     quoteSender(orgId),
     project?.type ? warnOnFailure(getPricingRule(orgId, project.type), "Prisreglen kunne ikke hentes til tilbudssiden", null) : Promise.resolve(null),
+    warnOnFailure(getAgentSettings(orgId), "Agentindstillingerne kunne ikke hentes til tilbudssiden", null),
   ]);
   const actions = dealActions(allActions, deal);
   const ref = project ? (refs.get(project.id) ?? null) : null;
@@ -307,7 +310,7 @@ export async function getQuotePage(orgId: string, id: string) {
       },
     },
     approval: {
-      threshold: approvalThreshold(),
+      threshold: approvalThreshold(settings?.quoteApprovalThreshold ?? null),
       action: latestSend ? actionView(latestSend) : null,
       // Tilbuddet kan ikke sendes til godkendelse igen, når det er sendt eller afgjort.
       locked: quote ? quote.quote.status !== "udkast" : false,

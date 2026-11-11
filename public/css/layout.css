@@ -283,73 +283,9 @@ main, .artifact-body { scrollbar-width: thin; scrollbar-color: var(--scroll-thum
 .conversation-skeleton:nth-child(odd) .skeleton { width: 80%; }
 .conversation-skeleton:nth-child(even) .skeleton { width: 60%; }
 
-/* Forbindelser: kompakt linje med de forbundne systemer; klik åbner den fulde liste over sidebaren. */
-.connections { position: relative; flex: none; border-top: 1px solid var(--border); }
-.connections > summary {
-  display: grid;
-  gap: 6px;
-  margin: 6px;
-  padding: 8px 0;
-  border-radius: 6px;
-  cursor: pointer;
-  list-style: none;
-}
-.connections > summary::-webkit-details-marker { display: none; }
-.connections .chevron { width: 14px; height: 14px; color: var(--faint); transition: transform 0.2s ease; }
-.connections > summary .nav-section-head { padding: 0 8px 0 14px; }
-.connections[open] .chevron { transform: rotate(180deg); }
-/* Hvert system som et lille logo med statusprik; navn og status står i tooltippet. */
-.connection-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 14px; }
-.connection-icon { position: relative; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: rgba(255, 255, 255, 0.92); transition: opacity 0.2s ease, filter 0.2s ease; }
-/* Ikke forbundet: nedtonet, men logoet skal stadig kunne genkendes på den mørke sidebar. */
-.connection-icon.off { opacity: 0.45; filter: grayscale(1); }
-.connection-icon .connection-dot { position: absolute; right: -2px; bottom: -2px; width: 7px; height: 7px; box-shadow: 0 0 0 2px var(--nav-bg); }
-.connection-none { color: var(--faint); font-size: 11.5px; }
-.connections-menu {
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: calc(100% + 4px);
-  z-index: 30;
-  max-height: min(70vh, 560px);
-  overflow-y: auto;
-  padding: 6px;
-  border: 1px solid var(--card-border);
-  border-radius: 8px;
-  background: var(--card);
-  box-shadow: var(--menu-shadow);
-  scrollbar-width: thin;
-  scrollbar-color: var(--scroll-thumb) transparent;
-}
-.connection { display: flex; align-items: center; gap: 10px; padding: 7px 8px; font-size: 12.5px; }
-.connection > span:not(.connection-dot):not(.connector-logo) { flex: 1; min-width: 0; }
-.connection strong { display: block; font-weight: 500; }
-.connection small { display: block; overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-.connection-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--danger); }
-.connection-dot.on { background: var(--success); }
-/* Små neutrale knapper i forbindelseslisten. */
-.connect-link {
-  flex: none;
-  padding: 4px 10px;
-  border-radius: 6px;
-  background: var(--text);
-  color: var(--bg);
-  font-size: 11.5px;
-  font-weight: 500;
-  text-decoration: none;
-  transition: opacity 0.2s ease;
-}
-button.connect-link { border: 0; font: inherit; font-size: 11.5px; font-weight: 500; cursor: pointer; }
-.connect-more {
-  display: block;
-  margin-top: 4px;
-  padding: 8px 8px 4px;
-  border-top: 1px solid var(--border);
-  color: var(--nav-label);
-  font-size: 12px;
-  font-weight: 500;
-  text-decoration: none;
-}
+/* Integrationer står sidst i navigationen, adskilt fra modulerne med en tynd linje (systemerne, ikke et arbejdsområde). */
+.nav-item-tools { position: relative; margin-top: 9px; }
+.nav-item-tools::before { content: ""; position: absolute; top: -5px; right: 8px; left: 8px; border-top: 1px solid var(--border); }
 
 /* Bruger nederst: navn + indstillinger; menuen åbner opad. */
 .nav-foot {
@@ -403,7 +339,6 @@ button.connect-link { border: 0; font: inherit; font-size: 11.5px; font-weight: 
   .app.collapsed #brand-name,
   .app.collapsed .nav-item span,
   .app.collapsed .nav-scroll,
-  .app.collapsed .connections,
   .app.collapsed .user-menu-text,
   .app.collapsed .settings-link { display: none; }
   .app.collapsed .nav-modules { padding: 4px 10px 14px; }
@@ -440,9 +375,6 @@ button.connect-link { border: 0; font: inherit; font-size: 11.5px; font-weight: 
   .conversation-list:not(.search-results) .conversation-delete { top: 6px; transform: none; }
   .conversation-item:hover .conversation-time { visibility: hidden; }
   .conversation-delete:hover { background: transparent; color: var(--danger-text); }
-  .connections > summary:hover { background: var(--hover); }
-  .connect-link:hover { opacity: 0.85; }
-  .connect-more:hover { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
   .nav-foot .user-menu-button:hover { background: var(--hover); color: var(--text); }
 }
 

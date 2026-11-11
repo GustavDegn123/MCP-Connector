@@ -133,6 +133,25 @@ export async function listAgentActionsSince(orgId: string, since: string, types?
   return (data ?? []).map(toAction);
 }
 
+// Én side af aktivitetsloggen på Agenter-siden: typernes handlinger oprettet før before, nyeste først.
+export async function listAgentActionsPage(orgId: string, types: readonly AgentActionType[], options: { before?: string; limit: number }): Promise<AgentAction[]> {
+  if (!types.length) return [];
+  let query = supabase().from("agent_actions").select(COLUMNS).eq("org_id", orgId).in("action_type", [...types]);
+  if (options.before) query = query.lt("created_at", options.before);
+  const { data, error } = await query.order("created_at", { ascending: false }).limit(options.limit);
+  if (error) throw new Error(`Kunne ikke hente agent-handlinger: ${error.message}`);
+  return (data ?? []).map(toAction);
+}
+
+// Ventende handlinger pr. type (antal til godkendelse på Agenter-siden).
+export async function countPendingByType(orgId: string): Promise<Map<AgentActionType, number>> {
+  const { data, error } = await supabase().from("agent_actions").select("action_type").eq("org_id", orgId).eq("status", "pending_approval").range(0, 9999);
+  if (error) throw new Error(`Kunne ikke hente agent-handlinger: ${error.message}`);
+  const counts = new Map<AgentActionType, number>();
+  for (const row of data ?? []) counts.set(row.action_type as AgentActionType, (counts.get(row.action_type as AgentActionType) ?? 0) + 1);
+  return counts;
+}
+
 // Godkendt eller afvist siden since (til tallene i agentActionStats); statusopdateringer er godkendt af agenten selv og tælles ikke.
 export async function listDecidedSince(orgId: string, since: string): Promise<AgentAction[]> {
   const decided = (column: "approved_at" | "rejected_at") =>

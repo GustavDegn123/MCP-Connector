@@ -4,8 +4,7 @@
 // med, når noget godkendes eller afvises. Hvert kort kan foldes ud til mailen og kundens oprindelige mail; "Ret" åbner en
 // modal ("Ret før afsendelse") med emne, tekst og tilbudslinjer (PUT …/:id/draft). Godkend sender mailen
 // (POST …/:id/approve), afvis dropper den med en årsag (POST …/:id/reject).
-// Agentens indstillinger (GET/PUT /api/agents/settings), status og "Kør nu" (/api/agents, /api/agents/sales/run) ligger i
-// panelet bag "Indstillinger". Antallet af ventende står som badge på Godkendelser i sidebaren (GET /api/agent-actions/stats).
+// Agenterne køres og indstilles på Agenter-siden (/agents); her står et link dertil. Antallet af ventende står som badge på Godkendelser i sidebaren (GET /api/agent-actions/stats).
 // Mailtekst, navne og emner er upålidelig brugerdata og sættes kun som tekst.
 // navigation.js kalder initApprovals(section) første gang modulet vises; data hentes igen ved hvert besøg.
 
@@ -17,19 +16,6 @@ const TASK_LABELS = {
   reply_to_question: "svaret til kunden",
   followup: "opfølgningen",
 };
-
-// Agentindstillingerne (AGENT_TASKS og AGENT_SCHEDULES i src/db/agent-settings.ts).
-const AGENT_TASK_OPTIONS = [
-  ["leads", "Nye henvendelser", "Laver tilbud, eller beder kunden om de oplysninger, der mangler"],
-  ["replies", "Kundesvar", "Skriver svar, når en kunde spørger til eller vil forhandle om et tilbud"],
-  ["followups", "Opfølgning", "Følger op på tilbud, kunden ikke har svaret på"],
-  ["reminders", "Betalingspåmindelser", "Skriver rykkere for forfaldne fakturaer fra regnskabssystemet"],
-];
-const AGENT_SCHEDULE_OPTIONS = [
-  ["three_daily", "Tre gange dagligt", "Kl. 6, 12 og 18. Opfølgning og påmindelser kl. 6"],
-  ["morning", "Hver morgen", "Kl. 6, med opfølgning og påmindelser"],
-  ["manual", "Kun manuelt", "Agenten kører kun, når du trykker Kør nu"],
-];
 
 // ---------- En handlings detalje ----------
 // En ventende handlings detalje: konteksten, tilbudslinjerne, mailen som den sendes, rettelse af tekst og pris (PUT …/:id/draft,
@@ -318,8 +304,8 @@ function initApprovals(section) {
             <div class="approvals-head-text">
               <h1 class="approvals-title">Godkendelser</h1>
               <p class="approvals-subtitle">Det her venter på dig. Intet sendes, før du har godkendt det.</p>
+              <a class="approvals-agents-link" href="#agents">Kør og konfigurer agenter på Agenter-siden →</a>
             </div>
-            <button type="button" class="approvals-settings-button agents-settings-link"><i data-lucide="settings" aria-hidden="true"></i>Indstillinger</button>
           </div>
           <div class="approvals-tabbar"><div class="approvals-tabs" role="tablist" aria-label="Kategorier"></div></div>
         </div>
@@ -329,20 +315,11 @@ function initApprovals(section) {
         </div>
       </section>
     </div>
-    <dialog class="agents-settings" aria-labelledby="agents-settings-title">
-      <div class="agents-settings-head">
-        <h3 id="agents-settings-title">Indstillinger</h3>
-        <button type="button" class="icon-button agents-settings-close" aria-label="Luk indstillinger"><i data-lucide="x" aria-hidden="true"></i></button>
-      </div>
-      <div class="agents-settings-body"></div>
-    </dialog>
     <dialog class="approval-modal" aria-labelledby="approval-modal-title"></dialog>`;
   const modal = section.querySelector(".approval-modal");
   const tabsBox = section.querySelector(".approvals-tabs");
   const errorBox = section.querySelector(".approvals-error");
   const panel = section.querySelector(".approvals-panel");
-  const settingsDialog = section.querySelector(".agents-settings");
-  const settingsBody = section.querySelector(".agents-settings-body");
 
   // actions: nyeste først, som serveren sender dem. tab: den valgte fane (#approvals/quote). modal: den åbne rettelse
   // ({ action, dirty, busy, opener }).
@@ -943,196 +920,6 @@ function initApprovals(section) {
     if (item) item.replaceWith(card(action));
     renderIcons();
   }
-
-  // ---------- Indstillinger ----------
-
-  const settingsState = { settings: null, canEdit: false, agent: null, error: null, running: false, runResult: null };
-
-  async function openSettings() {
-    settingsDialog.showModal();
-    settingsState.error = null;
-    renderSettings();
-    try {
-      const [settings, agents] = await Promise.all([request("/api/agents/settings"), request("/api/agents")]);
-      settingsState.settings = settings.settings;
-      settingsState.canEdit = settings.canEdit;
-      settingsState.agent = agents.agents.find((a) => a.key === "sales") ?? null;
-    } catch (err) {
-      settingsState.error = err.message;
-    }
-    renderSettings();
-  }
-
-  function settingsGroup(title, ...children) {
-    const group = el("section", "agents-settings-group");
-    group.append(el("h4", "", title), ...children);
-    return group;
-  }
-
-  function agentStatus() {
-    const agent = settingsState.agent;
-    const box = el("div", "agents-settings-status");
-    const badge = el("span", agent?.active ? "agent-status on" : "agent-status");
-    badge.append(el("span", "agent-status-dot"), agent?.active ? "Aktiv" : "Inaktiv");
-    const head = el("div", "agents-settings-status-head");
-    head.append(el("strong", "", "Salgsagent"), badge);
-    box.append(head);
-    if (agent?.reason) box.append(el("p", "agent-reason", agent.reason));
-    const result = settingsState.runResult;
-    const last = el("p", "agents-settings-last");
-    if (result) {
-      last.classList.toggle("error", Boolean(result.error));
-      last.textContent = result.error || result.summary;
-    } else if (agent?.lastRun) {
-      last.classList.toggle("error", !agent.lastRun.ok);
-      last.textContent = `Seneste kørsel ${relative(agent.lastRun.at)}: ${agent.lastRun.summary}`;
-    } else last.textContent = "Ikke kørt endnu";
-    box.append(last);
-
-    const run = el("button", "button secondary small");
-    run.type = "button";
-    run.disabled = settingsState.running || !agent?.active;
-    run.append(icon(settingsState.running ? "loader-2" : "play", settingsState.running ? "spin" : ""), settingsState.running ? "Kører…" : "Kør nu");
-    run.title = "Kører hele pipelinen nu, inkl. opfølgning og påmindelser";
-    run.addEventListener("click", runNow);
-    box.append(run);
-    if (agent && !agent.active) {
-      const connect = el("a", "button secondary small");
-      connect.href = "/settings#connections";
-      connect.append(icon("plug"), "Forbind Outlook");
-      box.append(connect);
-    }
-    return box;
-  }
-
-  async function runNow() {
-    settingsState.running = true;
-    settingsState.runResult = null;
-    renderAgentStatus();
-    try {
-      const data = await request("/api/agents/sales/run", { method: "POST" });
-      settingsState.runResult = { summary: data.summary };
-    } catch (err) {
-      settingsState.runResult = { error: err.message || "Kørslen fejlede." };
-    }
-    settingsState.running = false;
-    renderAgentStatus();
-    load();
-  }
-
-  // Kun agentens status tegnes om under "Kør nu", så ugemte ændringer i formularen bliver stående.
-  let statusSlot = null;
-  function renderAgentStatus() {
-    if (!statusSlot) return;
-    statusSlot.replaceChildren(agentStatus());
-    renderIcons();
-  }
-
-  function renderSettings() {
-    if (settingsState.error) {
-      settingsBody.replaceChildren(emptyState({ compact: true, icon: "triangle-alert", title: "Indstillingerne kunne ikke hentes", text: settingsState.error, action: { label: "Prøv igen", icon: "rotate-cw", onClick: openSettings } }));
-      return renderIcons();
-    }
-    if (!settingsState.settings) {
-      settingsBody.setAttribute("aria-busy", "true");
-      settingsBody.replaceChildren(...UiHelpers.skeletons(3));
-      return;
-    }
-    settingsBody.removeAttribute("aria-busy");
-    const { settings, canEdit } = settingsState;
-    const form = el("form", "agents-settings-form");
-
-    const tasks = el("div", "agents-toggles");
-    for (const [key, label, desc] of AGENT_TASK_OPTIONS) {
-      const row = el("label", "agents-toggle");
-      const input = el("input");
-      input.type = "checkbox";
-      input.name = `task-${key}`;
-      input.checked = settings.tasks[key];
-      input.disabled = !canEdit;
-      input.setAttribute("role", "switch");
-      const text = el("span", "agents-toggle-text");
-      text.append(el("strong", "", label), el("small", "", desc));
-      row.append(text, input);
-      tasks.append(row);
-    }
-
-    const schedule = el("div", "agents-choices");
-    for (const [value, label, desc] of AGENT_SCHEDULE_OPTIONS) {
-      const row = el("label", "agents-choice");
-      const input = el("input");
-      input.type = "radio";
-      input.name = "schedule";
-      input.value = value;
-      input.checked = settings.schedule === value;
-      input.disabled = !canEdit;
-      const text = el("span", "agents-toggle-text");
-      text.append(el("strong", "", label), el("small", "", desc));
-      row.append(input, text);
-      schedule.append(row);
-    }
-
-    const signature = el("textarea", "agents-signature");
-    signature.name = "signature";
-    signature.maxLength = 500;
-    signature.rows = 4;
-    signature.value = settings.signature ?? "";
-    signature.placeholder = "Med venlig hilsen\nJeres navn\nFirma · telefon";
-    signature.disabled = !canEdit;
-    signature.setAttribute("aria-label", "Signatur");
-    const signatureHelp = el("p", "agents-settings-help", "Erstatter \"Med venlig hilsen\" og firmanavnet nederst i agentens mails. Tom: firmanavnet bruges.");
-
-    const status = el("p", "agents-settings-saved", "");
-    status.setAttribute("role", "status");
-    const save = el("button", "button small", "Gem indstillinger");
-    save.type = "submit";
-    save.disabled = !canEdit;
-    const footer = el("div", "agents-settings-footer");
-    footer.append(canEdit ? status : el("p", "agents-settings-help", "Kun administratorer kan ændre agentens indstillinger."), save);
-
-    statusSlot = el("div");
-    statusSlot.append(agentStatus());
-    form.append(
-      settingsGroup("Agenten", statusSlot),
-      settingsGroup("Det må agenten forberede", tasks),
-      settingsGroup("Hvornår agenten kører", schedule),
-      settingsGroup("Signatur", signature, signatureHelp),
-      footer,
-    );
-    form.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      save.disabled = true;
-      status.classList.remove("error");
-      status.textContent = "Gemmer…";
-      const values = new FormData(form);
-      try {
-        const data = await request("/api/agents/settings", {
-          method: "PUT",
-          body: {
-            tasks: Object.fromEntries(AGENT_TASK_OPTIONS.map(([key]) => [key, values.get(`task-${key}`) === "on"])),
-            schedule: values.get("schedule"),
-            signature: String(values.get("signature") || "").trim() || null,
-          },
-        });
-        settingsState.settings = data.settings;
-        status.textContent = "Gemt";
-      } catch (err) {
-        status.classList.add("error");
-        status.textContent = err.message;
-      } finally {
-        save.disabled = false;
-      }
-    });
-    settingsBody.replaceChildren(form);
-    renderIcons();
-  }
-
-  section.querySelector(".agents-settings-link").addEventListener("click", openSettings);
-  section.querySelector(".agents-settings-close").addEventListener("click", () => settingsDialog.close());
-  // Klik på baggrunden lukker panelet.
-  settingsDialog.addEventListener("click", (event) => {
-    if (event.target === settingsDialog) settingsDialog.close();
-  });
 
   // ---------- Data ----------
 

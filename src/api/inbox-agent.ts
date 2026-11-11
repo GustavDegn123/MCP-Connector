@@ -2,14 +2,11 @@ import { Router } from "express";
 import * as z from "zod/v4";
 import { requireOrg } from "../auth/session.js";
 import { getAgentOverview } from "../connectors/inbox/agent-overview.js";
-import { getAgentsPage, manualScanSummary } from "../connectors/inbox/agents.js";
-import { AGENT_SCHEDULES, AGENT_TASKS, getAgentSettings, MAX_SIGNATURE_CHARS, setAgentSettings } from "../db/agent-settings.js";
 import { INBOX_CLASSIFICATIONS, listInboxItems, listInboxItemsForProject, setInboxItemProcessed } from "../db/inbox.js";
 import { getProject } from "../db/projects.js";
 import { getQuotes } from "../db/quotes.js";
 import { inboxItemViews } from "../connectors/inbox/inbox-view.js";
-import type { User } from "../db/users.js";
-import { NoMailboxError, scanAllInboxes, scanOrganizationNow } from "../jobs/inbox-scan.js";
+import { scanAllInboxes } from "../jobs/inbox-scan.js";
 import { validSyncKey } from "./sync.js";
 
 export const inboxAgentRouter = Router();
@@ -54,59 +51,6 @@ inboxAgentRouter.get("/api/agents/overview", requireOrg("Agent-oversigten"), asy
     res.set("Cache-Control", "private, no-store");
     res.json(await getAgentOverview(res.locals.orgId as string));
   } catch (err) {
-    next(err);
-  }
-});
-
-// Agent-siden: organisationens agenter med status og seneste kørsel, og en samlet aktivitetslog.
-inboxAgentRouter.get("/api/agents", requireOrg("Agenterne"), async (_req, res, next) => {
-  try {
-    res.set("Cache-Control", "private, no-store");
-    res.json(await getAgentsPage(res.locals.user as User, res.locals.orgId as string));
-  } catch (err) {
-    next(err);
-  }
-});
-
-// Salgsagentens indstillinger (db/agent-settings.ts): alle i organisationen kan se dem, kun administratorer ændre dem.
-inboxAgentRouter.get("/api/agents/settings", requireOrg("Agentindstillingerne"), async (_req, res, next) => {
-  try {
-    const user = res.locals.user as User;
-    res.set("Cache-Control", "private, no-store");
-    res.json({ settings: await getAgentSettings(res.locals.orgId as string), canEdit: user.role !== "user" });
-  } catch (err) {
-    next(err);
-  }
-});
-
-const settingsBody = z.object({
-  tasks: z.object(Object.fromEntries(AGENT_TASKS.map((task) => [task, z.boolean()])) as Record<(typeof AGENT_TASKS)[number], z.ZodBoolean>),
-  schedule: z.enum(AGENT_SCHEDULES),
-  signature: z.string().trim().max(MAX_SIGNATURE_CHARS).nullable().transform((v) => v || null),
-});
-
-inboxAgentRouter.put("/api/agents/settings", requireOrg("Agentindstillingerne"), async (req, res, next) => {
-  if ((res.locals.user as User).role === "user") return void res.status(403).json({ error: "Kun administratorer kan ændre agentens indstillinger." });
-  const body = settingsBody.safeParse(req.body ?? {});
-  if (!body.success) return void res.status(400).json({ error: `Ugyldige indstillinger. Signaturen må højst være ${MAX_SIGNATURE_CHARS} tegn.` });
-  try {
-    const settings = await setAgentSettings(res.locals.orgId as string, body.data);
-    if (!settings) return void res.status(404).json({ error: "Organisationen findes ikke." });
-    res.json({ settings, canEdit: true });
-  } catch (err) {
-    next(err);
-  }
-});
-
-// "Kør nu" for salgsagenten: hele pipelinen for kun den indloggede brugers organisation; svarer, når den er færdig.
-// 409, hvis en scanning allerede kører; 400, hvis ingen i organisationen har forbundet Outlook.
-inboxAgentRouter.post("/api/agents/sales/run", requireOrg("Salgsagenten"), async (_req, res, next) => {
-  try {
-    const result = await scanOrganizationNow(res.locals.orgId as string);
-    if (!result) return void res.status(409).json({ error: "Indbakken bliver allerede scannet. Prøv igen om lidt." });
-    res.json({ ...result, summary: manualScanSummary(result) });
-  } catch (err) {
-    if (err instanceof NoMailboxError) return void res.status(400).json({ error: err.message });
     next(err);
   }
 });

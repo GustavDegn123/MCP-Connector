@@ -6,7 +6,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { FakeDatabase } from "./helpers/fake-supabase.js";
 
 // Godkendelser-siden: listen med faner (GET /api/agent-actions/approvals), tallene (…/stats), rettelse af mailens tekst
-// (PUT …/:id/draft) og agentens indstillinger (GET/PUT /api/agents/settings), plus signaturen og kørselsplanen. Databasen er
+// (PUT …/:id/draft) og salgsagentens indstillinger (GET /api/agents/sales, PUT /api/agents/sales/settings), plus signaturen og
+// kørselsplanen. Databasen er
 // in-memory; session og org-opslag er de rigtige.
 
 const fake = vi.hoisted(() => ({ db: null as unknown as FakeDatabase }));
@@ -21,6 +22,7 @@ vi.stubEnv("SESSION_SECRET", "test-secret");
 
 const { agentActionsRouter } = await import("../api/agent-actions.js");
 const { inboxAgentRouter } = await import("../api/inbox-agent.js");
+const { agentsPageRouter } = await import("../api/agents-page.js");
 const { createSessionToken } = await import("../auth/session.js");
 const { DEFAULT_AGENT_SETTINGS, getAgentSettings, toAgentSettings } = await import("../db/agent-settings.js");
 const { withSignature } = await import("../jobs/agent-common.js");
@@ -42,7 +44,7 @@ beforeAll(async () => {
   const app = express();
   app.use(express.json());
   app.use(cookieParser());
-  app.use(agentActionsRouter, inboxAgentRouter);
+  app.use(agentActionsRouter, inboxAgentRouter, agentsPageRouter);
   await new Promise<void>((resolve) => {
     server = app.listen(0, () => resolve());
   });
@@ -172,22 +174,25 @@ describe("agentens indstillinger", () => {
   const valid = { tasks: { leads: true, replies: false, followups: true, reminders: false }, schedule: "morning", signature: "Med venlig hilsen\nKim\nFirma A · 12 34 56 78" };
 
   it("viser standarden, og kun administratorer kan ændre dem", async () => {
-    const res = await api("/api/agents/settings", USER_A);
-    expect(await res.json()).toEqual({ settings: DEFAULT_AGENT_SETTINGS, canEdit: false });
-    expect((await api("/api/agents/settings", USER_A, { method: "PUT", body: valid })).status).toBe(403);
+    const res = await api("/api/agents/sales", USER_A);
+    const detail = await res.json();
+    expect(detail.settings.sales).toEqual({ tasks: DEFAULT_AGENT_SETTINGS.tasks, schedule: DEFAULT_AGENT_SETTINGS.schedule, signature: null });
+    expect(detail.canEdit).toBe(false);
+    expect((await api("/api/agents/sales/settings", USER_A, { method: "PUT", body: valid })).status).toBe(403);
 
-    const saved = await api("/api/agents/settings", ADMIN_A, { method: "PUT", body: valid });
+    const saved = await api("/api/agents/sales/settings", ADMIN_A, { method: "PUT", body: valid });
     expect(saved.status).toBe(200);
-    expect(await getAgentSettings(ORG_A)).toEqual(valid);
+    expect((await saved.json()).settings.sales).toEqual(valid);
+    expect(await getAgentSettings(ORG_A)).toEqual({ ...DEFAULT_AGENT_SETTINGS, ...valid });
     expect(await getAgentSettings(ORG_B)).toEqual(DEFAULT_AGENT_SETTINGS);
-    expect((await api("/api/agents/settings", ADMIN_A, { method: "PUT", body: { ...valid, schedule: "hver time" } })).status).toBe(400);
+    expect((await api("/api/agents/sales/settings", ADMIN_A, { method: "PUT", body: { ...valid, schedule: "hver time" } })).status).toBe(400);
   });
 
   it("lægger gemte felter oven på standarden og ignorerer ugyldige", () => {
-    expect(toAgentSettings({ tasks: { reminders: false, ukendt: true }, schedule: "aldrig", signature: "  " })).toEqual({
+    expect(toAgentSettings({ tasks: { reminders: false, ukendt: true }, schedule: "aldrig", signature: "  ", paused: { sales: true, ukendt: true, quotes: "ja" }, quoteApprovalThreshold: -5, syncInterval: "hvert sekund" })).toEqual({
+      ...DEFAULT_AGENT_SETTINGS,
       tasks: { leads: true, replies: true, followups: true, reminders: false },
-      schedule: "three_daily",
-      signature: null,
+      paused: { sales: true },
     });
   });
 
