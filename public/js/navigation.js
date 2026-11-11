@@ -6,6 +6,7 @@
 const MODULES = {
   chat: { label: "Chat" },
   projects: { label: "Projekter", init: (section) => initProjects(section) },
+  overview: { label: "Overblik", init: (section) => initOverview(section) },
   approvals: { label: "Godkendelser", init: (section) => initApprovals(section) },
   reports: { label: "Rapporter", init: (section) => initReports(section) },
   presentations: { label: "Præsentationer", init: (section) => initPresentations(section) },

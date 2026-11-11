@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="/css/reports.css">
   <link rel="stylesheet" href="/css/projects.css">
   <link rel="stylesheet" href="/css/approvals.css">
+  <link rel="stylesheet" href="/css/overview.css">
   <link rel="stylesheet" href="/css/mail-ui.css">
   <link rel="stylesheet" href="/css/documents.css">
   <link rel="stylesheet" href="/css/presentations.css">
@@ -37,6 +38,7 @@
 
       <nav class="nav-modules" aria-label="Moduler">
         <a class="nav-item" href="#chat" data-module="chat" title="Chat"><i data-lucide="message-square" aria-hidden="true"></i><span>Chat</span></a>
+        <a class="nav-item" href="#overview" data-module="overview" title="Overblik"><i data-lucide="layout-dashboard" aria-hidden="true"></i><span>Overblik</span></a>
         <a class="nav-item" href="#projects" data-module="projects" title="Projekter"><i data-lucide="clipboard-list" aria-hidden="true"></i><span>Projekter</span></a>
         <a class="nav-item" href="#approvals" data-module="approvals" title="Godkendelser"><i data-lucide="list-checks" aria-hidden="true"></i><span>Godkendelser</span><b class="nav-badge" id="approvals-badge" hidden></b></a>
         <a class="nav-item" href="#documents" data-module="documents" title="Dokumenter"><i data-lucide="file-search" aria-hidden="true"></i><span>Dokumenter</span></a>
@@ -255,6 +257,7 @@
 
     <!-- Øvrige moduler: indholdet bygges af deres init-funktion (reports.js osv.) første gang modulet vises. -->
     <section class="module" id="module-projects" data-module="projects" aria-label="Projekter" hidden></section>
+    <section class="module" id="module-overview" data-module="overview" aria-label="Overblik" hidden></section>
     <section class="module" id="module-approvals" data-module="approvals" aria-label="Godkendelser" hidden></section>
     <section class="module" id="module-reports" data-module="reports" aria-label="Rapporter" hidden></section>
     <section class="module" id="module-presentations" data-module="presentations" aria-label="Præsentationer" hidden></section>
@@ -292,6 +295,7 @@
   <script src="/js/projects.js"></script>
   <script src="/js/reports.js"></script>
   <script src="/js/approvals.js"></script>
+  <script src="/js/overview.js"></script>
   <script src="/js/documents.js"></script>
   <script src="/js/presentations.js"></script>
   <script src="/js/navigation.js"></script>

@@ -105,6 +105,12 @@ pagesRouter.get("/chat", async (req, res, next) => {
   }
 });
 
+// Overblik er et modul i platformen (chat.html#overview); /overview er en genvej til det.
+pagesRouter.get(["/overview", "/overview.html"], (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.redirect("/chat#overview");
+});
+
 // Godkendelser er et modul i platformen (chat.html#approvals); /approvals er en genvej til det, fx fra en notifikationsmail.
 pagesRouter.get(["/approvals", "/approvals.html"], (_req, res) => {
   res.set("Cache-Control", "no-store");

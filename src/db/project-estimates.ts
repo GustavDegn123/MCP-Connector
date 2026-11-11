@@ -24,7 +24,7 @@ const FILLER = new Set([
   "istandsættelse", "total", "komplet", "projekt", "opgave", "sag", "mindre", "større", "hele", "det", "den", "en", "et",
 ]);
 
-function rootsOf(type: string): string[] {
+export function rootsOf(type: string): string[] {
   return normalizeProjectType(type)
     .split(/[^a-zæøå0-9]+/)
     .filter((word) => word && !FILLER.has(word))
