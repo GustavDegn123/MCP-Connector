@@ -105,6 +105,12 @@ pagesRouter.get("/chat", async (req, res, next) => {
   }
 });
 
+// Godkendelser er et modul i platformen (chat.html#approvals); /approvals er en genvej til det, fx fra en notifikationsmail.
+pagesRouter.get(["/approvals", "/approvals.html"], (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.redirect("/chat#approvals");
+});
+
 // Velkomstguiden: vises automatisk første gang (se /chat) og kan altid åbnes igen for at forbinde flere systemer.
 pagesRouter.get(["/onboarding", "/onboarding.html"], async (req, res, next) => {
   try {

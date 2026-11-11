@@ -1,0 +1,296 @@
+/* Godkendelser-modulet (approvals.js): et hvidt bånd med overskrift og faner over en lysegrå liste af kort, der kan foldes ud
+   til mailen (.agents-task-detail) og kundens oprindelige mail (.approval-original), en modal til rettelser
+   (.approval-modal) og agentens indstillinger i et panel fra højre (.agents-settings). Kortene følger projektkortene
+   (projects.css): 0.5px kant, 12px radius, ingen skygger; status-pill og tone-klasserne kommer også derfra.
+   Tokens fra common.css og layout.css. */
+
+.module-approvals {
+  --agents-line: 0.5px solid var(--hairline);
+  --tone-warning-bg: var(--warning-soft);
+  --tone-success-bg: var(--success-soft);
+  --tone-mail-color: #5b51c2;
+}
+:root[data-theme="light"] .module-approvals {
+  --approvals-ink: #1a1a2e;
+  --approvals-ink-contrast: #ffffff;
+  --approvals-muted: #6b7280;
+  --approvals-badge: #e5e7eb;
+  --approvals-badge-text: #4b5563;
+}
+:root[data-theme="dark"] .module-approvals {
+  --tone-mail-color: #aaa3f2;
+  --approvals-ink: var(--text);
+  --approvals-ink-contrast: var(--bg);
+  --approvals-muted: var(--muted);
+  --approvals-badge: var(--active);
+  --approvals-badge-text: var(--muted);
+}
+.tone-mail { --tone: var(--tone-mail-color); }
+
+/* Topbaren er kun til menuknappen på mobil; på desktop står sidens egen overskrift øverst. */
+.approvals-topbar { background: var(--card); border-bottom: 0; }
+@media (min-width: 768px) { .approvals-topbar { display: none; } }
+
+.approvals-page { min-width: 0; padding: 0; }
+
+/* Det hvide bånd (overskrift og faner) går i fuld bredde over den lysegrå liste; overgangen er kun farveskiftet. */
+/* Centreret kolonne: overskrift, faner og kort flugter i begge sider, og Indstillinger flugter med kortenes højre kant.
+   Desktop vises i 80 % zoom (common.css), så 1200px er ca. 960px på skærmen. */
+.approvals-band { padding: 18px 44px 0; background: var(--card); }
+.approvals-body { padding: 20px 44px 48px; }
+.approvals-band > *, .approvals-body > * { max-width: 1200px; margin-left: auto; margin-right: auto; }
+
+/* ---------- Header ---------- */
+.approvals-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.approvals-head-text { min-width: 0; }
+.approvals-title { margin: 0; color: var(--approvals-ink); font-size: 28px; font-weight: 700; letter-spacing: 0.02em; line-height: 1.15; text-transform: uppercase; }
+.approvals-subtitle { margin: 6px 0 0; color: var(--approvals-muted); font-size: 14px; line-height: 1.5; }
+.approvals-settings-button { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 34px; margin-top: 2px; padding: 0 12px; border: 0.5px solid var(--hairline); border-radius: 8px; background: var(--card); color: var(--approvals-ink); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+.approvals-settings-button svg { width: 15px; height: 15px; }
+.approvals-error { margin: 0 auto 12px; color: var(--danger-text); font-size: 12.5px; }
+.approvals-error[hidden] { display: none; }
+
+/* ---------- Faner: inline med understregning; den aktive har mørk tekst og et næsten sort badge ---------- */
+.approvals-tabbar { margin-bottom: 0; }
+.approvals-tabs { display: flex; gap: 28px; overflow-x: auto; scrollbar-width: none; }
+.approvals-tab { position: relative; display: inline-flex; flex: none; align-items: center; gap: 8px; padding: 10px 0 12px; border: 0; background: none; color: var(--approvals-muted); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; transition: color 0.2s ease; }
+.approvals-tab::after { content: ""; position: absolute; right: 0; bottom: 0; left: 0; height: 2px; border-radius: 2px; background: var(--approvals-ink); transform: scaleX(0); transition: transform 0.25s ease; }
+.approvals-tab[aria-selected="true"] { color: var(--approvals-ink); font-weight: 600; }
+.approvals-tab[aria-selected="true"]::after { transform: scaleX(1); }
+.approvals-tab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
+.approvals-tab-count { display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px; background: var(--approvals-badge); color: var(--approvals-badge-text); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; transition: background 0.2s ease, color 0.2s ease; }
+.approvals-tab[aria-selected="true"] .approvals-tab-count { background: var(--approvals-ink); color: var(--approvals-ink-contrast); }
+/* Listen toner ind ved fanebyt. */
+.approvals-panel.switching { animation: approvals-fade 0.22s ease; }
+@keyframes approvals-fade { from { opacity: 0; transform: translateY(4px); } }
+
+/* ---------- Kortene ---------- */
+.approvals-list { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.approval-card { border: 0.5px solid var(--hairline); border-radius: 12px; background: var(--card); overflow: hidden; transition: border-color 0.15s, height 0.3s ease, opacity 0.3s ease, transform 0.3s ease, margin 0.3s ease; }
+.approval-card.skeleton-card { padding: 14px 16px; }
+.approval-card.open { border-color: var(--hairline-strong); }
+/* Fade-out ved godkend og afvis: kortet glider lidt til siden og falder sammen. */
+.approval-card.leaving { height: 0 !important; margin-top: -10px; border-color: transparent; opacity: 0; pointer-events: none; }
+.approval-card.leaving.approved { transform: translateX(16px); }
+.approval-card.leaving.rejected { transform: translateX(-16px); }
+
+.approval-open { position: relative; display: grid; gap: 3px; width: 100%; padding: 14px 44px 0 16px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.approval-open:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; border-radius: 12px; }
+.approval-top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.approval-title { min-width: 0; color: var(--text); font-size: 14px; font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; }
+.approval-tag { font-size: 11px; }
+.approval-card[class*="tone-"] .approval-tag { background: color-mix(in srgb, var(--tone) 12%, transparent); color: color-mix(in srgb, var(--tone) 85%, var(--text)); }
+.approval-desc { overflow: hidden; color: var(--text); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.approval-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin-top: 2px; color: var(--muted); font-size: 12px; }
+.approval-agent { display: inline-flex; align-items: center; gap: 5px; }
+.approval-dot { color: var(--faint); }
+.approval-customer { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.approval-time { color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.approval-chevron { position: absolute; top: 16px; right: 16px; width: 16px; height: 16px; color: var(--faint); transition: transform 0.2s ease; }
+.approval-card.open .approval-chevron { transform: rotate(180deg); }
+
+.approval-summary { margin: 10px 16px 0; color: var(--muted); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+
+.approval-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 12px 16px 0; padding: 10px 0 12px; border-top: 0.5px solid var(--hairline); }
+.approval-foot[hidden] { display: none; }
+.approval-amount { display: inline-flex; align-items: baseline; gap: 2px; color: var(--text); font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.approval-amount small { color: var(--faint); font-size: 11.5px; font-weight: 400; }
+.approval-estimate { margin-left: 8px; align-self: center; }
+.approval-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
+.approval-buttons .button { display: inline-flex; align-items: center; gap: 6px; }
+.approval-buttons svg { width: 14px; height: 14px; }
+
+/* Detaljen inde i kortet. */
+.approval-card .approval-detail { margin-top: 12px; padding: 12px 16px 16px; border-top: 0.5px solid var(--hairline); background: var(--hover); }
+
+/* ---------- Detaljen: mailen, som den sendes, med rettelse og afvisning (AgentActionUi.detail) ---------- */
+.agents-task-estimate { padding: 1px 6px; border-radius: 999px; background: var(--tone-warning-bg); color: var(--warning); font-size: 11px; font-weight: 500; white-space: nowrap; }
+.agents-estimate-note { color: var(--warning); font-weight: 500; }
+.agents-task-detail { display: grid; gap: 12px; padding: 4px 16px 16px; background: var(--hover); animation: view-in 0.2s ease; }
+.agents-task-detail[hidden] { display: none; }
+.agents-task-context { margin: 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.agents-task-context a { color: var(--link, var(--accent-text)); text-decoration: none; }
+.agents-mail { display: grid; gap: 10px; padding: 14px 16px; border: var(--agents-line); border-radius: 8px; background: var(--card); }
+.agents-mail-fields { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; padding-bottom: 10px; border-bottom: var(--agents-line); font-size: 12.5px; }
+.agents-mail-fields dt { color: var(--faint); }
+.agents-mail-fields dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+.agents-mail-body { max-height: 360px; margin: 0; overflow: auto; color: var(--text); font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.agents-mail-body[hidden], .agents-mail-editor[hidden] { display: none; }
+.agents-mail-editor { width: 100%; min-height: 160px; max-height: 60vh; padding: 10px 12px; border: 0.5px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: 13px; line-height: 1.6; resize: vertical; }
+.agents-price { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.agents-price[hidden] { display: none; }
+.agents-price-label { color: var(--faint); }
+.agents-price input { width: 140px; height: 32px; padding: 0 10px; border: 0.5px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; }
+.agents-price-unit { color: var(--muted); }
+.agents-mail-attachment { display: inline-flex; align-items: center; gap: 6px; justify-self: start; color: var(--link, var(--accent-text)); font-size: 12.5px; text-decoration: none; }
+.agents-mail-attachment svg { width: 13px; height: 13px; }
+.agents-task-status { margin: 0; color: var(--muted); font-size: 12px; }
+.agents-task-status.error { color: var(--danger-text); }
+.agents-task-status[hidden] { display: none; }
+
+.agents-task-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.agents-task-actions .button, .agents-reject .button, .agents-settings-status .button { display: inline-flex; align-items: center; gap: 6px; }
+.agents-task-actions svg, .agents-reject svg, .agents-settings-status svg { width: 14px; height: 14px; }
+.agents-task-actions .button[hidden] { display: none; }
+.agents-spacer { flex: 1; }
+.button.ghost { border: 0; background: transparent; color: var(--muted); }
+.button.danger-ghost { border: 0; background: transparent; color: var(--danger-text); }
+.button.danger { background: var(--danger); color: #fff; }
+.agents-reject { display: flex; flex-wrap: wrap; gap: 8px; }
+.agents-reject[hidden] { display: none; }
+.agents-reject input { flex: 1; min-width: 180px; height: 32px; padding: 0 10px; border: 0.5px solid var(--border); border-radius: 6px; background: var(--card); color: var(--text); font: inherit; font-size: 12.5px; }
+
+/* Tilbuddets linjer i detaljen. */
+.agents-lines { display: grid; grid-template-columns: 1fr auto; gap: 6px 0; margin: 0; padding: 12px 16px; border: var(--agents-line); border-radius: 8px; background: var(--card); font-size: 12.5px; }
+.agents-lines dt { min-width: 0; color: var(--text); overflow-wrap: anywhere; }
+.agents-lines dd { margin: 0; padding-left: 16px; color: var(--text); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.agents-lines .agents-lines-total { padding-top: 8px; border-top: var(--agents-line); font-weight: 600; }
+
+/* ---------- Indstillinger: panel fra højre ---------- */
+.agents-settings { position: fixed; inset: 0 0 0 auto; width: min(440px, 100vw); max-width: 100vw; height: 100%; max-height: 100%; margin: 0; padding: 0; border: 0; border-left: var(--agents-line); background: var(--bg); color: var(--text); }
+.agents-settings[open] { display: flex; flex-direction: column; animation: agents-slide-in 0.22s ease; }
+.agents-settings::backdrop { background: var(--overlay); }
+@keyframes agents-slide-in { from { transform: translateX(24px); opacity: 0; } }
+.agents-settings-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: var(--agents-line); }
+.agents-settings-head h3 { margin: 0; font-size: 15px; font-weight: 500; }
+.agents-settings-body { flex: 1; overflow: auto; padding: 18px 20px 24px; }
+.agents-settings-body > .skeleton-card + .skeleton-card { margin-top: 10px; }
+.agents-settings-form { display: grid; gap: 22px; }
+.agents-settings-group { display: grid; gap: 10px; }
+.agents-settings-group h4 { margin: 0; color: var(--muted); font-size: 12px; font-weight: 500; }
+.agents-settings-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px; border: var(--agents-line); border-radius: 8px; background: var(--card); }
+.agents-settings-status-head { display: flex; flex-basis: 100%; align-items: center; justify-content: space-between; font-size: 13px; }
+.agents-settings-last { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 12px; }
+.agents-settings-last.error { color: var(--danger-text); }
+.agents-toggles, .agents-choices { display: grid; border: var(--agents-line); border-radius: 8px; background: var(--card); }
+.agents-toggle, .agents-choice { display: flex; align-items: center; gap: 12px; padding: 11px 14px; cursor: pointer; }
+.agents-toggle + .agents-toggle, .agents-choice + .agents-choice { border-top: var(--agents-line); }
+.agents-toggle-text { display: grid; flex: 1; gap: 1px; }
+.agents-toggle-text strong { font-size: 13px; font-weight: 500; }
+.agents-toggle-text small { color: var(--muted); font-size: 12px; }
+.agents-choice input { flex: none; accent-color: var(--action); }
+/* Kontakt (role="switch"): en lille pille, der skifter farve. */
+.agents-toggle input { flex: none; position: relative; width: 34px; height: 20px; margin: 0; border-radius: 999px; background: var(--active); appearance: none; cursor: pointer; transition: background-color 0.2s ease; }
+.agents-toggle input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 0.2s ease; }
+.agents-toggle input:checked { background: var(--success); }
+.agents-toggle input:checked::after { transform: translateX(14px); }
+.agents-toggle input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.agents-toggle input:disabled, .agents-choice input:disabled { opacity: 0.5; cursor: default; }
+.agents-signature { width: 100%; min-height: 80px; max-height: 40vh; padding: 10px 12px; border: 0.5px solid var(--border); border-radius: 8px; background: var(--card); color: var(--text); font: inherit; font-size: 13px; line-height: 1.5; resize: vertical; }
+.agents-settings-help { margin: 0; color: var(--faint); font-size: 12px; line-height: 1.5; }
+.agents-settings-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 4px; }
+.agents-settings-saved { margin: 0; color: var(--success); font-size: 12.5px; }
+.agents-settings-saved.error { color: var(--danger-text); }
+
+/* Agentens status (også brugt i indstillingspanelet). */
+.agent-status { display: inline-flex; flex: none; align-items: center; gap: 6px; color: var(--faint); font-size: 11.5px; font-weight: 500; }
+.agent-status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+.agent-status.on { color: var(--success); }
+.agent-status.on .agent-status-dot { background: var(--success); }
+.agent-reason { flex-basis: 100%; margin: 0; color: var(--warning); font-size: 12px; }
+.spin { animation: agent-spin 1s linear infinite; }
+@keyframes agent-spin { to { transform: rotate(360deg); } }
+
+/* ---------- Kundens oprindelige mail: foldet sammen på kortet, som et citat ---------- */
+.approval-original { margin: 10px 16px 0; }
+.approval-original-toggle { display: inline-flex; align-items: center; gap: 4px; padding: 2px 0; color: var(--link, var(--accent-text)); font-size: 12.5px; font-weight: 500; cursor: pointer; list-style: none; user-select: none; }
+.approval-original-toggle::-webkit-details-marker { display: none; }
+.approval-original-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
+.approval-original-chevron { width: 14px; height: 14px; transition: transform 0.2s ease; }
+.approval-original[open] .approval-original-chevron { transform: rotate(90deg); }
+.approval-original-hide, .approval-original[open] .approval-original-show { display: none; }
+.approval-original[open] .approval-original-hide { display: inline; }
+.approval-original-quote { margin: 8px 0 0; padding: 10px 14px; border-left: 3px solid var(--hairline-strong); border-radius: 0 8px 8px 0; background: var(--hover); color: var(--text); font-size: 13px; line-height: 1.6; animation: view-in 0.2s ease; }
+.approval-card .approval-original-quote { max-height: 320px; overflow-y: auto; }
+.approval-original-head { margin: 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.approval-original-head strong { color: var(--text); font-weight: 600; }
+.approval-original-head time { color: var(--faint); }
+.approval-original-subject { margin: 4px 0 0; font-weight: 500; overflow-wrap: anywhere; }
+.approval-original-body { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.approval-original-note { margin: 8px 0 0; color: var(--faint); font-size: 12px; }
+
+/* ---------- Ret før afsendelse: modal over listen ---------- */
+.approval-modal { width: min(650px, calc(100vw - 32px)); max-width: 650px; max-height: calc(80vh / var(--page-zoom, 1)); margin: auto; padding: 0; border: 0; border-radius: 16px; background: var(--card); color: var(--text); box-shadow: var(--shadow); overflow: hidden; }
+.approval-modal[open] { display: flex; animation: approval-modal-in 0.2s ease; }
+.approval-modal::backdrop { background: rgba(17, 19, 26, 0.45); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+@keyframes approval-modal-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
+.approval-modal-box { display: flex; flex-direction: column; width: 100%; min-height: 0; max-height: calc(80vh / var(--page-zoom, 1)); }
+.approval-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 20px 4px; }
+.approval-modal-title { margin: 0; color: var(--approvals-ink); font-size: 18px; font-weight: 600; }
+.approval-modal-close { flex: none; }
+.approval-modal-context { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; padding: 0 20px 14px; border-bottom: 0.5px solid var(--hairline); color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.approval-modal-context strong { color: var(--text); font-weight: 600; }
+.approval-modal-context .approval-tag[class*="tone-"] { background: color-mix(in srgb, var(--tone) 12%, transparent); color: color-mix(in srgb, var(--tone) 85%, var(--text)); }
+.approval-modal-body { display: grid; flex: 1; gap: 14px; min-height: 0; padding: 16px 20px; overflow-y: auto; overscroll-behavior: contain; }
+.approval-modal-section { display: grid; gap: 8px; }
+.approval-modal-label { margin: 0; color: var(--approvals-muted); font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.approval-modal-to { margin: 0; color: var(--text); font-size: 13px; overflow-wrap: anywhere; }
+.approval-modal-hint { margin: -6px 0 0; color: var(--faint); font-size: 12px; line-height: 1.5; }
+.approval-modal-section .approval-modal-hint { margin: 0; }
+.approval-modal-hint.warning { color: var(--warning); font-weight: 500; }
+.approval-modal-status { margin: 0; }
+.approval-modal-body .approval-original { margin: 0; }
+.approval-modal-foot { display: flex; align-items: center; gap: 8px; padding: 14px 20px; border-top: 0.5px solid var(--hairline); }
+.approval-modal-foot .button { display: inline-flex; align-items: center; gap: 6px; }
+.approval-modal-foot svg { width: 14px; height: 14px; }
+
+.approval-field { display: grid; gap: 6px; min-width: 0; }
+.approval-field-label { color: var(--muted); font-size: 12px; font-weight: 500; }
+.approval-field-static { color: var(--text); font-size: 13.5px; overflow-wrap: anywhere; }
+.approval-input { width: 100%; min-width: 0; height: 36px; padding: 0 12px; border: 0.5px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; font-size: 13.5px; transition: border-color 0.15s; }
+.approval-input:hover { border-color: var(--hairline-strong); }
+.approval-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.approval-input:disabled { opacity: 0.6; cursor: not-allowed; }
+/* Den globale textarea-regel i chat.css (til chatfeltet) sætter max-height ≈ 140px og resize: none; her overstyres begge, så
+   feltet kan trækkes højere i håndtaget. */
+.approval-body { height: auto; min-height: 120px; max-height: calc(60vh / var(--page-zoom, 1)); padding: 12px 14px; line-height: 1.65; resize: vertical; }
+.approval-amount-input { text-align: right; font-variant-numeric: tabular-nums; }
+.approval-price .approval-amount-input { max-width: 200px; }
+
+.approval-lines { display: grid; }
+.approval-line { display: grid; grid-template-columns: minmax(0, 1fr) 170px; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 0.5px solid var(--hairline); font-size: 13.5px; }
+.approval-line-text { min-width: 0; color: var(--text); overflow-wrap: anywhere; }
+.approval-line-amount { display: flex; align-items: center; justify-content: flex-end; gap: 6px; color: var(--text); font-variant-numeric: tabular-nums; }
+.approval-unit { flex: none; color: var(--muted); font-size: 12.5px; }
+.approval-lines-total { border-bottom: 0; padding-top: 12px; font-weight: 600; }
+.approval-lines-total-value { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ---------- Tom tilstand ---------- */
+.approvals-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 280px; text-align: center; }
+.approvals-empty .ui-empty-icon { background: var(--success-soft); color: var(--success); }
+
+@media (hover: hover) {
+  .approval-card:not(.open):hover { border-color: var(--hairline-strong); }
+  .approval-open:hover .approval-title { text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; }
+  .approvals-tab:not([aria-selected="true"]):hover { color: var(--approvals-ink); }
+  .approval-original-toggle:hover { text-decoration: underline; }
+  .approvals-settings-button:hover { border-color: var(--hairline-strong); background: var(--hover); }
+  .button.ghost:hover, .button.danger-ghost:hover { background: var(--active); }
+  .agents-task-context a:hover, .agents-mail-attachment:hover { text-decoration: underline; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .approval-card, .approvals-tab, .approvals-tab::after, .approvals-tab-count, .approval-chevron, .approval-original-chevron { transition: none; }
+  .approval-original-quote, .approval-modal[open] { animation: none; }
+  .approvals-panel.switching { animation: none; }
+}
+@media (max-width: 767px) {
+  .approvals-band { padding: 8px 16px 0; }
+  .approvals-body { padding: 16px 16px 40px; }
+  /* Modalen fylder næsten hele skærmen på mobil. */
+  .approval-modal { width: calc(100vw - 16px); max-height: 92vh; border-radius: 14px; }
+  .approval-modal-box { max-height: 92vh; }
+  .approval-modal-head, .approval-modal-body, .approval-modal-foot { padding-left: 16px; padding-right: 16px; }
+  .approval-modal-context { padding-left: 16px; padding-right: 16px; }
+  /* Redigerbare linjer: teksten på én linje, beløbet under, så teksten kan læses. */
+  .approval-line:has(input) { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .approval-line:has(input) .approval-amount-input { max-width: 160px; }
+  .approval-modal-foot .button { white-space: nowrap; }
+  .approvals-title { font-size: 22px; }
+  .approvals-subtitle { font-size: 13px; }
+  .approvals-tabs { gap: 20px; }
+  .approvals-settings-button { width: 34px; padding: 0; justify-content: center; font-size: 0; }
+  .agents-spacer { display: none; }
+  .approval-desc { white-space: normal; }
+  .approval-buttons { width: 100%; margin-left: 0; }
+  .approval-buttons .button:last-child { flex: 1; justify-content: center; }
+}

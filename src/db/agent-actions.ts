@@ -124,7 +124,7 @@ export async function listAgentActions(orgId: string, filter: { status?: AgentAc
   return (data ?? []).map(toAction);
 }
 
-// Oprettet siden since, nyeste først; til agent-siden og til at undgå at forberede samme mail to gange.
+// Oprettet siden since, nyeste først; til aktivitetsloggen og til at undgå at forberede samme mail to gange.
 export async function listAgentActionsSince(orgId: string, since: string, types?: readonly AgentActionType[]): Promise<AgentAction[]> {
   let query = supabase().from("agent_actions").select(COLUMNS).eq("org_id", orgId).gte("created_at", since);
   if (types) query = query.in("action_type", [...types]);
@@ -133,7 +133,7 @@ export async function listAgentActionsSince(orgId: string, since: string, types?
   return (data ?? []).map(toAction);
 }
 
-// Godkendt eller afvist siden since (til tallene på Agenter-siden); statusopdateringer er godkendt af agenten selv og tælles ikke.
+// Godkendt eller afvist siden since (til tallene i agentActionStats); statusopdateringer er godkendt af agenten selv og tælles ikke.
 export async function listDecidedSince(orgId: string, since: string): Promise<AgentAction[]> {
   const decided = (column: "approved_at" | "rejected_at") =>
     supabase().from("agent_actions").select(COLUMNS).eq("org_id", orgId).gte(column, since).range(0, 999);

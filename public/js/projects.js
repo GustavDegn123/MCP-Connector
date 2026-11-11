@@ -1,7 +1,7 @@
 // Projekter-modulet: tællerkort og organisationens projekter fra /api/projects som pipeline (Leads, Igangværende, Afsluttet,
 // Tabt) eller liste, og en detaljevisning pr. projekt (#projects/<id>) med kunde, projektinfo, tilbud, dokumenter, fakturaer,
 // mails og aktivitet. Kildemærker (OS, D, N …) viser, hvor data kommer fra (UiHelpers.renderSourceIcon).
-// navigation.js kalder initProjects(section) første gang modulet vises. ProjectUi bruges også af reports.js og actions.js.
+// navigation.js kalder initProjects(section) første gang modulet vises. ProjectUi bruges også af reports.js.
 
 const ProjectUi = (() => {
   const STATUS_NAMES = { ny: "Ny", tilbud_sendt: "Tilbud sendt", accepteret: "Accepteret", i_gang: "I gang", afsluttet: "Afsluttet", annulleret: "Tabt" };

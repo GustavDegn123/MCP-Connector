@@ -1,5 +1,5 @@
 // Chattens kerne: markdown, beskedbobler og deres handlinger, afsendelse af beskeder, tema, forbindelser og opstart.
-// Indgangsmodul (chat.html); udstiller det, andre moduler (Projekter, Agenter, Dokumenter …) bruger, som window.ChatApp.
+// Indgangsmodul (chat.html); udstiller det, andre moduler (Projekter, Godkendelser, Dokumenter …) bruger, som window.ChatApp.
 
 import { addFileCard, clearAttachment, renderAttachment, uploadFile } from "./chat-upload.js";
 import { $, app, form, input, messagesEl, mobileQuery, scroller, sendButton, state } from "./chat-state.js";
@@ -1000,5 +1000,5 @@ if (startQuestion && !startId) send(startQuestion);
 // Oversigten hører til den tomme samtale; åbnes en bestemt samtale, hentes den først ved "Ny samtale".
 else if (!opensConversation) refreshOverview();
 
-// Det, de klassiske scripts (Projekter, Agenter, Rapporter, Dokumenter, Præsentationer) bruger fra chatten.
+// Det, de klassiske scripts (Projekter, Godkendelser, Rapporter, Dokumenter, Præsentationer) bruger fra chatten.
 window.ChatApp = Object.freeze({ askInChat, draftInChat, openArtifactInChat });

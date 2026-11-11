@@ -5,7 +5,7 @@ import express from "express";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeDatabase } from "./helpers/fake-supabase.js";
 
-// Agenter-siden som indbakke: køen pr. kategori (GET /api/agent-actions/pending), tallene (…/stats), rettelse af mailens tekst
+// Godkendelser-siden: listen med faner (GET /api/agent-actions/approvals), tallene (…/stats), rettelse af mailens tekst
 // (PUT …/:id/draft) og agentens indstillinger (GET/PUT /api/agents/settings), plus signaturen og kørselsplanen. Databasen er
 // in-memory; session og org-opslag er de rigtige.
 
@@ -87,45 +87,51 @@ beforeEach(() => {
   ]);
 });
 
-describe("GET /api/agent-actions/pending", () => {
-  it("grupperer ventende mails i kategorier efter hvor meget de haster, ældste først, med statusopdateringer for sig", async () => {
+describe("GET /api/agent-actions/approvals", () => {
+  it("samler alt, der venter, nyeste først, med kategori, resumé og antal pr. fane", async () => {
     const [lead] = fake.db.seed("inbox_items", [{ org_id: ORG_A, outlook_message_id: "m1", classification: "lead", from_name: "Mette Jensen", from_email: "mette@example.dk", subject: "Nyt tag", processed: false }]);
     fake.db.seed("sync.contacts", [{ id: "c1", org_id: ORG_A, source: "economic", external_id: "42", name: "Hansen Byg ApS" }]);
     fake.db.seed("sync.invoices", [{ id: "11111111-1111-1111-1111-111111111111", org_id: ORG_A, source: "economic", external_id: "9001", contact_external_id: "42", invoice_number: "1043", amount: 12_500 }]);
+    const invoice = { number: "1043", amount: 12_500, currency: "DKK", dueDate: "2026-10-01", daysOverdue: 9 };
     fake.db.seed("agent_actions", [
-      action(ORG_A, "followup", { created_at: ago(3 * DAY) }),
-      action(ORG_A, "reply_draft", { created_at: ago(2 * DAY), inbox_item_id: lead!.id, related_ids: { lead_id: lead!.id } }),
-      action(ORG_A, "reply_to_question", { created_at: ago(1 * DAY) }),
-      action(ORG_A, "payment_reminder", { created_at: ago(DAY / 2), related_ids: { invoice_id: "11111111-1111-1111-1111-111111111111" } }),
-      action(ORG_A, "quote_send", { status: "approved", approved_at: ago(1000) }),
-      action(ORG_A, "status_update", { status: "approved", approved_by: "salgsagent", draft_content: { to: "", subject: "Tilbud accepteret af Mette", body: "…" } }),
+      action(ORG_A, "followup", { created_at: ago(3 * DAY), draft_content: { to: "kunde@example.dk", subject: "Opfølgning", body: "…", followupNumber: 2 } }),
+      action(ORG_A, "reply_draft", { created_at: ago(2 * DAY), inbox_item_id: lead!.id, related_ids: { lead_id: lead!.id }, draft_content: { to: "mette@example.dk", subject: "Re: Nyt tag", body: "…", missing: ["Adressen"] } }),
+      action(ORG_A, "quote_send", { created_at: ago(DAY), draft_content: { to: "kunde@example.dk", subject: "Tilbud", body: "…", totalExclVat: 84_000, priceSource: "ai_estimate" } }),
+      action(ORG_A, "payment_reminder", {
+        created_at: ago(DAY / 2),
+        related_ids: { invoice_id: "11111111-1111-1111-1111-111111111111" },
+        draft_content: { to: "bogholderi@hansen.dk", subject: "Påmindelse", body: "…", invoice },
+      }),
+      action(ORG_A, "reply_to_question", { status: "rejected", rejected_at: ago(1000) }),
+      action(ORG_A, "status_update", { status: "approved", approved_by: "salgsagent" }),
       action(ORG_B, "quote_send"),
     ]);
 
-    const res = await api("/api/agent-actions/pending", USER_A);
+    const res = await api("/api/agent-actions/approvals", USER_A);
     expect(res.status).toBe(200);
     const queue = await res.json();
-    expect(queue.total).toBe(4);
-    expect(queue.categories.map((c: { key: string; count: number }) => [c.key, c.count])).toEqual([
-      ["payment_reminder", 1],
-      ["quote_send", 0],
-      ["replies", 2],
-      ["followup", 1],
+    expect(queue.counts).toEqual({ all: 4, mail: 1, quote: 2, billing: 1 });
+    expect(queue.actions.map((a: { type: string; category: string }) => [a.type, a.category])).toEqual([
+      ["payment_reminder", "billing"],
+      ["quote_send", "quote"],
+      ["reply_draft", "mail"],
+      ["followup", "quote"],
     ]);
-    // Opklarende svar på nye henvendelser hører under kundesvar; ældste først.
-    const replies = queue.categories.find((c: { key: string }) => c.key === "replies").actions;
-    expect(replies.map((a: { type: string }) => a.type)).toEqual(["reply_draft", "reply_to_question"]);
-    expect(replies[0]).toMatchObject({ customer: "Mette Jensen", source: "outlook" });
-    // Betalingspåmindelsen viser fakturaens kunde og regnskabssystemet som kilde.
-    expect(queue.categories[0].actions[0]).toMatchObject({ customer: "Hansen Byg ApS", source: "economic" });
-    expect(queue.statusUpdates.map((a: { mail: { subject: string } }) => a.mail.subject)).toEqual(["Tilbud accepteret af Mette"]);
+    const [reminder, quote, reply, followup] = queue.actions;
+    expect(reminder).toMatchObject({ customer: "Hansen Byg ApS", summary: expect.stringContaining("Faktura nr. 1043 på 12.500 kr. er 9 dage over forfald") });
+    expect(quote.summary).toContain("84.000 kr. ekskl. moms");
+    expect(quote.summary).toContain("AI-estimat");
+    // Kunden slås op via henvendelsen, og kilden er Outlook; betalingspåmindelsen har fakturaens kunde og regnskabssystemet.
+    expect(reply).toMatchObject({ customer: "Mette Jensen", source: "outlook", lead: { subject: "Nyt tag" } });
+    expect(reminder.source).toBe("economic");
+    expect(reply.summary).toContain("mangler: Adressen");
+    expect(followup.summary).toMatch(/^Sidste opfølgning/);
   });
 
-  it("kræver login og en organisation, og viser kun egen organisations mails", async () => {
+  it("kræver login og viser kun egen organisations handlinger", async () => {
     fake.db.seed("agent_actions", [action(ORG_A, "followup")]);
-    expect((await api("/api/agent-actions/pending", null)).status).toBe(401);
-    const queue = await (await api("/api/agent-actions/pending", USER_B)).json();
-    expect(queue.total).toBe(0);
+    expect((await api("/api/agent-actions/approvals", null)).status).toBe(401);
+    expect((await (await api("/api/agent-actions/approvals", USER_B)).json()).counts).toEqual({ all: 0, mail: 0, quote: 0, billing: 0 });
   });
 });
 

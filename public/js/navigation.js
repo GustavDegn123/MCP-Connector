@@ -1,4 +1,4 @@
-// Platform-navigationen: venstre sidebar med moduler, routing via URL-hash (#chat, #actions, …) og
+// Platform-navigationen: venstre sidebar med moduler, routing via URL-hash (#chat, #approvals, #projects, …) og
 // sidebarens åbn/luk (smal ikon-skinne på desktop, skuffe på mobil). Indlæses før artifacts.js og chat.js,
 // som bruger platformNav, setSidebarOpen og closeSidebarOnMobile.
 
@@ -6,7 +6,7 @@
 const MODULES = {
   chat: { label: "Chat" },
   projects: { label: "Projekter", init: (section) => initProjects(section) },
-  actions: { label: "Agenter", init: (section) => initActions(section) },
+  approvals: { label: "Godkendelser", init: (section) => initApprovals(section) },
   reports: { label: "Rapporter", init: (section) => initReports(section) },
   presentations: { label: "Præsentationer", init: (section) => initPresentations(section) },
   documents: { label: "Dokumenter", init: (section) => initDocuments(section) },
@@ -23,9 +23,13 @@ const platformNav = (() => {
   const rendered = new Set([DEFAULT_MODULE]); // chatten ligger allerede i siden
   let current = null;
 
+  // Gamle adresser: Agenter-siden (#actions) er erstattet af Godkendelser.
+  const ALIASES = { actions: "approvals" };
+
   // #reports/<id> hører til modulet "reports"; resten af hashen håndterer modulet selv.
   function moduleFromHash() {
-    const key = window.location.hash.replace(/^#/, "").split("/")[0];
+    const raw = window.location.hash.replace(/^#/, "").split("/")[0];
+    const key = ALIASES[raw] ?? raw;
     return Object.hasOwn(MODULES, key) ? key : DEFAULT_MODULE;
   }
 

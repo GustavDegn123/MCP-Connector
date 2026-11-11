@@ -295,6 +295,45 @@ describe("svar i en tråd med en henvendelse", () => {
     expect(fake.sent[0]!.args.body).toContain("47.500");
   });
 
+  it("brugeren retter tilbudslinjerne og emnet: prisen bliver summen, og mailen sendes med det nye emne", async () => {
+    const { pending } = await answeredThread(COMPLETE);
+    const quote = pending[0]!;
+    const before = (await agentActionViews(ORG_A, [quote]))[0]!;
+    expect(before.quote).toMatchObject({ linesEditable: true, items: [{ id: expect.any(String), amount: 31_200 }, { id: expect.any(String), amount: 20_800 }] });
+    const [first, second] = before.quote!.items;
+    const view = await editAgentActionDraft(ORG_A, quote.id, {
+      body: quote.draft.body,
+      subject: "Tilbud på maling og gulve",
+      lines: [
+        { id: first!.id, description: "Maling af vægge og lofter", amount: 30_000 },
+        { id: second!.id, description: second!.description, amount: 15_000 },
+      ],
+    });
+    expect(view.mail).toMatchObject({ subject: "Tilbud på maling og gulve", totalExclVat: 45_000, priceSource: "user" });
+    expect(view.mail.body).toContain("Tilbudssum: 45.000 kr. ekskl. moms");
+    expect(view.quote?.items.map((i) => [i.description, i.amount])).toEqual([
+      ["Maling af vægge og lofter", 30_000],
+      ["Slibning og lakering af gulve", 15_000],
+    ]);
+
+    // Linjer, der ikke hører til tilbuddet, afvises; uændrede linjer rører ikke prisen.
+    await expect(editAgentActionDraft(ORG_A, quote.id, { body: quote.draft.body, lines: [{ id: "fremmed", description: "x", amount: 1 }] })).rejects.toBeInstanceOf(AgentActionError);
+    const same = await editAgentActionDraft(ORG_A, quote.id, { body: view.mail.body, lines: view.quote!.items.map((i) => ({ ...i })) });
+    expect(same.mail.totalExclVat).toBe(45_000);
+
+    fake.sent = [];
+    await approveAgentAction(APPROVER, ORG_A, quote.id);
+    expect(fake.sent[0]!.args).toMatchObject({ subject: "Tilbud på maling og gulve" });
+    expect(fake.sent[0]!.args.body).toContain("45.000");
+  });
+
+  it("et svar kan få nyt emne, men kun et tilbud kan få nye linjer", async () => {
+    const { action } = await scanOne(INSUFFICIENT);
+    const view = await editAgentActionDraft(ORG_A, action.id, { body: "Kære Mette,\n\nHvad er adressen?", subject: "Spørgsmål til dit tag" });
+    expect(view.mail).toMatchObject({ subject: "Spørgsmål til dit tag", body: "Kære Mette,\n\nHvad er adressen?" });
+    await expect(editAgentActionDraft(ORG_A, action.id, { body: "Tekst", lines: [{ id: "x", description: "x", amount: 1 }] })).rejects.toThrow("Kun et tilbud");
+  });
+
   it("bruger prisreglen, når opgavetypen har en", async () => {
     const { pending } = await answeredThread(JSON.stringify({ ...JSON.parse(COMPLETE), project_type: "tagudskiftning", quantity: 140, lead: { ...LEAD_DATA, project_type: "tagudskiftning", area_m2: 140 } }));
     expect(pending[0]!.draft.priceSource).toBe("calculated");

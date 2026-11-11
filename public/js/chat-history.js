@@ -325,7 +325,7 @@ export function askInChat(text) {
   send(text);
 }
 
-// Som askInChat, men beskeden står klar i feltet, så brugeren kan rette den og selv sende (fx fra Agenter).
+// Som askInChat, men beskeden står klar i feltet, så brugeren kan rette den og selv sende (fx fra Godkendelser).
 export function draftInChat(text) {
   if (blockedWhileBusy()) return;
   newConversation();

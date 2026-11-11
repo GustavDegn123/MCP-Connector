@@ -5,7 +5,6 @@ import {
   claimForApproval,
   getAgentAction,
   listAgentActions,
-  listAgentActionsSince,
   listDecidedSince,
   rejectAgentAction,
   releaseAfterFailure,
@@ -81,7 +80,7 @@ async function customerAndSource(
   return { customer: customer?.name ?? lead?.fromName ?? action.draft.to, source: lead ? "outlook" : "construction" };
 }
 
-// Hvad kortet på Agenter-siden viser: mailen, mailen den svarer på (henvendelse eller kundesvar), tilbuddets sag og linjeposter,
+// Hvad kortet på Godkendelser-siden viser: mailen, mailen den svarer på (henvendelse eller kundesvar), tilbuddets sag og linjeposter,
 // kunden og kilden. Opslag, der fejler, giver et kort uden detaljen i stedet for at vælte hele listen.
 export async function agentActionViews(orgId: string, actions: AgentAction[]) {
   return Promise.all(
@@ -117,8 +116,10 @@ export async function agentActionViews(orgId: string, actions: AgentAction[]) {
           ? {
               id: quote.quote.id,
               status: quote.quote.status,
-              items: quote.items.map((item) => ({ description: item.description, amount: estimatedLineTotal(item) })),
+              items: quote.items.map((item) => ({ id: item.id, description: item.description, amount: estimatedLineTotal(item) })),
               totalExclVat: quote.totals.estimatedTotal,
+              // Linjerne kan rettes enkeltvis (eller skaleres til en ny pris) i køen, når de alle har fast pris.
+              linesEditable: quote.items.length > 0 && quote.items.every(fixedPriceOnly),
             }
           : null,
       };
@@ -128,40 +129,78 @@ export async function agentActionViews(orgId: string, actions: AgentAction[]) {
 
 export type AgentActionView = Awaited<ReturnType<typeof agentActionViews>>[number];
 
-// --- Agenter-siden: køen, tallene og rettelser ---
+// --- Godkendelser-siden: alt, der venter, i én liste med faner ---
 
-// Køens kategorier i den rækkefølge, de haster: penge først, så nye tilbud, kundesvar (inkl. opklarende svar på nye
-// henvendelser) og opfølgning. Statusopdateringer er en feed for sig.
-export const AGENT_CATEGORIES = [
-  { key: "payment_reminder", types: ["payment_reminder"] },
-  { key: "quote_send", types: ["quote_send"] },
-  { key: "replies", types: ["reply_to_question", "reply_draft"] },
-  { key: "followup", types: ["followup"] },
-] as const satisfies readonly { key: string; types: readonly AgentActionType[] }[];
+// Fanerne på Godkendelser-siden. Rækkefølgen er fanernes; "Alle" er summen.
+export const APPROVAL_CATEGORIES = ["mail", "quote", "billing"] as const;
+export type ApprovalCategory = (typeof APPROVAL_CATEGORIES)[number];
 
-const STATUS_FEED_DAYS = 14;
-const STATUS_FEED_LIMIT = 20;
+// Alle typer, agenten laver til godkendelse (AGENT_ACTION_TYPES; oprettes i jobs/process-lead.ts, lead-thread.ts og
+// sales-pipeline.ts). status_update er kun en notifikation og venter aldrig. Fakturaoprettelse og sager i ERP-systemet er
+// ikke agent-handlinger: accepterede tilbud bliver til sager automatisk (jobs/sync-external.ts). En ny type uden kategori
+// står under Mail, indtil den får sin egen.
+const APPROVAL_CATEGORY_OF: Record<Exclude<AgentActionType, "status_update">, ApprovalCategory> = {
+  // Svar på nye henvendelser: beder om manglende oplysninger (opklaringsmail).
+  reply_draft: "mail",
+  // Svar til en kunde, der spørger til eller vil forhandle om et tilbud.
+  reply_to_question: "mail",
+  // Tilbud klar til afsendelse med PDF.
+  quote_send: "quote",
+  // Opfølgning på et tilbud, kunden ikke har svaret på.
+  followup: "quote",
+  // Rykker for en forfalden faktura fra regnskabssystemet.
+  payment_reminder: "billing",
+};
 
-// Ventende handlinger pr. kategori (ældste først, så det, der har ventet længst, står øverst) og de seneste statusopdateringer.
-export async function pendingAgentQueue(orgId: string, now = new Date()) {
-  const [pending, recent] = await Promise.all([
-    listAgentActions(orgId, { status: "pending_approval" }),
-    listAgentActionsSince(orgId, new Date(now.getTime() - STATUS_FEED_DAYS * 86_400_000).toISOString(), ["status_update"]),
-  ]);
-  const statusUpdates = recent.slice(0, STATUS_FEED_LIMIT);
-  const views = await agentActionViews(orgId, [...pending, ...statusUpdates]);
-  const pendingViews = views.slice(0, pending.length).reverse();
-  return {
-    total: pending.length,
-    categories: AGENT_CATEGORIES.map(({ key, types }) => {
-      const actions = pendingViews.filter((a) => (types as readonly string[]).includes(a.type));
-      return { key, count: actions.length, actions };
-    }),
-    statusUpdates: views.slice(pending.length),
-  };
+const kr = (amount: number) => `${amountFormat.format(amount)} kr.`;
+
+// Én sætning om, hvad agenten har gjort og foreslår; vises på kortet over knapperne.
+export function approvalSummary(view: AgentActionView): string {
+  const { mail, customer } = view;
+  switch (view.type) {
+    case "quote_send": {
+      const total = mail.totalExclVat ?? view.quote?.totalExclVat;
+      const base = `Agenten har lavet et tilbud${total ? ` på ${kr(total)} ekskl. moms` : ""} og vil sende det med PDF til ${customer}.`;
+      if (mail.priceSource === "ai_estimate") return `${base} Prisen er et AI-estimat, så ret den, før du sender.`;
+      if (mail.priceSource === "calculated") return `${base} Prisen er beregnet ud fra jeres prisregler og tidligere sager.`;
+      return base;
+    }
+    case "followup":
+      return `${mail.followupNumber === 2 ? "Sidste opfølgning" : mail.followupNumber === 1 ? "Første opfølgning" : "Opfølgning"} på et tilbud, ${customer} ikke har svaret på.`;
+    case "reply_draft":
+      return mail.missing?.length
+        ? `Henvendelsen mangler: ${mail.missing.join(", ")}. Agenten har skrevet et svar, der beder om oplysningerne.`
+        : `Agenten har skrevet et svar på henvendelsen fra ${customer}.`;
+    case "reply_to_question":
+      return mail.responseType === "negotiation"
+        ? `${customer} vil forhandle om tilbuddet. Agenten har skrevet et svar.`
+        : `${customer} har et spørgsmål til tilbuddet. Agenten har skrevet et svar.`;
+    case "payment_reminder": {
+      const inv = mail.invoice;
+      if (!inv) return `Agenten har skrevet en betalingspåmindelse til ${customer}.`;
+      const what = `Faktura ${inv.number ? `nr. ${inv.number}` : "uden nummer"}${typeof inv.amount === "number" ? ` på ${kr(inv.amount)}` : ""}`;
+      return `${what} er ${inv.daysOverdue} ${inv.daysOverdue === 1 ? "dag" : "dage"} over forfald. Agenten har skrevet en betalingspåmindelse.`;
+    }
+    default:
+      return mail.subject;
+  }
 }
 
-// Tallene øverst på Agenter-siden. "Sendt denne uge" er godkendte (og dermed sendte) mails fra mandag kl. 0 dansk tid.
+// Alle ventende handlinger, nyeste først, med fanens kategori og et resumé, plus antal pr. fane til badges.
+export async function approvalQueue(orgId: string) {
+  const pending = (await listAgentActions(orgId, { status: "pending_approval" })).filter((a) => a.actionType !== "status_update");
+  const views = await agentActionViews(orgId, pending);
+  const actions = views.map((view) => ({
+    ...view,
+    category: APPROVAL_CATEGORY_OF[view.type as keyof typeof APPROVAL_CATEGORY_OF] ?? ("mail" as const),
+    summary: approvalSummary(view),
+  }));
+  const counts = { all: actions.length, mail: 0, quote: 0, billing: 0 };
+  for (const action of actions) counts[action.category] += 1;
+  return { total: actions.length, counts, actions };
+}
+
+// Tallene til badget i sidebaren (pending) og statistik. "Sendt denne uge" er godkendte (og dermed sendte) mails fra mandag kl. 0 dansk tid.
 export async function agentActionStats(orgId: string) {
   const day = today();
   const midnight = danishMidnight(day).toISOString();
@@ -178,20 +217,56 @@ export async function agentActionStats(orgId: string) {
 
 export const MAX_DRAFT_BODY_CHARS = 5000;
 
-export interface DraftEdit {
-  body: string;
-  // Kun tilbud: ny samlet pris ekskl. moms.
-  totalExclVat?: number;
+export const MAX_SUBJECT_CHARS = 300;
+
+export interface DraftLine {
+  id: string;
+  description: string;
+  amount: number;
 }
 
-// Tilbuddets linjer skaleres, så de summer til den nye pris; afrundingsresten lægges på den sidste. Kun linjer med fast pris
-// kan skaleres (dem laver agenten); linjer prissat på timer og materialer rettes på sagen.
-async function scaleQuoteTo(orgId: string, quoteId: string, total: number): Promise<number> {
+export interface DraftEdit {
+  body: string;
+  // Mailens emne; ikke for opfølgninger, hvis emne sættes ved afsendelsen.
+  subject?: string;
+  // Kun tilbud: ny samlet pris ekskl. moms; linjerne skaleres proportionalt. Ignoreres, når lines er sat.
+  totalExclVat?: number;
+  // Kun tilbud: hver linjes tekst og beløb ekskl. moms; prisen bliver summen.
+  lines?: DraftLine[];
+}
+
+// Linjer med fast pris er dem, agenten laver; linjer prissat på timer og materialer rettes på sagen.
+function fixedPriceOnly(item: { estimatedHours: number | null; hourlyRate: number | null; estimatedMaterials: number | null }): boolean {
+  return !(item.estimatedHours || item.hourlyRate || item.estimatedMaterials);
+}
+
+async function fixedPriceItems(orgId: string, quoteId: string) {
   const items = await getQuoteItems(orgId, quoteId);
   if (!items.length) throw new AgentActionError("Tilbuddet findes ikke.", 404);
-  if (items.some((item) => item.estimatedHours || item.hourlyRate || item.estimatedMaterials)) {
-    throw new AgentActionError("Tilbuddets linjer er prissat på timer og materialer. Ret prisen på sagen i stedet.", 409);
+  if (!items.every(fixedPriceOnly)) throw new AgentActionError("Tilbuddets linjer er prissat på timer og materialer. Ret prisen på sagen i stedet.", 409);
+  return items;
+}
+
+// Brugerens linjer erstatter tilbuddets: samme linjer (efter id), ny tekst og nyt beløb. Den nye pris, eller null, hvis intet er
+// ændret.
+async function setQuoteLines(orgId: string, quoteId: string, lines: DraftLine[]): Promise<number | null> {
+  const items = await fixedPriceItems(orgId, quoteId);
+  const byId = new Map(items.map((item) => [item.id, item]));
+  if (lines.length !== items.length || new Set(lines.map((l) => l.id)).size !== lines.length || lines.some((l) => !byId.has(l.id))) {
+    throw new AgentActionError("Tilbuddets linjer er ændret imens. Hent siden igen.", 409);
   }
+  const changed = lines.filter((line) => {
+    const item = byId.get(line.id)!;
+    return item.description !== line.description.trim() || (item.fixedPrice ?? 0) !== Math.round(line.amount);
+  });
+  if (!changed.length) return null;
+  for (const line of changed) await updateQuoteItemFields(orgId, line.id, { description: line.description.trim(), fixedPrice: Math.round(line.amount) });
+  return lines.reduce((sum, line) => sum + Math.round(line.amount), 0);
+}
+
+// Tilbuddets linjer skaleres, så de summer til den nye pris; afrundingsresten lægges på den sidste.
+async function scaleQuoteTo(orgId: string, quoteId: string, total: number): Promise<number> {
+  const items = await fixedPriceItems(orgId, quoteId);
   const target = Math.round(total);
   const current = items.reduce((sum, item) => sum + (item.fixedPrice ?? 0), 0);
   let rest = target;
@@ -206,19 +281,24 @@ async function scaleQuoteTo(orgId: string, quoteId: string, total: number): Prom
 // Tilbudsmailens "Tilbudssum: … kr. ekskl. moms" følger den nye pris; en mail uden linjen er uændret.
 const withTotal = (body: string, total: number) => body.replace(/Tilbudssum: [^\n]*? kr\. ekskl\. moms/, `Tilbudssum: ${amountFormat.format(total)} kr. ekskl. moms`);
 
-// Brugerens rettelse af udkastet før godkendelse: teksten sendes, som den står, og en ny tilbudspris rettes også i selve
-// tilbuddet (og dermed i PDF'en).
+// Brugerens rettelse af udkastet før godkendelse: emnet og teksten sendes, som de står, og nye tilbudslinjer eller en ny
+// tilbudspris rettes også i selve tilbuddet (og dermed i PDF'en).
 export async function editAgentActionDraft(orgId: string, id: string, edit: DraftEdit): Promise<AgentActionView> {
   const action = await getAgentAction(orgId, id);
   if (!action) throw new AgentActionError("Handlingen findes ikke.", 404);
   if (action.actionType === "status_update") throw new AgentActionError("En statusopdatering har ingen mail at rette.", 409);
   if (action.status !== "pending_approval") throw new AgentActionError(`Handlingen er allerede ${DECIDED[action.status]} og kan ikke rettes.`, 409);
   let patch: Partial<AgentActionDraft> = { body: edit.body };
-  if (edit.totalExclVat !== undefined && Math.round(edit.totalExclVat) !== action.draft.totalExclVat) {
-    const quoteId = action.relatedIds.quote_id;
-    if (action.actionType !== "quote_send" || !quoteId) throw new AgentActionError("Kun et tilbud har en pris, der kan rettes.", 409);
-    const total = await scaleQuoteTo(orgId, quoteId, edit.totalExclVat);
-    patch = { body: withTotal(edit.body, total), totalExclVat: total, priceSource: "user" };
+  if (edit.subject !== undefined && edit.subject !== action.draft.subject) {
+    if (action.actionType === "followup") throw new AgentActionError("Opfølgningens emne sættes ved afsendelsen og kan ikke rettes.", 409);
+    patch.subject = edit.subject;
+  }
+  const quoteId = action.relatedIds.quote_id;
+  const pricing = edit.lines !== undefined || (edit.totalExclVat !== undefined && Math.round(edit.totalExclVat) !== action.draft.totalExclVat);
+  if (pricing && (action.actionType !== "quote_send" || !quoteId)) throw new AgentActionError("Kun et tilbud har en pris, der kan rettes.", 409);
+  const total = !pricing ? null : edit.lines ? await setQuoteLines(orgId, quoteId!, edit.lines) : await scaleQuoteTo(orgId, quoteId!, edit.totalExclVat!);
+  if (total !== null) {
+    patch = { ...patch, body: withTotal(edit.body, total), totalExclVat: total, priceSource: "user" };
   }
   const updated = await updateAgentActionDraft(orgId, id, patch);
   if (!updated) throw new AgentActionError("Handlingen er godkendt eller afvist imens og kan ikke rettes.", 409);

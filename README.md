@@ -9,7 +9,7 @@ G&A er en multi-tenant webplatform og MCP-server. Brugerne forbinder deres egne 
 - **Chat** med streaming, tool use, samtalehistorik, bekræftelse af skrivende handlinger og artefakt-panel (præsentationer)
 - **MCP-server** på `/mcp` (stateless Streamable HTTP) med OAuth 2.1-login, så Claude.ai/Desktop kan bruge de samme tools
 - **Multi-tenant**: organisationer, roller (`platform_admin`, `org_admin`, `user`), org-specifik systemprompt, AI-konfiguration (model, max tokens, egen API-nøgle) og tema
-- **Moduler** i web-appen: Chat, Sager (oversigt og detaljer med tilbud, faktiske tal og fakturaer), Handlinger, Rapporter (nøgletal for sager), Præsentationer, Dokumenter (søgning på tværs), Indstillinger/Admin (inkl. sync-status)
+- **Moduler** i web-appen: Chat, Sager (oversigt og detaljer med tilbud, faktiske tal og fakturaer), Godkendelser (alt agenten venter med, i faner: Mail, Tilbud, Fakturering, og agentens indstillinger; `/approvals`), Rapporter (nøgletal for sager), Præsentationer, Dokumenter (søgning på tværs), Indstillinger/Admin (inkl. sync-status)
 - **Audit-log** over skrivende handlinger
 - **Salgsagent**: scanner Outlook-indbakker, klassificerer mails (lead, svar på tilbud, faktura, andet), opretter tilbud, håndterer kundesvar og følger op; alle mails til kunder kræver godkendelse; vises i chatten med `list_inbox_leads`; agent-oversigten på chattens startskærm (`GET /api/agents/overview`, `get_agent_overview`) samler ventende henvendelser, tilbud, opfølgninger, kundesvar og økonomi
 
@@ -77,9 +77,9 @@ Supabase (Postgres). Migrationerne i `supabase/` køres manuelt i Supabase SQL-e
 4. Opfølgning på ubesvarede tilbud: venlig opfølgning efter 3 dage, sidste efter 7, tabt efter 14 dage og to opfølgninger.
 5. Betalingspåmindelser på fakturaer, der er 7+ dage over forfald.
 
-Trin 3-5 ligger i [sales-pipeline.ts](src/jobs/sales-pipeline.ts). Alt, der skal sendes til en kunde, gemmes i `public.agent_actions` og sendes først, når en bruger godkender det på Agenter-siden (`POST /api/agent-actions/:id/approve`).
+Trin 3-5 ligger i [sales-pipeline.ts](src/jobs/sales-pipeline.ts). Alt, der skal sendes til en kunde, gemmes i `public.agent_actions` og sendes først, når en bruger godkender det på Godkendelser-siden (`POST /api/agent-actions/:id/approve`).
 
-Scheduleren ([src/jobs/scheduler.ts](src/jobs/scheduler.ts), kun i produktion eller med `ENABLE_SYNC=true`) kører trin 1-5 kl. 6 og trin 1-3 kl. 12 og 18. "Kør nu" på Agenter-siden kører trin 1-5 for brugerens organisation. Udefra kan jobbet trigges med `POST /api/agents/scan-inbox` (headeren `X-Sync-Key: <SYNC_SECRET>`, `?full=true` for trin 4-5).
+Scheduleren ([src/jobs/scheduler.ts](src/jobs/scheduler.ts), kun i produktion eller med `ENABLE_SYNC=true`) kører trin 1-5 kl. 6 og trin 1-3 kl. 12 og 18. "Kør nu" i indstillingerne på Godkendelser-siden kører trin 1-5 for brugerens organisation. Udefra kan jobbet trigges med `POST /api/agents/scan-inbox` (headeren `X-Sync-Key: <SYNC_SECRET>`, `?full=true` for trin 4-5).
 
 Hver kørsel logges i `sync.sync_jobs` (connector `outlook`, entity `inbox-scan`), og den næste scanning henter mails modtaget efter den seneste gennemførte. `GET /api/agents/inbox-items?classification=lead&processed=false` returnerer den indloggede brugers organisations elementer.
 

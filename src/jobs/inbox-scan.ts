@@ -24,7 +24,7 @@ import { handleQuoteResponse, runFollowups, runPaymentReminders } from "./sales-
 export { type AgentContext, askForJson, type EmailInput, isReply } from "./agent-common.js";
 
 // Salgsagenten: ét job, der kører organisationernes salgs-pipeline. Trigges af scheduleren (jobs/scheduler.ts) kl. 6, 12 og 18,
-// af POST /api/agents/scan-inbox og af "Kør nu" på Agenter-siden (api/inbox-agent.ts).
+// af POST /api/agents/scan-inbox og af "Kør nu" i agentens indstillinger på Godkendelser-siden (api/inbox-agent.ts).
 // 1. Scanner Outlook-indbakkerne for nye mails, klassificerer dem med Claude og udtrækker detaljerne fra kundehenvendelser (leads).
 //    Kundesvar kobles til det nyeste sendte tilbud fra samme email (også svar-emner som "Re: Tilbud …") og klassificeres igen.
 // 2. Nye leads: processLead (jobs/process-lead.ts) skriver et svar, der beder om mere, eller opretter kunde, sag og tilbud.
