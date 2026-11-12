@@ -52,12 +52,9 @@
 
 /* ---------- Faner: inline med understregning; den aktive har mørk tekst og et næsten sort badge ---------- */
 .approvals-tabbar { margin-bottom: 0; }
-.approvals-tabs { display: flex; gap: 28px; overflow-x: auto; scrollbar-width: none; }
-.approvals-tab { position: relative; display: inline-flex; flex: none; align-items: center; gap: 8px; padding: 10px 0 12px; border: 0; background: none; color: var(--approvals-muted); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; transition: color 0.2s ease; }
-.approvals-tab::after { content: ""; position: absolute; right: 0; bottom: 0; left: 0; height: 2px; border-radius: 2px; background: var(--approvals-ink); transform: scaleX(0); transition: transform 0.25s ease; }
-.approvals-tab[aria-selected="true"] { color: var(--approvals-ink); font-weight: 600; }
-.approvals-tab[aria-selected="true"]::after { transform: scaleX(1); }
-.approvals-tab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
+/* Fanernes størrelse, understregning og fokus står i common.css (fælles med Indstillinger); her kun farverne. */
+.approvals-tab { color: var(--approvals-muted); }
+.approvals-tab[aria-selected="true"] { color: var(--approvals-ink); }
 .approvals-tab-count { display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px; background: var(--approvals-badge); color: var(--approvals-badge-text); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; transition: background 0.2s ease, color 0.2s ease; }
 .approvals-tab[aria-selected="true"] .approvals-tab-count { background: var(--approvals-ink); color: var(--approvals-ink-contrast); }
 /* Listen toner ind ved fanebyt. */
@@ -245,7 +242,6 @@
   .approval-modal-foot .button { white-space: nowrap; }
   .approvals-title { font-size: 22px; }
   .approvals-subtitle { font-size: 13px; }
-  .approvals-tabs { gap: 20px; }
   .agents-spacer { display: none; }
   .approval-desc { white-space: normal; }
   .approval-buttons { width: 100%; margin-left: 0; }

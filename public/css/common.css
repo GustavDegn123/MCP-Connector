@@ -141,12 +141,17 @@
 }
 
 /* Hele platformen vises let udzoomet på desktop (80 %), så der er overblik uden at man selv skal zoome i browseren.
-   Højder i viewport-enheder divideres med --page-zoom, så siderne stadig fylder hele vinduet. Tablets og mobil vises 1:1. */
-:root { --page-zoom: 1; }
+   Tablets og mobil vises 1:1.
+   --shell-height er vindueshøjden for sidernes skal (chat-appen, indstillinger, login). Under zoom bruges 100 % i stedet for
+   viewport-enheder: Chrome skalerer vh/dvh med zoom, Safari gør ikke, så calc(100dvh / zoom) blev 125 % af vinduet i Safari,
+   og hele siden scrollede (med sidebar og header). Procent af <html> er ens i begge. Uden zoom (mobil) bruges 100dvh, som
+   følger iOS' værktøjslinjer. Kræver html { height: 100% } nedenfor. */
+:root { --page-zoom: 1; --shell-height: 100dvh; }
 @media (min-width: 1024px) {
-  :root { --page-zoom: 0.8; }
+  :root { --page-zoom: 0.8; --shell-height: 100%; }
   html { zoom: var(--page-zoom); }
 }
+html { height: 100%; }
 
 /* Fælles typografi: Inter med tabelcifre og tydelige tegnvarianter, blød kantudjævning. */
 html { -webkit-text-size-adjust: 100%; }
@@ -301,4 +306,70 @@ td > .ui-empty { border: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+/* ---------- Header (topbar): fælles for chatten, modulerne, indstillinger og profil ----------
+   Siderne scroller i deres indholdsområde (#scroller, .module-scroll, .settings-main), så headeren står fast, fordi den ligger
+   uden for det. sticky er sikkerhedsnettet, hvis selve dokumentet alligevel scroller: ingen forfader til headeren må da have
+   overflow: hidden/auto (det gør dem til scroll-containere, og sticky virker så ikke i Safari); .app bruger overflow: clip.
+   z-index: over indholdet og dets menuer (10-20), under backdrop (40), mobilmenuen (50) og brugermenuens liste (60).
+   Siderne sætter selv padding. */
+.topbar {
+  position: -webkit-sticky;
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--header-border);
+  background: var(--header-bg);
+  color: var(--header-text);
+}
+
+/* ---------- Faner: samme størrelse overalt (moduler, indstillinger, integrationsfilter) ----------
+   .approvals-tab (Oversigt, Godkendelser, Agenter, Projekter, Sagsdetaljer, Intelligens) og .settings-tab (Indstillinger) er
+   den samme komponent. Nogle er <a>, andre <button>; alt, som browseren ellers sætter forskelligt på knapper (padding, border,
+   line-height, font), nulstilles her. Fast højde, så faner med og uden tæller-badge (22px) er lige høje. Farverne sættes i
+   approvals.css og settings.css; understregningen følger tekstfarven. */
+:root { --tab-font-size: 14px; --tab-line-height: 20px; --tab-height: 44px; }
+.approvals-tabs, .settings-tabs { display: flex; gap: 28px; overflow-x: auto; scrollbar-width: none; }
+.approvals-tabs::-webkit-scrollbar, .settings-tabs::-webkit-scrollbar { display: none; }
+.approvals-tab, .settings-tab {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  height: var(--tab-height);
+  margin: 0;
+  padding: 10px 0 12px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  -webkit-appearance: none;
+  appearance: none;
+  font-family: inherit;
+  font-size: var(--tab-font-size);
+  font-weight: 500;
+  line-height: var(--tab-line-height);
+  letter-spacing: normal;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+.approvals-tab::after, .settings-tab::after { content: ""; position: absolute; right: 0; bottom: 0; left: 0; height: 2px; border-radius: 2px; background: currentColor; transform: scaleX(0); transition: transform 0.25s ease; }
+.approvals-tab[aria-selected="true"], .settings-tab[aria-selected="true"] { font-weight: 600; }
+.approvals-tab[aria-selected="true"]::after, .settings-tab[aria-selected="true"]::after { transform: scaleX(1); }
+.approvals-tab:focus-visible, .settings-tab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
+@media (max-width: 767px) {
+  .approvals-tabs, .settings-tabs { gap: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .approvals-tab, .approvals-tab::after, .settings-tab, .settings-tab::after { transition: none; }
 }

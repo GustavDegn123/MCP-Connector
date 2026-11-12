@@ -193,16 +193,42 @@ adminRouter.get("/api/admin/usage/summary", requirePlatformAdmin, async (_req, r
 });
 
 // --- AI Usage (kun platform admin) ---
-// Præcis token-tracking pr. Anthropic-kald (ai_usage_logs) for alle organisationer: pr. org og måned, pr. org, opgavetype og
-// måned, og pr. org og dag. requirePlatformAdmin, ikke kun requireAdmin: org admins må ikke se andre organisationers forbrug
-// eller platformens omkostninger (testet i ai-usage.test.ts).
-const aiUsageQuerySchema = z.object({ months: z.coerce.number().int().min(1).max(12).default(2) });
+// Præcis token-tracking pr. Anthropic-kald (ai_usage_logs) for alle organisationer: pr. org og måned, opgavetype, dag, model og
+// bruger, med filtre på periode, model, organisation og bruger. requirePlatformAdmin, ikke kun requireAdmin: org admins må ikke
+// se andre organisationers forbrug eller platformens omkostninger (testet i ai-usage.test.ts).
+// from/to er datoer (YYYY-MM-DD, begge med) eller tidspunkter (ISO 8601); uden dem bruges months (de seneste hele måneder).
+const MAX_RANGE_DAYS = 400;
+const isoDay = /^\d{4}-\d{2}-\d{2}$/;
+const instant = z.union([z.string().regex(isoDay), z.iso.datetime({ offset: true })]);
+const aiUsageQuerySchema = z
+  .object({
+    months: z.coerce.number().int().min(1).max(12).default(2),
+    from: instant.optional(),
+    to: instant.optional(),
+    model: z.string().trim().regex(/^[a-z0-9.-]{1,100}$/).optional(),
+    orgId: z.uuid().optional(),
+    userId: z.uuid().optional(),
+  })
+  .refine((q) => Boolean(q.from) === Boolean(q.to), "Angiv både from og to.");
+
+// En dato uden klokkeslæt er hele dagen (UTC): from er dagens start, to er dagen efter (eksklusiv).
+function periodFrom(from: string, to: string): { start: Date; end: Date } | null {
+  const start = new Date(isoDay.test(from) ? `${from}T00:00:00Z` : from);
+  const end = new Date(isoDay.test(to) ? `${to}T00:00:00Z` : to);
+  if (isoDay.test(to)) end.setUTCDate(end.getUTCDate() + 1);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) return null;
+  if (end.getTime() - start.getTime() > MAX_RANGE_DAYS * 86_400_000) return null;
+  return { start, end };
+}
 
 adminRouter.get("/api/admin/ai-usage", requirePlatformAdmin, async (req, res, next) => {
   try {
     const query = aiUsageQuerySchema.safeParse(req.query);
-    if (!query.success) return void res.status(400).json({ error: "months skal være et heltal mellem 1 og 12." });
-    const [report, organizations] = await Promise.all([getAiUsageReport(query.data.months), listOrganizationNames()]);
+    if (!query.success) return void res.status(400).json({ error: z.prettifyError(query.error) });
+    const { months, from, to, model, orgId, userId } = query.data;
+    const period = from && to ? periodFrom(from, to) : undefined;
+    if (period === null) return void res.status(400).json({ error: `to skal ligge efter from, og perioden må højst være ${MAX_RANGE_DAYS} dage.` });
+    const [report, organizations] = await Promise.all([getAiUsageReport({ ...period, months, model, orgId, userId }), listOrganizationNames()]);
     res.json({ ...report, organizations });
   } catch (err) { next(err); }
 });

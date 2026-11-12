@@ -34,20 +34,12 @@ h1, h2, h3 { color: var(--text); letter-spacing: -0.02em; }
 :root[data-theme="light"] .settings-app { --page-ink: #1a1a2e; --page-muted: #6b7280; }
 :root[data-theme="dark"] .settings-app { --page-ink: var(--text); --page-muted: var(--muted); }
 
-.settings-app { display: flex; flex-direction: column; height: calc(100dvh / var(--page-zoom, 1)); }
+/* Vindueshøjden (common.css: --shell-height); kun .settings-main scroller. */
+.settings-app { display: flex; flex-direction: column; height: var(--shell-height); }
 
 /* ---------- Header (som chatten) ---------- */
-.topbar {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 46px;
-  padding: 0 12px 0 16px;
-  border-bottom: 1px solid var(--header-border);
-  background: var(--header-bg);
-  color: var(--header-text);
-}
+/* Headerens fælles udseende og sticky-placering står i common.css (.topbar). */
+.topbar { padding: 0 12px 0 16px; }
 .logo {
   display: inline-flex;
   align-items: center;
@@ -95,12 +87,9 @@ h1, h2, h3 { color: var(--text); letter-spacing: -0.02em; }
 .settings-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 16px; margin-bottom: 14px; }
 .settings-title { margin: 0; color: var(--page-ink); font-size: 28px; font-weight: 700; letter-spacing: 0.02em; line-height: 1.15; text-transform: uppercase; }
 .settings-subtitle { margin: 6px 0 0; color: var(--page-muted); font-size: 14px; line-height: 1.5; }
-.settings-tabs { display: flex; gap: 28px; overflow-x: auto; scrollbar-width: none; }
-.settings-tabs::-webkit-scrollbar { display: none; }
-.settings-tab { position: relative; flex: none; padding: 10px 0 12px; color: var(--page-muted); font-size: 14px; font-weight: 500; text-decoration: none; white-space: nowrap; transition: color 0.2s ease; }
-.settings-tab::after { content: ""; position: absolute; right: 0; bottom: 0; left: 0; height: 2px; border-radius: 2px; background: var(--page-ink); transform: scaleX(0); transition: transform 0.25s ease; }
-.settings-tab[aria-selected="true"] { color: var(--page-ink); font-weight: 600; }
-.settings-tab[aria-selected="true"]::after { transform: scaleX(1); }
+/* Fanernes størrelse og understregning står i common.css (fælles med modulernes faner); her kun farverne. */
+.settings-tab { color: var(--page-muted); }
+.settings-tab[aria-selected="true"] { color: var(--page-ink); }
 .settings-content > .section + .section:not([hidden]) { margin-top: 28px; }
 .org-context { display: grid; gap: 4px; min-width: 220px; color: var(--faint); font-size: 11.5px; }
 .org-context select { height: 34px; font-size: 12.5px; }
@@ -183,7 +172,7 @@ input[type="file"] { display: none; }
 .meta-row { display: flex; flex-wrap: wrap; gap: 6px 20px; color: var(--muted); font-size: 13px; }
 .meta-row strong { color: var(--text); }
 .inline-select { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; }
-.inline-select select { width: auto; height: 34px; font-size: 13px; }
+.inline-select select, .inline-select input { width: auto; height: 34px; font-size: 13px; }
 fieldset { margin: 0; padding: 0; border: 0; }
 legend { padding: 0; }
 
@@ -377,7 +366,12 @@ td select { width: auto; height: 32px; padding: 0 8px; font-size: 12.5px; }
 }
 .bar:hover .tip, .bar:focus-visible .tip { opacity: 1; }
 .bars-axis { display: flex; justify-content: space-between; margin-top: 4px; color: var(--faint); font-size: 11.5px; font-variant-numeric: tabular-nums; }
-/* Vandrette søjler (AI Usage: forbrug per opgavetype) */
+/* AI Usage: filterlinje */
+.ai-usage-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.ai-usage-custom { display: contents; }
+.ai-usage-custom[hidden] { display: none; }
+.ai-usage-filters #ai-usage-export { margin-left: auto; }
+/* Vandrette søjler (AI Usage: forbrug per opgavetype og model) */
 .hbars { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .hbars li { display: grid; grid-template-columns: minmax(110px, 160px) 1fr auto; align-items: center; gap: 12px; font-size: 13px; }
 .hbars code { font-family: var(--mono); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

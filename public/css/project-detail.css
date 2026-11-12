@@ -6,7 +6,6 @@
 
 /* Fanerne under sidehovedet; linjen under dem går i fuld bredde. */
 .detail-tabbar { margin-top: -4px; border-bottom: 0.5px solid var(--hairline); }
-.detail-tabbar .approvals-tab { text-decoration: none; }
 .detail-tab-panel { display: flex; flex-direction: column; gap: 1.25rem; min-width: 0; }
 .detail-tab-panel.switching { animation: approvals-fade 0.22s ease; }
 .detail-integrations-link { display: inline-block; margin-top: 4px; font-size: 13px; font-weight: 500; }

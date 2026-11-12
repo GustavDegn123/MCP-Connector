@@ -3,7 +3,8 @@
 
 body {
   margin: 0;
-  min-height: calc(100dvh / var(--page-zoom, 1));
+  /* Vindueshøjden; virker ens i Safari og Chrome under zoom (common.css: --shell-height). */
+  min-height: var(--shell-height);
   display: flex;
   flex-direction: column;
   background: var(--bg) radial-gradient(ellipse 70% 45% at 50% 0%, var(--accent-soft), transparent 70%) no-repeat;

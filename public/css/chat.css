@@ -82,17 +82,8 @@ svg { flex: none; }
   display: flex;
   flex-direction: column;
 }
-.topbar {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 46px;
-  padding: 0 12px;
-  border-bottom: 1px solid var(--header-border);
-  background: var(--header-bg);
-  color: var(--header-text);
-}
+/* Headerens fælles udseende og sticky-placering står i common.css (.topbar). */
+.topbar { padding: 0 12px; }
 .topbar .icon-button { color: var(--muted); }
 /* Profilbilledet har orgens primærfarve; er headeren samme farve, holder ringen det synligt. */
 .topbar .avatar { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--header-text) 35%, transparent); }

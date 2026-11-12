@@ -232,3 +232,98 @@ describe("GET /api/admin/ai-usage", () => {
     expect((await get(PLATFORM_ADMIN, "?months=1")).status).toBe(200);
   });
 });
+
+describe("GET /api/admin/ai-usage med filtre", () => {
+  const get = (user: string | null, query: string) =>
+    fetch(`${baseUrl}/api/admin/ai-usage?${query}`, { headers: user ? { cookie: `session=${createSessionToken(user)}` } : {} });
+  const userId = (email: string) => fake.db.rows("users").find((u) => u.email === email)!.id as string;
+
+  beforeEach(() => {
+    const row = (org_id: string, user_id: string | null, model: string, task_type: string, cost_usd: string, created_at: string) => ({
+      org_id, user_id, model, task_type, input_tokens: 100, output_tokens: 10, cache_read_tokens: 0, cache_creation_tokens: 0, cost_usd, key_source: "platform", created_at,
+    });
+    fake.db.seed("ai_usage_logs", [
+      // September (forrige måned i forhold til oktober).
+      row(ORG_A, userId(USER), "claude-haiku-4-5", "chat", "0.040000", "2026-09-20T10:00:00Z"),
+      // Oktober.
+      row(ORG_A, userId(USER), "claude-haiku-4-5", "chat", "0.010000", "2026-10-02T08:00:00Z"),
+      row(ORG_A, userId(USER), "claude-haiku-4-5", "chat", "0.020000", "2026-10-20T09:30:00Z"),
+      row(ORG_A, userId(ORG_ADMIN), "claude-haiku-4-5-20251001", "title_generation", "0.001000", "2026-10-05T12:00:00Z"),
+      row(ORG_A, null, "claude-sonnet-5-5", "email_draft", "0.300000", "2026-10-10T06:00:00Z"),
+      row(ORG_B, null, "claude-haiku-4-5", "classification", "0.005000", "2026-10-11T06:00:00Z"),
+      // November.
+      row(ORG_B, null, "claude-haiku-4-5", "classification", "0.007000", "2026-11-01T06:00:00Z"),
+    ]);
+  });
+
+  it("from/to vælger perioden; en hel måned sammenlignes med måneden før", async () => {
+    const body = await (await get(PLATFORM_ADMIN, "from=2026-10-01&to=2026-10-31")).json();
+    expect(body).toMatchObject({ start: "2026-10-01T00:00:00.000Z", end: "2026-11-01T00:00:00.000Z", months: ["2026-10"] });
+    expect(body.previous).toMatchObject({ start: "2026-09-01T00:00:00.000Z", end: "2026-10-01T00:00:00.000Z", byOrg: [expect.objectContaining({ orgId: ORG_A, costUsd: 0.04, calls: 1 })] });
+    expect(body.monthly).toEqual(
+      expect.arrayContaining([expect.objectContaining({ orgId: ORG_A, costUsd: 0.331, calls: 4 }), expect.objectContaining({ orgId: ORG_B, costUsd: 0.005 })]),
+    );
+    expect(body.monthly).toHaveLength(2);
+  });
+
+  it("en egen periode sammenlignes med en lige så lang periode lige før", async () => {
+    const body = await (await get(PLATFORM_ADMIN, "from=2026-10-10&to=2026-10-20")).json();
+    expect(body.previous).toMatchObject({ start: "2026-09-29T00:00:00.000Z", end: "2026-10-10T00:00:00.000Z" });
+    expect(body.previous.byOrg).toEqual([expect.objectContaining({ orgId: ORG_A, costUsd: 0.011, calls: 2 })]);
+  });
+
+  it("forbrug pr. model, alle brugte modeller og alle måneder med data", async () => {
+    const body = await (await get(PLATFORM_ADMIN, "from=2026-10-01&to=2026-10-31")).json();
+    expect(body.byModel.map((m: { model: string; costUsd: number }) => [m.model, m.costUsd])).toEqual([
+      ["claude-sonnet-5-5", 0.3],
+      ["claude-haiku-4-5", 0.035],
+      ["claude-haiku-4-5-20251001", 0.001],
+    ]);
+    expect(body.availableModels).toEqual(["claude-haiku-4-5", "claude-haiku-4-5-20251001", "claude-sonnet-5-5"]);
+    expect(body.availableMonths).toEqual(["2026-11", "2026-10", "2026-09"]);
+  });
+
+  it("model-filteret gælder alle tal, men dropdownen får stadig alle modeller", async () => {
+    const body = await (await get(PLATFORM_ADMIN, "from=2026-10-01&to=2026-10-31&model=claude-sonnet-5-5")).json();
+    expect(body.monthly).toEqual([expect.objectContaining({ orgId: ORG_A, costUsd: 0.3, calls: 1 })]);
+    expect(body.byModel).toEqual([expect.objectContaining({ model: "claude-sonnet-5-5" })]);
+    expect(body.previous.byOrg).toEqual([]);
+    expect(body.availableModels).toHaveLength(3);
+    expect(body.filters).toEqual({ model: "claude-sonnet-5-5", orgId: null, userId: null });
+  });
+
+  it("forbrug pr. bruger med email, antal kald og sidst aktiv; baggrundsjobs uden bruger; dyreste først", async () => {
+    const body = await (await get(PLATFORM_ADMIN, "from=2026-10-01&to=2026-10-31")).json();
+    const orgA = body.byUser.filter((u: { orgId: string }) => u.orgId === ORG_A);
+    expect(orgA).toEqual([
+      expect.objectContaining({ userId: null, email: null, costUsd: 0.3, calls: 1 }),
+      expect.objectContaining({ userId: userId(USER), email: USER, costUsd: 0.03, calls: 2, totalTokens: 220, lastActiveAt: "2026-10-20T09:30:00Z" }),
+      expect.objectContaining({ userId: userId(ORG_ADMIN), email: ORG_ADMIN, costUsd: 0.001, calls: 1 }),
+    ]);
+  });
+
+  it("orgId og userId filtrerer på én organisation eller bruger", async () => {
+    const byOrg = await (await get(PLATFORM_ADMIN, `from=2026-10-01&to=2026-10-31&orgId=${ORG_B}`)).json();
+    expect(byOrg.monthly).toEqual([expect.objectContaining({ orgId: ORG_B, costUsd: 0.005 })]);
+    const byUser = await (await get(PLATFORM_ADMIN, `from=2026-10-01&to=2026-10-31&userId=${userId(USER)}`)).json();
+    expect(byUser.byUser).toEqual([expect.objectContaining({ email: USER, calls: 2 })]);
+    expect(byUser.previous.byOrg).toEqual([expect.objectContaining({ orgId: ORG_A, costUsd: 0.04 })]);
+  });
+
+  it("months bruges stadig, når from/to ikke er sat", async () => {
+    const res = await get(PLATFORM_ADMIN, "months=3");
+    expect(res.status).toBe(200);
+    expect((await res.json()).months).toHaveLength(3);
+  });
+
+  it("afviser ugyldige filtre", async () => {
+    for (const query of ["from=2026-10-01", "from=2026-10-31&to=2026-10-01", "from=2025-01-01&to=2026-10-31", "from=i-går&to=i-dag", "model=DROP%20TABLE", "orgId=abc", "userId=1"]) {
+      expect((await get(PLATFORM_ADMIN, query)).status, query).toBe(400);
+    }
+  });
+
+  it("filtrene er stadig kun for platform admins", async () => {
+    expect((await get(ORG_ADMIN, `from=2026-10-01&to=2026-10-31&orgId=${ORG_A}`)).status).toBe(403);
+    expect((await get(USER, `from=2026-10-01&to=2026-10-31&userId=${userId(USER)}`)).status).toBe(403);
+  });
+});

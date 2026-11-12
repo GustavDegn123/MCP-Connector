@@ -26,7 +26,10 @@
 body { font-size: 13px; line-height: 1.5; }
 :focus-visible { outline-color: var(--focus-ring); }
 
-.app { display: flex; height: calc(100dvh / var(--page-zoom, 1)); overflow: hidden; }
+/* App-skallen fylder vinduet (common.css: --shell-height); indholdet scroller i #scroller og .module-scroll.
+   overflow: clip i stedet for hidden: hidden gør .app til en scroll-container, og så virker sticky på sidebar og header
+   ikke i Safari. hidden står først som fallback for browsere uden clip (Safari < 16). */
+.app { display: flex; height: var(--shell-height); overflow: hidden; overflow: clip; }
 .workspace { flex: 1; min-width: 0; display: flex; }
 .module { flex: 1; min-width: 0; display: flex; }
 /* Modulskift: det nye modul toner ind (backwards, så der ikke står en transform tilbage efter animationen). */
@@ -44,6 +47,12 @@ main, .artifact-body { scrollbar-width: thin; scrollbar-color: var(--scroll-thum
   display: flex;
   flex-direction: column;
   width: var(--nav-w);
+  /* Står fast i venstre side. Headeren ligger til højre for sidebaren (i arbejdsfladen), ikke over den, så top er 0. */
+  position: -webkit-sticky;
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  height: var(--shell-height);
   overflow: hidden;
   border-right: 1px solid var(--border);
   background: var(--nav-bg);
@@ -331,8 +340,8 @@ main, .artifact-body { scrollbar-width: thin; scrollbar-color: var(--scroll-thum
 
 /* ---------- Kollapset: smal ikon-skinne (desktop) ---------- */
 @media (min-width: 768px) {
-  /* Over arbejdsfladen, så brugermenuen kan folde ud forbi den smalle skinne. */
-  .nav { position: relative; z-index: 45; }
+  /* Over arbejdsfladen, så brugermenuen kan folde ud forbi den smalle skinne (sticky er allerede positioneret). */
+  .nav { z-index: 45; }
   .app.collapsed .nav { overflow: visible; }
   .app.collapsed .nav { width: var(--nav-rail-w); }
   .app.collapsed .nav-head { flex-direction: column; justify-content: center; gap: 6px; height: auto; padding: 14px 0 10px; }

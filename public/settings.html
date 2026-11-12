@@ -594,6 +594,21 @@
             <h1 id="ai-usage-title">AI Usage</h1>
             <p id="ai-usage-hint">Henter…</p>
           </header>
+          <section class="card" aria-label="Filtre">
+            <form class="ai-usage-filters" id="ai-usage-filters" novalidate>
+              <label class="inline-select">Periode
+                <select id="ai-usage-period"></select>
+              </label>
+              <span class="ai-usage-custom" id="ai-usage-custom" hidden>
+                <label class="inline-select">Fra<input type="date" id="ai-usage-from"></label>
+                <label class="inline-select">Til<input type="date" id="ai-usage-to"></label>
+              </span>
+              <label class="inline-select">Model
+                <select id="ai-usage-model"><option value="">Alle modeller</option></select>
+              </label>
+              <button type="button" class="secondary" id="ai-usage-export">Eksporter CSV</button>
+            </form>
+          </section>
           <section class="card">
             <div class="stats" id="ai-usage-stats"></div>
           </section>
@@ -604,10 +619,10 @@
                 <thead>
                   <tr>
                     <th scope="col">Organisation</th>
-                    <th scope="col" class="num">Tokens denne md.</th>
-                    <th scope="col" class="num">DKK denne md.</th>
-                    <th scope="col" class="num">Tokens forrige md.</th>
-                    <th scope="col" class="num">DKK forrige md.</th>
+                    <th scope="col" class="num">Tokens i perioden</th>
+                    <th scope="col" class="num">DKK i perioden</th>
+                    <th scope="col" class="num" id="ai-usage-prev-tokens-head">Tokens forrige periode</th>
+                    <th scope="col" class="num" id="ai-usage-prev-dkk-head">DKK forrige periode</th>
                     <th scope="col" class="num">Ændring</th>
                   </tr>
                 </thead>
@@ -619,6 +634,25 @@
             <h2 id="ai-usage-tasks-title">Per opgavetype</h2>
             <p class="hint" id="ai-usage-tasks-hint"></p>
             <ol class="hbars" id="ai-usage-tasks"></ol>
+            <h3 class="subhead" id="ai-usage-users-title">Per bruger</h3>
+            <div class="table-wrap">
+              <table aria-labelledby="ai-usage-users-title">
+                <thead>
+                  <tr>
+                    <th scope="col">Bruger</th>
+                    <th scope="col" class="num">Tokens</th>
+                    <th scope="col" class="num">DKK</th>
+                    <th scope="col" class="num">AI-kald</th>
+                    <th scope="col">Sidst aktiv</th>
+                  </tr>
+                </thead>
+                <tbody id="ai-usage-users"></tbody>
+              </table>
+            </div>
+          </section>
+          <section class="card" aria-labelledby="ai-usage-models-title">
+            <h2 id="ai-usage-models-title">Forbrug per model</h2>
+            <ol class="hbars" id="ai-usage-models"></ol>
           </section>
           <section class="card" aria-labelledby="ai-usage-daily-title">
             <h2 id="ai-usage-daily-title">Platformens forbrug per dag (DKK)</h2>

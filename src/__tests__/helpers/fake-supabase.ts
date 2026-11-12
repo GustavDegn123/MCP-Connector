@@ -68,6 +68,9 @@ export class FakeDatabase {
       this.rows("distributed_locks")
         .filter((l) => (l.key as string).startsWith(p_prefix) && Date.parse(l.expires_at as string) > Date.now())
         .map((l) => ({ key: l.key, scope: l.scope ?? null })),
+    // supabase/030_ai_usage_filters.sql: måneder (UTC) med AI-forbrug, nyeste først.
+    ai_usage_months: () =>
+      [...new Set(this.rows("ai_usage_logs").map((r) => new Date(r.created_at as string).toISOString().slice(0, 7)))].sort().reverse(),
     take_rate_limit_slot: ({ p_key, p_limit, p_window_ms }) => {
       const calls = this.rows("rate_limit_calls");
       const now = Date.now();

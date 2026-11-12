@@ -5,7 +5,6 @@
 .module-intelligens .approvals-head .button { display: inline-flex; flex: none; align-items: center; gap: 6px; }
 .module-intelligens .approvals-head .button svg { width: 15px; height: 15px; }
 
-.module-intelligens .approvals-tab { text-decoration: none; }
 .intelligens-description { margin: 0 auto 14px; color: var(--muted); font-size: 13.5px; line-height: 1.55; }
 .intelligens-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 12px; }
 .intelligens-toolbar[hidden] { display: none; }

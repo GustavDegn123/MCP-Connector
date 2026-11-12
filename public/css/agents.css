@@ -100,7 +100,6 @@
 .agent-detail-title-text { flex: 1; }
 .agent-detail-actions { display: flex; flex: none; gap: 8px; }
 .agent-detail-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.module-agents a.approvals-tab { text-decoration: none; }
 
 .agent-panel-body { display: grid; gap: 20px; padding: 18px 20px; border: 0.5px solid var(--hairline); border-radius: 12px; background: var(--card); }
 .agent-task-group { display: grid; gap: 8px; }
