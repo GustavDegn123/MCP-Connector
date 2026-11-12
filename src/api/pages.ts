@@ -134,6 +134,13 @@ pagesRouter.get(["/projects", "/projects/:id"], (req, res) => {
   res.redirect(id ? `/chat#projects/${encodeURIComponent(id)}` : "/chat#projects");
 });
 
+// Intelligens (vidensbasen) er et modul i platformen (chat.html#intelligens); /intelligens er en genvej til det, og den gamle
+// Dokumenter-side (/documents) sendes også dertil.
+pagesRouter.get(["/intelligens", "/documents"], (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.redirect("/chat#intelligens");
+});
+
 // Agenter er et modul i platformen (chat.html#agents); /agents og /agents/:slug er genveje til oversigten og én agent.
 pagesRouter.get(["/agents", "/agents/:slug"], (req, res) => {
   res.set("Cache-Control", "no-store");

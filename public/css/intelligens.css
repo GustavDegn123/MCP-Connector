@@ -1,0 +1,87 @@
+/* Intelligens-modulet (intelligens.js): vidensbasen med faner, filtre, tabel og dialogen til at tilføje og rette poster.
+   Bånd og faner fra Godkendelser (approvals.css), tabel, søgefelt, avatar og sortering fra Projekter (projects.css). */
+
+/* Uden luft under fanerne ud over Godkendelsers; knappen Tilføj står til højre for overskriften. */
+.module-intelligens .approvals-head .button { display: inline-flex; flex: none; align-items: center; gap: 6px; }
+.module-intelligens .approvals-head .button svg { width: 15px; height: 15px; }
+
+.module-intelligens .approvals-tab { text-decoration: none; }
+.intelligens-description { margin: 0 auto 14px; color: var(--muted); font-size: 13.5px; line-height: 1.55; }
+.intelligens-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 12px; }
+.intelligens-toolbar[hidden] { display: none; }
+.intelligens-search { flex: 0 1 300px; }
+.intelligens-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.intelligens-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.intelligens-pill {
+  min-height: 30px;
+  padding: 0 12px;
+  border: 0.5px solid var(--hairline-strong);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.intelligens-pill[aria-pressed="true"] { border-color: var(--approvals-ink); background: var(--approvals-ink); color: var(--approvals-ink-contrast); }
+.intelligens-pill:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* Tabellen */
+.intelligens-table td { vertical-align: top; }
+.intelligens-table tbody tr { cursor: pointer; }
+.intelligens-name-cell { display: grid; gap: 3px; min-width: 260px; white-space: normal !important; }
+.intelligens-name { padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 13.5px; font-weight: 600; text-align: left; cursor: pointer; }
+.intelligens-name:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
+.intelligens-desc { color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.intelligens-links { color: var(--faint); font-size: 12px; }
+.intelligens-file { display: inline-flex; align-items: center; gap: 5px; width: fit-content; color: var(--link); font-size: 12px; text-decoration: none; }
+.intelligens-file svg { width: 13px; height: 13px; }
+.intelligens-area { background: var(--hover); color: var(--muted); font-weight: 500; }
+.intelligens-muted { color: var(--faint); }
+.avatar.small { width: 26px; height: 26px; font-size: 10.5px; }
+
+/* Dialogen */
+.intelligens-dialog { width: min(640px, calc(100vw - 32px)); max-height: 90vh; padding: 0; border: 0.5px solid var(--hairline); border-radius: 14px; background: var(--card); color: var(--text); }
+.intelligens-dialog::backdrop { background: rgba(15, 17, 23, 0.4); }
+.intelligens-form { display: grid; gap: 14px; padding: 20px 22px; }
+.intelligens-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.intelligens-dialog-head h2 { margin: 0; font-size: 17px; font-weight: 600; }
+.intelligens-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.intelligens-field, .intelligens-file-field { display: grid; gap: 5px; min-width: 0; }
+.intelligens-field-label { color: var(--text); font-size: 12.5px; font-weight: 500; }
+.intelligens-field-hint { color: var(--faint); font-size: 12px; }
+.intelligens-field input, .intelligens-field select, .intelligens-field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 0.5px solid var(--hairline-strong);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+}
+.intelligens-field textarea { resize: vertical; line-height: 1.5; }
+.intelligens-field :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.intelligens-links-field { display: grid; gap: 6px; margin: 0; padding: 10px 12px; border: 0.5px solid var(--hairline); border-radius: 8px; }
+.intelligens-links-field[hidden] { display: none; }
+.intelligens-check { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.intelligens-file-field .intelligens-field-hint { display: flex; align-items: center; gap: 4px; }
+.intelligens-file-field .intelligens-field-hint svg { width: 13px; height: 13px; }
+.intelligens-file-remove { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
+.intelligens-status { margin: 0; color: var(--danger-text); font-size: 12.5px; }
+.intelligens-status[hidden] { display: none; }
+.intelligens-dialog-foot { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
+.intelligens-spacer { flex: 1; }
+
+@media (hover: hover) {
+  .intelligens-pill:not([aria-pressed="true"]):hover { border-color: var(--approvals-ink); color: var(--text); }
+}
+
+@media (max-width: 768px) {
+  .intelligens-search { flex-basis: 100%; }
+  .intelligens-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .intelligens-name-cell { min-width: 200px; }
+}

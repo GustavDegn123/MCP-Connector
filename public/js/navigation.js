@@ -12,7 +12,7 @@ const MODULES = {
   integrations: { label: "Integrationer", init: (section) => initIntegrations(section) },
   reports: { label: "Rapporter", init: (section) => initReports(section) },
   presentations: { label: "Præsentationer", init: (section) => initPresentations(section) },
-  documents: { label: "Dokumenter", init: (section) => initDocuments(section) },
+  intelligens: { label: "Intelligens", init: (section) => initIntelligens(section) },
 };
 const DEFAULT_MODULE = "chat";
 
@@ -26,8 +26,8 @@ const platformNav = (() => {
   const rendered = new Set([DEFAULT_MODULE]); // chatten ligger allerede i siden
   let current = null;
 
-  // Gamle adresser: Agenter-siden (#actions) er erstattet af Godkendelser.
-  const ALIASES = { actions: "approvals" };
+  // Gamle adresser: Agenter-siden (#actions) er erstattet af Godkendelser, og Dokumenter (#documents) af Intelligens.
+  const ALIASES = { actions: "approvals", documents: "intelligens" };
 
   // #reports/<id> hører til modulet "reports"; resten af hashen håndterer modulet selv.
   function moduleFromHash() {

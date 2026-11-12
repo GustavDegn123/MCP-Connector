@@ -26,6 +26,7 @@ import { pagesRouter } from "./api/pages.js";
 import { presentationsRouter } from "./api/presentations.js";
 import { projectsRouter } from "./api/projects.js";
 import { projectsPageRouter } from "./api/projects-page.js";
+import { intelligenceRouter } from "./api/intelligence.js";
 import { quotesRouter } from "./api/quotes.js";
 import { searchRouter } from "./api/search.js";
 import { settingsRouter } from "./api/settings.js";
@@ -92,6 +93,7 @@ app.use(quotesRouter);
 app.use(projectsRouter);
 app.use(projectsPageRouter);
 app.use(documentsRouter);
+app.use(intelligenceRouter);
 app.use(mcpRouter);
 
 // Automatisk sync af eksterne systemer (jobs/scheduler.ts); kun i produktion, eller lokalt med ENABLE_SYNC=true.
