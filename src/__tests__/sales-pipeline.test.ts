@@ -307,6 +307,20 @@ describe("kundesvar i salgsagentens kørsel", () => {
     expect(await scanAllInboxes()).toMatchObject({ answers_drafted: 0 });
   });
 
+  it("en registreret accept, hvis mail er sat tilbage til ventende, får en tak som udkast uden ny registrering", async () => {
+    const { quoteId } = seedQuote({ status: "accepteret" });
+    const [item] = fake.db.seed("inbox_items", [
+      { org_id: ORG_A, outlook_message_id: "gammel-accept", classification: "quote_response", from_name: "Peter Hansen", from_email: "peter@hansenbyg.dk", subject: "Re: Tilbud", body_preview: "Vi siger ja tak.", parsed_data: { response_type: "accepted", confidence: 0.95, summary: "Ja", lost_reason: null }, quote_id: quoteId, processed: false },
+    ]);
+    fake.db.seed("agent_actions", [{ org_id: ORG_A, mailbox_user: MAILBOX, inbox_item_id: item!.id, action_type: "status_update", status: "approved", related_ids: { quote_id: quoteId }, draft_content: { to: "peter@hansenbyg.dk", subject: "Tilbud accepteret", body: "…" } }]);
+
+    expect(await scanAllInboxes()).toMatchObject({ quotes_accepted: 0, answers_drafted: 1 });
+    const [action] = await pending("reply_to_question");
+    expect(action).toMatchObject({ inboxItemId: item!.id, draft: { responseType: "accepted" } });
+    expect(action!.draft.decision).toBeUndefined();
+    expect(fake.prompts.at(-1)).toContain("takker for accepten");
+  });
+
   it("afviser brugeren svar-udkastet, er kundesvaret håndteret", async () => {
     seedQuote();
     fake.classification = '{"classification": "quote_response", "confidence": 0.9, "reason": "Svar"}';

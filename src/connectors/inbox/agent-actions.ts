@@ -175,6 +175,8 @@ export function approvalSummary(view: AgentActionView): string {
     case "reply_to_question":
       if (mail.decision === "accepted") return `${customer} ser ud til at acceptere tilbuddet. Agenten har skrevet en tak; når du godkender, sendes svaret, og accepten registreres.`;
       if (mail.decision === "rejected") return `${customer} ser ud til at afvise tilbuddet. Agenten har skrevet et svar; når du godkender, sendes det, og afslaget registreres.`;
+      if (mail.responseType === "accepted") return `${customer} har accepteret tilbuddet, og accepten er registreret. Agenten har skrevet en tak.`;
+      if (mail.responseType === "rejected") return `${customer} har afvist tilbuddet, og afslaget er registreret. Agenten har skrevet et svar.`;
       if (mail.responseType === "negotiation") return `${customer} vil forhandle om tilbuddet. Agenten har skrevet et svar.`;
       if (mail.responseType === "question") return `${customer} har et spørgsmål til tilbuddet. Agenten har skrevet et svar.`;
       if (mail.responseType === "unclear") return `Det er ikke tydeligt, hvad ${customer} svarer. Agenten har skrevet et svar, der beder kunden bekræfte.`;

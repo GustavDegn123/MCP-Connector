@@ -135,13 +135,16 @@ Skriv et kort, venligt og naturligt dansk svar til ${contactPerson}. Besvar det,
   return { quoteStatus: null, action };
 }
 
-// Kundesvar fra tidligere kørsler, som agenten aldrig har lavet noget til (fx fra før den kunne svare på alle svartyper, eller
-// fordi svar var slået fra dengang): ubehandlede kundesvar uden nogen agent-handling. Et svar, hvis udkast brugeren har afvist,
-// tages ikke igen.
+// Kundesvar fra tidligere kørsler, som agenten aldrig har skrevet et svar til (fx fra før den kunne svare på alle svartyper, fordi
+// svar var slået fra dengang, eller fordi mailen er sat tilbage til "ventende" efter en registreret accept). Kun et svar-udkast
+// (reply_to_question, uanset status) tæller som besvaret; en statusopdatering betyder ikke, at kunden har fået svar. Et svar,
+// hvis udkast brugeren har afvist, tages ikke igen.
 export async function unansweredQuoteResponses(orgId: string, exclude: Set<string>): Promise<InboxItem[]> {
   const items = (await getUnprocessedItems(orgId, "quote_response")).filter((item) => !exclude.has(item.id));
-  const handled = new Set((await listAgentActionsForInboxItems(orgId, items.map((i) => i.id))).map((a) => a.inboxItemId));
-  return items.filter((item) => !handled.has(item.id));
+  const answered = new Set(
+    (await listAgentActionsForInboxItems(orgId, items.map((i) => i.id))).filter((a) => a.actionType === "reply_to_question").map((a) => a.inboxItemId),
+  );
+  return items.filter((item) => !answered.has(item.id));
 }
 
 // Registrerer kundens accept eller afslag: tilbuddet (og sagen) får ny status, en accepteret sag oprettes i sagssystemet, mailen
