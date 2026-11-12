@@ -86,7 +86,7 @@ export function allocateLines(total: number, items: LeadAssessment["line_items"]
 const validEmail = (value: string | null | undefined) => (value && z.email().safeParse(value.trim()).success ? value.trim() : null);
 
 export async function assessLead(email: EmailInput, lead: ParsedLead | null, rules: PricingRule[], companyName: string, ctx: AgentContext): Promise<LeadAssessment> {
-  return assessmentSchema.parse(await askForJson(assessmentPrompt(email, lead, rules, companyName), 1500, ctx));
+  return assessmentSchema.parse(await askForJson("quote_generation", assessmentPrompt(email, lead, rules, companyName), 1500, ctx));
 }
 
 export async function processLead(item: InboxItem, email: EmailInput, ctx: AgentContext): Promise<LeadOutcome> {

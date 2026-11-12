@@ -57,7 +57,7 @@ import { ARTIFACT_TOOLS, artifactToolResult, savePresentationArtifact, type Arti
 import { type Artifact } from "../db/artifacts.js";
 import type { ToolContext } from "../tools/types.js";
 import { enabledPersonalConnectors } from "../db/users.js";
-import { aiForOrg, createServiceContext, isConnected, withConnection } from "../services/index.js";
+import { aiForTask, createServiceContext, isConnected, modelFor, withConnection } from "../services/index.js";
 import { errorMessage, logWarning, warnOnFailure } from "../lib/log.js";
 
 
@@ -543,17 +543,19 @@ interface ChatSettings {
   // Anthropic-tooldefinitioner (fra de samme zod-schemas som MCP-serveren) for de connectors, brugerens org har slået til.
   tools: Anthropic.Tool[];
   model: string;
+  // Modellens faste parametre (services/model-config.ts).
+  params: Partial<Anthropic.MessageCreateParamsNonStreaming>;
   maxTokens: number;
   orgPrompt: string;
   orgId: string | null;
 }
 
-// Orgens AI-instruktioner og Claude-klient (nøgle og model fra AI-konfigurationen, med fallback til platformens: services/ai.ts).
-// Brugere uden org bruger platformens defaults.
+// Orgens AI-instruktioner og Claude-klient: nøglen fra AI-konfigurationen (ellers platformens), modellen fra platformens
+// opgave-mapping (services/model-config.ts: "chat"). Brugere uden org bruger platformens nøgle.
 export async function chatSettings(user: User): Promise<ChatSettings> {
   const tools = getAnthropicToolDefinitions(enabledPersonalConnectors(user));
-  const [prompt, ai] = await Promise.all([user.orgId ? getSystemPrompt(user.orgId) : "", aiForOrg(user.orgId)]);
-  return { client: ai.client, tools, model: ai.model, maxTokens: ai.maxTokens ?? MAX_TOKENS, orgPrompt: prompt.trim(), orgId: user.orgId ?? null };
+  const [prompt, ai] = await Promise.all([user.orgId ? getSystemPrompt(user.orgId) : "", aiForTask(user.orgId, "chat")]);
+  return { client: ai.client, tools, model: ai.model, params: ai.params, maxTokens: ai.maxTokens ?? MAX_TOKENS, orgPrompt: prompt.trim(), orgId: user.orgId ?? null };
 }
 
 export async function runTool(ctx: ToolContext, orgId: string | null, block: { id: string; name: string; input: unknown }): Promise<Anthropic.ToolResultBlockParam> {
@@ -666,7 +668,7 @@ export async function streamConversation(
   ctx: ToolContext,
   messages: Anthropic.MessageParam[],
   signal: AbortSignal,
-  { client, tools, model, maxTokens, orgPrompt, orgId }: ChatSettings,
+  { client, tools, model, params, maxTokens, orgPrompt, orgId }: ChatSettings,
   systemSuffix = "",
   artifacts?: ArtifactSink,
 ): Promise<void> {
@@ -682,7 +684,7 @@ export async function streamConversation(
       { type: "text", text: currentTimeContext() + systemSuffix },
     ];
     const stream = client.messages.stream(
-      { model, max_tokens: maxTokens, system, tools, messages, cache_control: { type: "ephemeral" } },
+      { ...params, model, max_tokens: maxTokens, system, tools, messages, cache_control: { type: "ephemeral" } },
       { signal },
     );
     stream.on("text", (text) => send({ type: "text_delta", text }));
@@ -851,14 +853,13 @@ export function isPaused(turn: TurnRecord): boolean {
 
 // --- Auto-genereret samtaletitel ---
 
-const TITLE_MODEL = "claude-haiku-4-5-20251001";
-
-// Kort dansk titel fra første udveksling. Bruger platformens key (intern overhead, ikke orgens). null ved fejl.
+// Kort dansk titel fra første udveksling. Bruger bevidst platformens nøgle (intern overhead, ikke orgens) og opgavens
+// Haiku-model fra services/model-config.ts. null ved fejl.
 export async function generateTitle(userMessage: string, assistantText: string): Promise<string | null> {
   try {
     const response = await anthropic().messages.create(
       {
-        model: TITLE_MODEL,
+        model: modelFor("title_generation"),
         max_tokens: 20,
         messages: [
           {

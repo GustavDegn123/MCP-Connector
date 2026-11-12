@@ -410,7 +410,7 @@
         <section class="section" id="section-api" aria-labelledby="api-title" hidden>
           <header class="section-head">
             <h1 id="api-title">API &amp; integrationer</h1>
-            <p>AI-model, Anthropic API-nøgle, forbindelsen til Claude og hvilke connectors brugerne må bruge.</p>
+            <p>Anthropic API-nøgle, forbindelsen til Claude og hvilke connectors brugerne må bruge.</p>
           </header>
           <p class="empty-state" data-needs-org>Vælg en organisation øverst til højre.</p>
           <div data-org-content>
@@ -440,14 +440,7 @@
                   </div>
                   <small class="muted">Nøglen vises aldrig i fuld længde.</small>
                 </div>
-                <label class="field">Model
-                  <select name="model">
-                    <option value="">Platformens standard</option>
-                    <option value="claude-haiku-4-5-20251001">Haiku 4.5 (billigst)</option>
-                    <option value="claude-sonnet-5">Sonnet 5 (balanceret)</option>
-                    <option value="claude-opus-5-5">Opus 5.5 (kraftigst)</option>
-                  </select>
-                </label>
+                <p class="hint">Platformen vælger modellen til hver opgave. Uden egen API-nøgle kører kun Haiku-opgaver (chat, titler og klassificering af mails); salgsagentens udtræk, tilbud og mailudkast bruger Sonnet og kræver organisationens egen nøgle.</p>
                 <label class="field">Maks. tokens<input name="maxTokens" type="number" min="1024" max="8192" step="1" placeholder="4096"></label>
                 <div class="actions" data-platform-only hidden><button type="submit" class="secondary">Gem</button></div>
               </form>

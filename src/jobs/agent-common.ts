@@ -1,6 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { logUsage } from "../db/usage.js";
-import { aiForOrg } from "../services/index.js";
+import { aiForTask, type AiTask } from "../services/index.js";
 
 // Fælles for salgsagentens trin (jobs/inbox-scan.ts, process-lead.ts, sales-pipeline.ts): Claude-kaldet, der svarer med JSON,
 // og konteksten til forbrugsloggen.
@@ -34,11 +34,13 @@ const REPLY_PREFIX = /^\s*(re|sv|aw|vs|antw)\s*:/i;
 export const isReply = (subject: string | null) => REPLY_PREFIX.test(subject ?? "");
 
 // Sender prompten og returnerer det JSON-objekt, svaret indeholder (Claude kan pakke det i tekst eller en kodeblok).
-export async function askForJson(prompt: string, maxTokens: number, ctx: AgentContext): Promise<unknown> {
-  // Organisationens egen Anthropic-nøgle og model, hvis den har sat dem; ellers platformens (fallback i services/ai.ts).
-  const { client, model } = await aiForOrg(ctx.orgId);
+// task afgør modellen (services/model-config.ts). Kaster OrgKeyRequiredError uden at kalde Claude, hvis opgaven kræver
+// organisationens egen nøgle.
+export async function askForJson(task: AiTask, prompt: string, maxTokens: number, ctx: AgentContext): Promise<unknown> {
+  // Organisationens egen Anthropic-nøgle, hvis den har en; ellers platformens (kun Haiku-opgaver: services/ai.ts).
+  const { client, model, params } = await aiForTask(ctx.orgId, task);
   const response = await client.messages.create(
-    { model, max_tokens: maxTokens, messages: [{ role: "user", content: prompt }] },
+    { ...params, model, max_tokens: maxTokens, messages: [{ role: "user", content: prompt }] },
     { timeout: 30_000 },
   );
   void logUsage(ctx.userId, ctx.orgId, USAGE_ENTITY, response.model, response.usage.input_tokens, response.usage.output_tokens);

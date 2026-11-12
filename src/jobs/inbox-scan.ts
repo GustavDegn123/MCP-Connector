@@ -158,11 +158,11 @@ Svar med præcis ét JSON-objekt. Gæt ikke på data der ikke fremgår af mailen
 }
 
 export async function classifyEmail(email: EmailInput, ctx: AgentContext): Promise<Classification> {
-  return classificationSchema.parse(await askForJson(classificationPrompt(email), 200, ctx));
+  return classificationSchema.parse(await askForJson("classification", classificationPrompt(email), 200, ctx));
 }
 
 export async function parseLead(email: EmailInput, ctx: AgentContext): Promise<ParsedLead> {
-  return leadSchema.parse(await askForJson(parsingPrompt(email), 1000, ctx));
+  return leadSchema.parse(await askForJson("inbox_scan", parsingPrompt(email), 1000, ctx));
 }
 
 function responsePrompt(email: EmailInput, quote: QuoteMailContext): string {
@@ -183,7 +183,7 @@ Svar med JSON:
 }
 
 export async function classifyQuoteResponse(email: EmailInput, quote: QuoteMailContext, ctx: AgentContext): Promise<QuoteResponse> {
-  return quoteResponseSchema.parse(await askForJson(responsePrompt(email, quote), 300, ctx));
+  return quoteResponseSchema.parse(await askForJson("classification", responsePrompt(email, quote), 300, ctx));
 }
 
 // --- Trin 1: scanning ---

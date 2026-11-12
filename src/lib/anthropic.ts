@@ -10,3 +10,8 @@ export function anthropic(): Anthropic {
   client ??= new Anthropic({ apiKey });
   return client;
 }
+
+// En organisations egen nøgle (organizations.ai_config.apiKey). Ny klient pr. opslag; services/ai.ts cacher den et minut.
+export function anthropicForKey(apiKey: string): Anthropic {
+  return new Anthropic({ apiKey });
+}

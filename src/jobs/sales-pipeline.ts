@@ -35,7 +35,7 @@ const validEmail = (value: string | null | undefined) => (value && z.email().saf
 const signature = (companyName: string) => `Slut med "Med venlig hilsen" og ${companyName} på hver sin linje. Ingen emnelinje, ingen pladsholdere i firkantede parenteser, ingen markdown.`;
 
 async function writeMail(prompt: string, ctx: AgentContext): Promise<string> {
-  return mailSchema.parse(await askForJson(`${prompt}\n\nSvar med præcis ét JSON-objekt: {"body": "mailens tekst"}`, 1200, ctx)).body;
+  return mailSchema.parse(await askForJson("email_draft", `${prompt}\n\nSvar med præcis ét JSON-objekt: {"body": "mailens tekst"}`, 1200, ctx)).body;
 }
 
 // Det, Claude får at vide om tilbuddet: kunden, linjerne, totalen og den oprindelige henvendelse.

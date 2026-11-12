@@ -158,18 +158,18 @@ export async function setTheme(orgId: string, theme: unknown): Promise<Organizat
 
 // Per-organisation AI-opsætning. Alle felter er valgfrie; manglende felter falder tilbage til platformens defaults.
 // tier er kun til visning i admin: "hosted" = vi ejer keyen, "byo" = kunden ejer keyen.
-export const AI_MODELS = ["claude-haiku-4-5-20251001", "claude-sonnet-5", "claude-opus-5-5"] as const;
+// Modellen er ikke en del af konfigurationen: platformen vælger den pr. opgavetype (services/model-config.ts).
 export const AI_TIERS = ["hosted", "byo"] as const;
 export const MIN_AI_MAX_TOKENS = 1024;
 export const MAX_AI_MAX_TOKENS = 8192;
 
 export interface AiConfig {
   apiKey?: string;
-  model?: (typeof AI_MODELS)[number];
   maxTokens?: number;
   tier?: (typeof AI_TIERS)[number];
 }
 
+// "model" accepteres kun tom (ældre klienter sender model: null) og ignoreres.
 const AI_CONFIG_FIELDS = new Set(["apiKey", "model", "maxTokens", "tier"]);
 
 // null eller tom streng fjerner et felt; udeladte felter (undefined) beholder den gemte værdi.
@@ -189,11 +189,7 @@ export function validateAiConfig(config: unknown): AiConfigUpdate {
     else if (typeof apiKey !== "string" || !/^sk-ant-[\w-]{10,250}$/.test(apiKey.trim())) throw new Error('apiKey skal være en Anthropic API key ("sk-ant-...").');
     else cleaned.apiKey = apiKey.trim();
   }
-  if (model !== undefined) {
-    if (cleared(model)) cleaned.model = null;
-    else if (!AI_MODELS.includes(model as AiConfig["model"] & string)) throw new Error(`model skal være en af: ${AI_MODELS.join(", ")}.`);
-    else cleaned.model = model as AiConfig["model"];
-  }
+  if (model !== undefined && !cleared(model)) throw new Error("Modellen vælges af platformen ud fra opgaven og kan ikke sættes pr. organisation.");
   if (maxTokens !== undefined) {
     if (cleared(maxTokens)) cleaned.maxTokens = null;
     else if (!Number.isInteger(maxTokens) || (maxTokens as number) < MIN_AI_MAX_TOKENS || (maxTokens as number) > MAX_AI_MAX_TOKENS) {
@@ -213,7 +209,6 @@ function readStoredAiConfig(raw: unknown): AiConfig {
   if (!isPlainObject(raw)) return {};
   const config: AiConfig = {};
   if (typeof raw.apiKey === "string" && raw.apiKey) config.apiKey = raw.apiKey;
-  if (AI_MODELS.includes(raw.model as AiConfig["model"] & string)) config.model = raw.model as AiConfig["model"];
   if (Number.isInteger(raw.maxTokens) && (raw.maxTokens as number) >= MIN_AI_MAX_TOKENS && (raw.maxTokens as number) <= MAX_AI_MAX_TOKENS) config.maxTokens = raw.maxTokens as number;
   if (AI_TIERS.includes(raw.tier as AiConfig["tier"] & string)) config.tier = raw.tier as AiConfig["tier"];
   return config;

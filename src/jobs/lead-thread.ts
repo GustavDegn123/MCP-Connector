@@ -168,7 +168,7 @@ Svar med præcis ét JSON-objekt:
 
 export async function assessThreadReply(email: EmailInput, thread: LeadThread, ctx: AgentContext): Promise<ReplyAssessment> {
   const [rules, sender] = await Promise.all([listPricingRules(ctx.orgId), quoteSender(ctx.orgId)]);
-  return replyAssessmentSchema.parse(await askForJson(replyPrompt(email, thread, rules, sender.companyName), 2000, ctx));
+  return replyAssessmentSchema.parse(await askForJson("quote_generation", replyPrompt(email, thread, rules, sender.companyName), 2000, ctx));
 }
 
 // --- Næste skridt i tråden ---

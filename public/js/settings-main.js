@@ -185,7 +185,7 @@ $("org-context-select").addEventListener("change", (event) => {
   for (const node of document.querySelectorAll("[data-platform-only]")) node.hidden = !isPlatformAdmin();
   if (!isPlatformAdmin()) {
     for (const field of $("ai-config").elements) field.disabled = true;
-    $("ai-config-hint").textContent = "Administreres af platformen. Kontakt os for at ændre model eller API-nøgle.";
+    $("ai-config-hint").textContent = "Administreres af platformen. Kontakt os for at ændre API-nøglen.";
     $("shared-hint").textContent = "Delte forbindelser administreres af platformen. Kontakt os for ændringer.";
   }
 

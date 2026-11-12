@@ -215,7 +215,6 @@ function fillAiConfig(config) {
   for (const radio of f.tier) radio.checked = radio.value === config.tier;
   $("ai-key-status").textContent = config.apiKey || "Ikke sat";
   f.apiKey.value = "";
-  f.model.value = config.model || "";
   f.maxTokens.value = config.maxTokens || DEFAULT_MAX_TOKENS;
 }
 
@@ -273,7 +272,7 @@ $("ai-config").addEventListener("submit", (event) => {
   const f = event.target.elements;
   const maxTokens = Number(f.maxTokens.value || DEFAULT_MAX_TOKENS);
   if (!Number.isInteger(maxTokens) || maxTokens < 1024 || maxTokens > 8192) return notify("Maks. tokens skal være et heltal mellem 1024 og 8192.");
-  const body = { tier: f.tier.value || null, model: f.model.value || null, maxTokens };
+  const body = { tier: f.tier.value || null, maxTokens };
   // En indtastet key gemmes også med "Gem"; et tomt felt rører ikke den gemte key.
   const apiKey = f.apiKey.value.trim();
   if (apiKey) body.apiKey = apiKey;

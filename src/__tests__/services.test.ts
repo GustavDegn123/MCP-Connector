@@ -19,9 +19,9 @@ vi.mock("../connectors/microsoft/auth.js", async (importOriginal) => ({
   refreshTokenIfNeeded: async (userId: string) => `graph-token:${userId}`,
 }));
 
-vi.mock("../lib/anthropic.js", () => ({ anthropic: () => fake.platformClient }));
+vi.mock("../lib/anthropic.js", () => ({ anthropic: () => fake.platformClient, anthropicForKey: (apiKey: string) => ({ orgKey: apiKey }) }));
 
-const { aiForOrg, ConnectorBlockedError, DEFAULT_MODEL, defineConnectorTool, isConnected, recordAudit, runTool, withConnection, waitForRateLimitSlot } = await import(
+const { aiForTask, AI_TASKS, ConnectorBlockedError, defineConnectorTool, MODELS, OrgKeyRequiredError, isConnected, recordAudit, runTool, withConnection, waitForRateLimitSlot } = await import(
   "../services/index.js"
 );
 const { setAiConfig } = await import("../db/organizations.js");
@@ -113,26 +113,47 @@ describe("recordAudit", () => {
   });
 });
 
-describe("aiForOrg", () => {
-  it("bruger organisationens egen nøgle og model, når den er sat", async () => {
-    await setAiConfig(ORG_OUTLOOK, { apiKey: "sk-ant-api03-organisationsnoegle", model: "claude-opus-5-5" });
-    // Nøglen ligger krypteret i databasen.
+describe("aiForTask (model pr. opgavetype)", () => {
+  it("vælger modellen ud fra opgaven, ikke organisationen", async () => {
+    await setAiConfig(ORG_OUTLOOK, { apiKey: "sk-ant-api03-organisationsnoegle" });
+    expect(await aiForTask(ORG_OUTLOOK, "classification")).toMatchObject({ model: MODELS.haiku, keySource: "org" });
+    expect(await aiForTask(ORG_OUTLOOK, "title_generation")).toMatchObject({ model: "claude-haiku-4-5" });
+    expect(await aiForTask(ORG_OUTLOOK, "email_draft")).toMatchObject({ model: MODELS.sonnet, keySource: "org" });
+    expect(MODELS.sonnet).toBe("claude-sonnet-5-5");
+  });
+
+  it("bruger organisationens egen nøgle (krypteret i databasen) til både Haiku- og Sonnet-opgaver", async () => {
+    await setAiConfig(ORG_OUTLOOK, { apiKey: "sk-ant-api03-organisationsnoegle" });
     expect(JSON.stringify(fake.db.rows("organizations")[0]!.ai_config)).not.toContain("organisationsnoegle");
-    const ai = await aiForOrg(ORG_OUTLOOK);
-    expect(ai).toMatchObject({ keySource: "org", model: "claude-opus-5-5" });
-    expect(ai.client).not.toBe(fake.platformClient);
-    expect(ai.client.apiKey).toBe("sk-ant-api03-organisationsnoegle");
+    expect((await aiForTask(ORG_OUTLOOK, "quote_generation")).client).toEqual({ orgKey: "sk-ant-api03-organisationsnoegle" });
+    expect((await aiForTask(ORG_OUTLOOK, "chat")).client).toEqual({ orgKey: "sk-ant-api03-organisationsnoegle" });
   });
 
-  it("falder tilbage til platformens nøgle uden org-nøgle, men bruger stadig orgens model", async () => {
-    await setAiConfig(ORG_NO_OUTLOOK, { model: "claude-sonnet-5" });
-    expect(await aiForOrg(ORG_NO_OUTLOOK)).toMatchObject({ keySource: "platform", model: "claude-sonnet-5", client: fake.platformClient });
+  it("Sonnet slår thinking fra (between_tools), Haiku sender ingen ekstra parametre", async () => {
+    await setAiConfig(ORG_OUTLOOK, { apiKey: "sk-ant-api03-organisationsnoegle" });
+    expect((await aiForTask(ORG_OUTLOOK, "inbox_scan")).params).toEqual({ thinking: { type: "between_tools" } });
+    expect((await aiForTask(ORG_OUTLOOK, "classification")).params).toEqual({});
   });
 
-  it("bruger platformens standard uden organisation eller uden konfiguration", async () => {
-    expect(await aiForOrg(null)).toMatchObject({ keySource: "platform", model: DEFAULT_MODEL, client: fake.platformClient });
-    expect(await aiForOrg("00000000-0000-4000-8000-0000000000ff")).toMatchObject({ keySource: "platform", model: DEFAULT_MODEL });
-    expect(DEFAULT_MODEL).toBe("claude-haiku-4-5-20251001");
+  it("uden egen nøgle: platformens nøgle til Haiku-opgaver, og Sonnet-opgaver afvises uden kald", async () => {
+    expect(await aiForTask(ORG_NO_OUTLOOK, "classification")).toMatchObject({ keySource: "platform", model: MODELS.haiku, client: fake.platformClient });
+    expect(await aiForTask(null, "chat")).toMatchObject({ keySource: "platform", model: MODELS.haiku });
+    for (const task of ["inbox_scan", "quote_generation", "email_draft", "complex_analysis"] as const) {
+      await expect(aiForTask(ORG_NO_OUTLOOK, task)).rejects.toBeInstanceOf(OrgKeyRequiredError);
+      await expect(aiForTask(null, task)).rejects.toBeInstanceOf(OrgKeyRequiredError);
+    }
+  });
+
+  it("alle opgavetyper er Haiku eller Sonnet", () => {
+    expect(new Set(Object.values(AI_TASKS))).toEqual(new Set(["haiku", "sonnet"]));
+  });
+
+  it("organisationer kan ikke sætte en model; en gammel gemt model ignoreres", async () => {
+    await expect(setAiConfig(ORG_OUTLOOK, { model: "claude-opus-5-5" })).rejects.toThrow(/vælges af platformen/);
+    // Ældre klienter sender model: null; det accepteres og ignoreres.
+    expect(await setAiConfig(ORG_OUTLOOK, { model: null, maxTokens: 2048 })).toEqual({ maxTokens: 2048 });
+    fake.db.rows("organizations")[1]!.ai_config = { model: "claude-opus-5-5" };
+    expect(await aiForTask(ORG_NO_OUTLOOK, "chat")).toMatchObject({ model: MODELS.haiku, keySource: "platform" });
   });
 });
 

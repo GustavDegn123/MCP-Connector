@@ -76,7 +76,12 @@ const client = vi.hoisted(() => ({
     },
   },
 }));
-vi.mock("../lib/anthropic.js", () => ({ anthropic: () => client }));
+vi.mock("../lib/anthropic.js", () => ({ anthropic: () => client, anthropicForKey: () => client }));
+// Organisationen har sin egen Anthropic-nøgle, så agentens Sonnet-opgaver må køre (services/ai.ts); politikken testes i services.test.ts.
+vi.mock("../db/organizations.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../db/organizations.js")>()),
+  getAiConfig: async () => ({ apiKey: "sk-ant-test-organisationens-noegle" }),
+}));
 
 const { scanAllInboxes } = await import("../jobs/inbox-scan.js");
 const { allocateLines } = await import("../jobs/process-lead.js");
