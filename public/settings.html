@@ -588,6 +588,45 @@
           </section>
         </section>
 
+        <!-- ===== AI Usage (kun platform admin; API'et kræver også platform admin) ===== -->
+        <section class="section" id="section-ai-usage" aria-labelledby="ai-usage-title" hidden>
+          <header class="section-head">
+            <h1 id="ai-usage-title">AI Usage</h1>
+            <p id="ai-usage-hint">Henter…</p>
+          </header>
+          <section class="card">
+            <div class="stats" id="ai-usage-stats"></div>
+          </section>
+          <section class="card flush" aria-labelledby="ai-usage-orgs-title">
+            <h2 class="card-title-pad" id="ai-usage-orgs-title">Forbrug per organisation</h2>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Organisation</th>
+                    <th scope="col" class="num">Tokens denne md.</th>
+                    <th scope="col" class="num">DKK denne md.</th>
+                    <th scope="col" class="num">Tokens forrige md.</th>
+                    <th scope="col" class="num">DKK forrige md.</th>
+                    <th scope="col" class="num">Ændring</th>
+                  </tr>
+                </thead>
+                <tbody id="ai-usage-orgs"></tbody>
+              </table>
+            </div>
+          </section>
+          <section class="card" aria-labelledby="ai-usage-tasks-title" id="ai-usage-drilldown" hidden>
+            <h2 id="ai-usage-tasks-title">Per opgavetype</h2>
+            <p class="hint" id="ai-usage-tasks-hint"></p>
+            <ol class="hbars" id="ai-usage-tasks"></ol>
+          </section>
+          <section class="card" aria-labelledby="ai-usage-daily-title">
+            <h2 id="ai-usage-daily-title">Platformens forbrug per dag (DKK)</h2>
+            <div class="bars" id="ai-usage-bars" role="list" aria-labelledby="ai-usage-daily-title"></div>
+            <div class="bars-axis" id="ai-usage-axis"></div>
+          </section>
+        </section>
+
         <!-- ===== Platform-statistik (platform admin) ===== -->
         <section class="section" id="section-platform-stats" aria-labelledby="platform-stats-title" hidden>
           <header class="section-head">

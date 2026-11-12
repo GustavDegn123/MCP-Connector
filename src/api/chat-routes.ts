@@ -155,7 +155,7 @@ chatRoutesRouter.post("/api/chat", requireSession, async (req, res) => {
       // Kun mens titlen stadig er den midlertidige: en AI-titel eller en manuel omdøbning
       // overskrives ikke, fx når første besked regenereres eller redigeres.
       if (conversation.title !== titleFromMessages(history) && conversation.title !== DEFAULT_TITLE) return;
-      const title = await generateTitle(userMessages[0].content, turn.text.trim());
+      const title = await generateTitle(userMessages[0].content, turn.text.trim(), { userEmail: user.email, orgId: user.orgId });
       if (!title) return;
       const renamed = await renameConversation(conversation.id, userId, title).catch((err) => {
         console.error("Kunne ikke gemme samtaletitel:", err);

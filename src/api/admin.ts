@@ -6,6 +6,7 @@ import { createMagicLink } from "../auth/magic-link.js";
 import { requireAdmin, requirePlatformAdmin } from "../auth/session.js";
 import { addOrgConnector, createOrganization, getAiConfig, getSystemPrompt, setAiConfig, validateAiConfig, type AiConfig, getTheme, MAX_SYSTEM_PROMPT_CHARS, PERSONAL_CONNECTORS, setEnabledPersonalConnectors, setSystemPrompt, setTheme, getOrgConnector, getOrgConnectors, getOrganization, getOrganizationBySlug, listOrganizations, removeOrgConnector, updateOrganization } from "../db/organizations.js";
 import { currentMonthRange, getOrgUsage, getOrgUsageSummary, getPlatformUsageSummary } from "../db/usage.js";
+import { getAiUsageReport, listOrganizationNames } from "../db/ai-usage.js";
 import { deleteOrgFavicon, deleteOrgLogo, isLogoMimeType, logoContentMatches, MAX_LOGO_BYTES, uploadOrgFavicon, uploadOrgLogo } from "../db/logos.js";
 import { testConnectionConfig } from "../connectors/sql/connection.js";
 import { activateUser, createUser, deactivateUser, getConnectorStatus, getUserByEmail, getUserById, getUsersByOrg, listUsers, updateUserRole, type User } from "../db/users.js";
@@ -188,6 +189,21 @@ adminRouter.get("/api/admin/usage/summary", requirePlatformAdmin, async (_req, r
         organizations: summary.organizations.map((org) => ({ ...org, name: org.orgId ? (names.get(org.orgId) ?? "Ukendt organisation") : "Uden organisation" })),
       },
     });
+  } catch (err) { next(err); }
+});
+
+// --- AI Usage (kun platform admin) ---
+// Præcis token-tracking pr. Anthropic-kald (ai_usage_logs) for alle organisationer: pr. org og måned, pr. org, opgavetype og
+// måned, og pr. org og dag. requirePlatformAdmin, ikke kun requireAdmin: org admins må ikke se andre organisationers forbrug
+// eller platformens omkostninger (testet i ai-usage.test.ts).
+const aiUsageQuerySchema = z.object({ months: z.coerce.number().int().min(1).max(12).default(2) });
+
+adminRouter.get("/api/admin/ai-usage", requirePlatformAdmin, async (req, res, next) => {
+  try {
+    const query = aiUsageQuerySchema.safeParse(req.query);
+    if (!query.success) return void res.status(400).json({ error: "months skal være et heltal mellem 1 og 12." });
+    const [report, organizations] = await Promise.all([getAiUsageReport(query.data.months), listOrganizationNames()]);
+    res.json({ ...report, organizations });
   } catch (err) { next(err); }
 });
 

@@ -53,3 +53,32 @@ const MODEL_PARAMS: Record<ModelTier, Partial<Anthropic.MessageCreateParamsNonSt
 export function modelParamsFor(task: AiTask): Partial<Anthropic.MessageCreateParamsNonStreaming> {
   return MODEL_PARAMS[tierFor(task)];
 }
+
+// --- Priser (USD pr. million tokens, Anthropics listepriser) til services/usage-tracking.ts ---
+
+export const MODEL_PRICES: Record<string, { input: number; output: number }> = {
+  "claude-haiku-4-5": { input: 1, output: 5 },
+  "claude-sonnet-5-5": { input: 2, output: 10 },
+  "claude-opus-5-5": { input: 4, output: 20 },
+};
+
+// Prompt-cachen afregnes i forhold til input-prisen: læsning 0,1×, skrivning (5 minutters cache) 1,25×.
+const CACHE_READ_FACTOR = 0.1;
+const CACHE_WRITE_FACTOR = 1.25;
+
+export interface TokenCounts {
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheCreationTokens: number;
+}
+
+// Pris for ét kald, eller null for en model uden kendt pris. Svarets model-ID kan være et dateret snapshot
+// (fx "claude-haiku-4-5-20251001"), så prisen findes på præfiks.
+export function costUsd(model: string, tokens: TokenCounts): number | null {
+  const price = Object.entries(MODEL_PRICES).find(([id]) => model === id || model.startsWith(`${id}-`))?.[1];
+  if (!price) return null;
+  const input =
+    tokens.inputTokens + tokens.cacheReadTokens * CACHE_READ_FACTOR + tokens.cacheCreationTokens * CACHE_WRITE_FACTOR;
+  return Math.round(((input * price.input + tokens.outputTokens * price.output) / 1_000_000) * 1e6) / 1e6;
+}

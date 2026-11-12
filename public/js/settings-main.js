@@ -4,6 +4,7 @@ import { loadAppearance, loadSubscription } from "./settings-profile.js";
 import { loadAgentLimits, loadCompany, loadLanguage, loadMembers, loadRoles, loadSecurity, showMembers } from "./settings-org.js";
 import { loadApi, loadOrganization } from "./settings-branding.js";
 import { loadPlatformStats, loadUsage } from "./settings-usage.js";
+import { loadAiUsage } from "./settings-ai-usage.js";
 import { loadAllUsers, loadOrganizations, loadOrgUsers } from "./settings-users.js";
 import { $, api, el, isAdmin, isPlatformAdmin, notify, state } from "./settings-common.js";
 import { connectionResult, loadConnections, refreshMe } from "./settings-connections.js";
@@ -35,6 +36,8 @@ const SECTIONS = {
   "all-orgs": { role: "platform", load: loadOrganizations },
   "all-users": { role: "platform", load: loadAllUsers },
   "platform-stats": { role: "platform", load: loadPlatformStats },
+  // Token-tracking pr. AI-kald for alle organisationer (kun platform admin; GET /api/admin/ai-usage kræver det også).
+  "ai-usage": { role: "platform", load: loadAiUsage },
 };
 
 const TABS = [
@@ -47,6 +50,7 @@ const TABS = [
   { key: "abonnement", label: "Abonnement", sections: ["plan", "subscription", "usage", "support"] },
   { key: "forbindelser", label: "Forbindelser og AI", sections: ["connections", "api"] },
   { key: "platform", label: "Platform", sections: ["all-orgs", "all-users", "platform-stats"] },
+  { key: "ai-usage", label: "AI Usage", sections: ["ai-usage"] },
 ];
 // Gamle adresser (fra den tidligere venstremenu) peger på deres fane.
 const ALIASES = {

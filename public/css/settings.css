@@ -377,6 +377,15 @@ td select { width: auto; height: 32px; padding: 0 8px; font-size: 12.5px; }
 }
 .bar:hover .tip, .bar:focus-visible .tip { opacity: 1; }
 .bars-axis { display: flex; justify-content: space-between; margin-top: 4px; color: var(--faint); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+/* Vandrette søjler (AI Usage: forbrug per opgavetype) */
+.hbars { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.hbars li { display: grid; grid-template-columns: minmax(110px, 160px) 1fr auto; align-items: center; gap: 12px; font-size: 13px; }
+.hbars code { font-family: var(--mono); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hbars .track { height: 10px; border-radius: 5px; background: var(--hover); overflow: hidden; }
+.hbars .track i { display: block; height: 100%; border-radius: 5px; background: var(--accent); }
+.hbars .num { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.selectable { cursor: pointer; }
+tr.selectable:hover, tr.selectable[aria-selected="true"] { background: var(--hover); }
 .usage-tools { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .usage-tools li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px; border-radius: 8px; background: var(--hover); font-size: 13px; }
 .usage-tools code { font-family: var(--mono); font-size: 12.5px; }

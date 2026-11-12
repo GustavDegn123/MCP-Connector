@@ -57,7 +57,7 @@ import { ARTIFACT_TOOLS, artifactToolResult, savePresentationArtifact, type Arti
 import { type Artifact } from "../db/artifacts.js";
 import type { ToolContext } from "../tools/types.js";
 import { enabledPersonalConnectors } from "../db/users.js";
-import { aiForTask, createServiceContext, isConnected, modelFor, withConnection } from "../services/index.js";
+import { aiForTask, createServiceContext, isConnected, logAiUsage, modelFor, withConnection } from "../services/index.js";
 import { errorMessage, logWarning, warnOnFailure } from "../lib/log.js";
 
 
@@ -545,6 +545,8 @@ interface ChatSettings {
   model: string;
   // Modellens faste parametre (services/model-config.ts).
   params: Partial<Anthropic.MessageCreateParamsNonStreaming>;
+  // Til token-trackingen: organisationens egen nøgle eller platformens.
+  keySource: "org" | "platform";
   maxTokens: number;
   orgPrompt: string;
   orgId: string | null;
@@ -555,7 +557,7 @@ interface ChatSettings {
 export async function chatSettings(user: User): Promise<ChatSettings> {
   const tools = getAnthropicToolDefinitions(enabledPersonalConnectors(user));
   const [prompt, ai] = await Promise.all([user.orgId ? getSystemPrompt(user.orgId) : "", aiForTask(user.orgId, "chat")]);
-  return { client: ai.client, tools, model: ai.model, params: ai.params, maxTokens: ai.maxTokens ?? MAX_TOKENS, orgPrompt: prompt.trim(), orgId: user.orgId ?? null };
+  return { client: ai.client, tools, model: ai.model, params: ai.params, keySource: ai.keySource, maxTokens: ai.maxTokens ?? MAX_TOKENS, orgPrompt: prompt.trim(), orgId: user.orgId ?? null };
 }
 
 export async function runTool(ctx: ToolContext, orgId: string | null, block: { id: string; name: string; input: unknown }): Promise<Anthropic.ToolResultBlockParam> {
@@ -668,7 +670,7 @@ export async function streamConversation(
   ctx: ToolContext,
   messages: Anthropic.MessageParam[],
   signal: AbortSignal,
-  { client, tools, model, params, maxTokens, orgPrompt, orgId }: ChatSettings,
+  { client, tools, model, params, keySource, maxTokens, orgPrompt, orgId }: ChatSettings,
   systemSuffix = "",
   artifacts?: ArtifactSink,
 ): Promise<void> {
@@ -683,12 +685,15 @@ export async function streamConversation(
       { type: "text", text: orgPrompt ? `${orgPrompt}\n\n${base}` : base, cache_control: { type: "ephemeral" } },
       { type: "text", text: currentTimeContext() + systemSuffix },
     ];
+    const started = Date.now();
     const stream = client.messages.stream(
       { ...params, model, max_tokens: maxTokens, system, tools, messages, cache_control: { type: "ephemeral" } },
       { signal },
     );
     stream.on("text", (text) => send({ type: "text_delta", text }));
     const response = await stream.finalMessage();
+    // Token-tracking (ai_usage_logs): hver runde i tool-loopet er ét kald. Kaster aldrig.
+    void logAiUsage({ orgId, userEmail: ctx.userId, task: "chat", keySource, response, durationMs: Date.now() - started });
     const { usage } = response;
     void logUsage(
       ctx.userId,
@@ -855,8 +860,9 @@ export function isPaused(turn: TurnRecord): boolean {
 
 // Kort dansk titel fra første udveksling. Bruger bevidst platformens nøgle (intern overhead, ikke orgens) og opgavens
 // Haiku-model fra services/model-config.ts. null ved fejl.
-export async function generateTitle(userMessage: string, assistantText: string): Promise<string | null> {
+export async function generateTitle(userMessage: string, assistantText: string, who: { userEmail: string; orgId: string | null }): Promise<string | null> {
   try {
+    const started = Date.now();
     const response = await anthropic().messages.create(
       {
         model: modelFor("title_generation"),
@@ -870,6 +876,7 @@ export async function generateTitle(userMessage: string, assistantText: string):
       },
       { timeout: 10_000, maxRetries: 0 },
     );
+    void logAiUsage({ orgId: who.orgId, userEmail: who.userEmail, task: "title_generation", keySource: "platform", response, durationMs: Date.now() - started });
     const text = response.content.find((b): b is Anthropic.TextBlock => b.type === "text")?.text ?? "";
     const title = text.split("\n")[0].replace(/^(titel:\s*)/i, "").replace(/[*_#"'“”„«»]/g, "").replace(/[.:]+$/, "").trim();
     return title ? title.slice(0, 60) : null;

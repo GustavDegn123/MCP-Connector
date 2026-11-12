@@ -1,6 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { logUsage } from "../db/usage.js";
-import { aiForTask, type AiTask } from "../services/index.js";
+import { aiForTask, type AiTask, logAiUsage } from "../services/index.js";
 
 // Fælles for salgsagentens trin (jobs/inbox-scan.ts, process-lead.ts, sales-pipeline.ts): Claude-kaldet, der svarer med JSON,
 // og konteksten til forbrugsloggen.
@@ -38,11 +38,14 @@ export const isReply = (subject: string | null) => REPLY_PREFIX.test(subject ?? 
 // organisationens egen nøgle.
 export async function askForJson(task: AiTask, prompt: string, maxTokens: number, ctx: AgentContext): Promise<unknown> {
   // Organisationens egen Anthropic-nøgle, hvis den har en; ellers platformens (kun Haiku-opgaver: services/ai.ts).
-  const { client, model, params } = await aiForTask(ctx.orgId, task);
+  const { client, model, params, keySource } = await aiForTask(ctx.orgId, task);
+  const started = Date.now();
   const response = await client.messages.create(
     { ...params, model, max_tokens: maxTokens, messages: [{ role: "user", content: prompt }] },
     { timeout: 30_000 },
   );
+  // Token-tracking (ai_usage_logs): et baggrundsjob, så ingen bruger. Kaster aldrig.
+  void logAiUsage({ orgId: ctx.orgId, userEmail: null, task, keySource, response, durationMs: Date.now() - started });
   void logUsage(ctx.userId, ctx.orgId, USAGE_ENTITY, response.model, response.usage.input_tokens, response.usage.output_tokens);
   const text = response.content.find((b): b is Anthropic.TextBlock => b.type === "text")?.text ?? "";
   const json = text.match(/\{[\s\S]*\}/)?.[0];
