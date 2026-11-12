@@ -48,6 +48,7 @@ const client = vi.hoisted(() => ({
       if (prompt.includes("En kunde har svaret på et tilbud. Klassificér svaret")) text = fake.responseReply;
       else if (prompt.includes("Kunden har ikke svaret på vores tilbud")) text = '{"body": "Kære Peter,\\n\\nJeg vil lige høre, om I har haft tid til at kigge på tilbuddet.\\n\\nMed venlig hilsen\\nTømrerfirmaet A"}';
       else if (prompt.includes("En kunde har svaret på vores tilbud")) text = '{"body": "Kære Peter,\\n\\nGod idé. Vi bruger Velux.\\n\\nMed venlig hilsen\\nTømrerfirmaet A"}';
+      else if (prompt.includes("En kunde har svaret på en mail fra os")) text = '{"body": "Kære Mette,\\n\\nTak for din mail. Vi vender tilbage.\\n\\nMed venlig hilsen\\nTømrerfirmaet A"}';
       else if (prompt.includes("En kunde har ikke betalt en faktura")) text = '{"body": "Kære Hansen Byg,\\n\\nVi har endnu ikke modtaget betaling.\\n\\nMed venlig hilsen\\nTømrerfirmaet A"}';
       return { model: "fake", usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: "text", text }] };
     },
@@ -242,6 +243,80 @@ describe("kundesvar i salgsagentens kørsel", () => {
     expect((await getProject(ORG_A, projectId))?.status).toBe("accepteret");
     expect(await listAgentActions(ORG_A)).toMatchObject([{ actionType: "status_update", status: "approved" }]);
     expect(await pending()).toHaveLength(0);
+  });
+
+  it("en accept, agenten ikke er sikker på, får et svar-udkast; godkendelsen sender svaret og registrerer accepten", async () => {
+    const { quoteId, projectId } = seedQuote();
+    fake.classification = '{"classification": "quote_response", "confidence": 0.9, "reason": "Svar"}';
+    fake.responseReply = '{"response_type": "accepted", "confidence": 0.6, "summary": "Lyder som et ja", "lost_reason": null}';
+    fake.messages.set(MAILBOX, [reply("r3", "Det lyder fint, vi tager den.")]);
+
+    expect(await scanAllInboxes()).toMatchObject({ quotes_accepted: 0, answers_drafted: 1, pending_actions: 1 });
+    expect((await getFollowupState(ORG_A, quoteId))?.status).toBe("sendt");
+    const [action] = await pending("reply_to_question");
+    expect(action).toMatchObject({ relatedIds: { quote_id: quoteId }, draft: { to: "peter@hansenbyg.dk", responseType: "accepted", decision: "accepted" } });
+    expect(fake.prompts.at(-1)).toContain("ser ud til at acceptere det");
+
+    const result = await approveAgentAction(APPROVER, ORG_A, action!.id);
+    expect(result).toMatchObject({ quoteStatus: "accepteret" });
+    expect(fake.sent).toHaveLength(1);
+    expect((await getFollowupState(ORG_A, quoteId))?.status).toBe("accepteret");
+    expect((await getProject(ORG_A, projectId))?.status).toBe("accepteret");
+    expect(fake.db.rows("inbox_items")[0]?.processed).toBe(true);
+  });
+
+  it("uklare svar og svar uden et tilbud at koble til får også et svar-udkast, uden afgørelse", async () => {
+    seedQuote();
+    fake.classification = '{"classification": "quote_response", "confidence": 0.9, "reason": "Svar"}';
+    fake.responseReply = '{"response_type": "unclear", "confidence": 0.5, "summary": "Uklart", "lost_reason": null}';
+    const stranger = { ...reply("r5", "Hvornår kommer I?"), fromEmail: "mette@example.dk", fromName: "Mette" } as ReceivedMessage;
+    fake.messages.set(MAILBOX, [reply("r4", "Hmm, lad os se."), stranger]);
+
+    expect(await scanAllInboxes()).toMatchObject({ quote_responses: 2, answers_drafted: 2 });
+    const drafts = await pending("reply_to_question");
+    const unclear = drafts.find((a) => a.draft.to === "peter@hansenbyg.dk");
+    const unlinked = drafts.find((a) => a.draft.to === "mette@example.dk");
+    expect(unclear?.draft).toMatchObject({ responseType: "unclear" });
+    expect(unclear?.draft.decision).toBeUndefined();
+    expect(unlinked?.relatedIds).toEqual({ lead_id: expect.any(String) });
+    expect(unlinked?.draft.body).toContain("Vi vender tilbage");
+  });
+
+  it("med svar slået fra skrives intet udkast til et spørgsmål", async () => {
+    fake.db.rows("organizations")[0]!.agent_settings = { tasks: { replies: false } };
+    seedQuote();
+    fake.classification = '{"classification": "quote_response", "confidence": 0.9, "reason": "Svar"}';
+    fake.responseReply = '{"response_type": "question", "confidence": 0.9, "summary": "Spørgsmål", "lost_reason": null}';
+    fake.messages.set(MAILBOX, [reply("r6", "Kan I komme i uge 3?")]);
+    expect(await scanAllInboxes()).toMatchObject({ quote_responses: 1, answers_drafted: 0 });
+    expect(await pending()).toHaveLength(0);
+  });
+
+  it("tager kundesvar fra tidligere kørsler, som agenten aldrig har behandlet, men ikke dem, hvis udkast er afvist", async () => {
+    const { quoteId } = seedQuote();
+    const [untouched, rejected] = fake.db.seed("inbox_items", [
+      { org_id: ORG_A, outlook_message_id: "gammel-1", classification: "quote_response", from_name: "Peter Hansen", from_email: "peter@hansenbyg.dk", subject: "Re: Tilbud", body_preview: "Vi siger ja.", parsed_data: { response_type: "accepted", confidence: 0.7, summary: "Ja", lost_reason: null }, quote_id: quoteId, processed: false },
+      { org_id: ORG_A, outlook_message_id: "gammel-2", classification: "quote_response", from_name: "Peter Hansen", from_email: "peter@hansenbyg.dk", subject: "Re: Tilbud", body_preview: "Spørgsmål", quote_id: quoteId, processed: false },
+    ]);
+    fake.db.seed("agent_actions", [{ org_id: ORG_A, mailbox_user: MAILBOX, inbox_item_id: rejected!.id, action_type: "reply_to_question", status: "rejected", related_ids: {}, draft_content: { to: "peter@hansenbyg.dk", subject: "Re", body: "…" } }]);
+
+    expect(await scanAllInboxes()).toMatchObject({ answers_drafted: 1 });
+    const [action] = await pending("reply_to_question");
+    expect(action).toMatchObject({ inboxItemId: untouched!.id, draft: { decision: "accepted" } });
+    // Næste kørsel laver ikke et udkast mere.
+    expect(await scanAllInboxes()).toMatchObject({ answers_drafted: 0 });
+  });
+
+  it("afviser brugeren svar-udkastet, er kundesvaret håndteret", async () => {
+    seedQuote();
+    fake.classification = '{"classification": "quote_response", "confidence": 0.9, "reason": "Svar"}';
+    fake.responseReply = '{"response_type": "question", "confidence": 0.9, "summary": "Spørgsmål", "lost_reason": null}';
+    fake.messages.set(MAILBOX, [reply("r7", "Kan I også male vinduerne?")]);
+    await scanAllInboxes();
+    const [action] = await pending("reply_to_question");
+    await rejectAgentActionById(APPROVER, ORG_A, action!.id, null);
+    expect(fake.db.rows("inbox_items")[0]?.processed).toBe(true);
+    expect(fake.sent).toHaveLength(0);
   });
 });
 

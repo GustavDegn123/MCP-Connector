@@ -1,17 +1,31 @@
-// Agent-oversigten på chattens startskærm: hilsen, tællere, kort med ventende opgaver og forslag (GET /api/agents/overview).
-// Vises kun i en tom samtale. Knapperne sender en almindelig chat-besked. Mails fra kunder er upålidelig tekst: den bygges som
-// DOM-tekst, aldrig som HTML, og det, der kommer med i en besked, er én kort linje.
+// Chattens startskærm (kontrolcentret): hilsen med status og "Kræver opmærksomhed" grupperet efter type (Kundesvar,
+// Henvendelser, Økonomi, Projekter, Tilbud) ud fra GET /api/agents/overview, og en kort række forslag. Vises kun i en tom
+// samtale. Siden viser, hvad der venter; man handler på de rigtige sider, så hvert punkt linker dertil (Godkendelser for mails
+// og tilbud, Overblik for økonomi, projektet for projekter). Mails fra kunder er upålidelig tekst: den bygges som DOM-tekst,
+// aldrig som HTML, og det, der kommer med i en besked, er én kort linje.
 
 import { send } from "./chat-core.js";
 import { $, messagesEl, state } from "./chat-state.js";
 
 // Skift af fane eller modul henter først igen efter så længe, så hurtige skift frem og tilbage ikke giver unødige kald.
 const REFRESH_INTERVAL_MS = 30_000;
-const MAX_SUGGESTIONS = 5;
+const MAX_SUGGESTIONS = 4;
 const MIN_SUGGESTIONS = 3;
 const NAME_MAX_LENGTH = 80;
+const PREVIEW_MAX_LENGTH = 160;
 
 const RESPONSE_LABELS = { accepted: "Accept", rejected: "Afslag", question: "Spørgsmål", negotiation: "Forhandling", unclear: "Uklart svar" };
+const PHASE_NAMES = { ordre: "Ordre", udforelse: "Udførelse", aflevering: "Aflevering", garantiperiode: "Garantiperiode" };
+
+// Hvor man handler på punkterne.
+const LINKS = {
+  mail: "#approvals/mail",
+  quotes: "#approvals/quote",
+  economy: "#overview",
+  salesSettings: "#agents/sales/settings",
+  projects: "#projects",
+  project: (id) => `#projects/${encodeURIComponent(id)}`,
+};
 
 // Seneste oversigt huskes i fanen pr. bruger, så startskærmen er klar med det samme og bare opdateres i baggrunden.
 const CACHE_KEY = document.documentElement.dataset.themeKey ? `agent-overview:${document.documentElement.dataset.themeKey}` : null;
@@ -42,7 +56,10 @@ let controller = null;
 const amountFormat = new Intl.NumberFormat("da-DK", { maximumFractionDigits: 0 });
 const kroner = (amount) => `${amountFormat.format(amount)} kr.`;
 const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
-const oneLine = (text) => String(text ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, NAME_MAX_LENGTH);
+const oneLine = (text, max = NAME_MAX_LENGTH) => String(text ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+const capitalize = (text) => (text ? text.charAt(0).toUpperCase() + text.slice(1) : text);
+const dateFormat = new Intl.DateTimeFormat("da-DK", { day: "numeric", month: "short" });
+const shortDate = (value) => dateFormat.format(new Date(`${value.slice(0, 10)}T12:00:00`)).replace(".", "");
 
 export function greeting(hour = new Date().getHours()) {
   if (hour >= 5 && hour < 12) return "God morgen";
@@ -60,7 +77,7 @@ function firstName(me) {
 function el(tag, className, ...children) {
   const node = document.createElement(tag);
   if (className) node.className = className;
-  node.append(...children.filter((child) => child !== null && child !== undefined));
+  node.append(...children.filter((child) => child !== null && child !== undefined && child !== ""));
   return node;
 }
 
@@ -71,34 +88,10 @@ function icon(name) {
   return node;
 }
 
-function actionButton(label, prompt, className = "quick-action primary") {
-  const button = el("button", className, label);
-  button.type = "button";
-  // En fil, der ligger klar i feltet, hører ikke til knappens besked.
-  button.addEventListener("click", () => send(prompt, { attach: false }));
-  return button;
-}
-
-// Navnet identificerer rækken i beskeden; har to rækker samme navn, skilles de ad med detail.
-function identify(items, nameOf, detailOf) {
-  const seen = new Map();
-  for (const item of items) seen.set(nameOf(item), (seen.get(nameOf(item)) ?? 0) + 1);
-  return (item) => {
-    const name = nameOf(item);
-    const detail = detailOf(item);
-    return seen.get(name) > 1 && detail ? `${name} (${detail})` : name;
-  };
-}
-
-function row(title, meta, amount, button, dismiss = null) {
-  return el(
-    "li",
-    "overview-row",
-    el("div", "overview-row-text", el("strong", null, title), meta ? el("span", null, meta) : null),
-    amount === null || amount === undefined ? null : el("span", "overview-amount", kroner(amount)),
-    button,
-    dismiss,
-  );
+function link(label, href, className = "attention-cta") {
+  const node = el("a", className, label);
+  node.href = href;
+  return node;
 }
 
 // Afviser en mail fra indbakken (spam, et lead der ikke skal være en sag, et besvaret kundesvar): den markeres som håndteret
@@ -117,7 +110,7 @@ function dismissButton(id, what) {
         body: JSON.stringify({ processed: true }),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      button.closest(".overview-row")?.remove();
+      button.closest(".attention-row")?.remove();
     } catch (err) {
       console.warn("Mailen kunne ikke afvises:", err);
       button.disabled = false;
@@ -128,116 +121,198 @@ function dismissButton(id, what) {
   return button;
 }
 
-function section(kind, iconName, title, data, rows, morePrompt) {
-  if (!data.count) return null;
-  const hidden = data.count - data.items.length;
+// ---------- Kræver opmærksomhed ----------
+
+// Én række: titel (fed), beskrivelse, evt. et uddrag, beløb, en CTA til siden, hvor man handler, og evt. afvis.
+function row({ title, meta, preview, tag, amount, cta, dismiss, tone }) {
+  const text = el("div", "attention-row-text", el("div", "attention-row-title", el("strong", null, title), tag ? el("span", "attention-tag", tag) : null), meta ? el("span", "attention-row-meta", meta) : null, preview ? el("span", "attention-row-preview", preview) : null);
+  return el("li", `attention-row${tone ? ` tone-${tone}` : ""}`, text, typeof amount === "number" ? el("span", "attention-amount", kroner(amount)) : null, cta, dismiss);
+}
+
+// Et gruppekort: ikon, titel og antal i hovedet; rækkerne under; "Se alle" til siden, når der er flere end vist.
+function groupCard(kind, iconName, title, count, rows, more) {
+  const head = el("header", "attention-group-head", el("span", "attention-group-icon", icon(iconName)), el("h3", null, title), el("span", "attention-count", String(count)));
+  const hidden = count - rows.length;
+  if (hidden > 0 && more) head.append(link(`Se alle ${count}`, more, "attention-more"));
+  return el("section", `attention-group ${kind}`, head, el("ul", "attention-rows", ...rows));
+}
+
+// Kundesvar: salgsagenten skriver et svar-udkast til hvert svar, den ikke selv afgør. Ligger udkastet klar, fører "Se svar" til
+// Godkendelser; ellers kommer det ved næste kørsel, medmindre svar på kundesvar er slået fra i agentens indstillinger.
+function responseCta(r, repliesEnabled) {
+  if (r.has_draft) return link("Se svar", LINKS.mail);
+  if (repliesEnabled === false) return link("Indstillinger", LINKS.salesSettings);
+  return null;
+}
+
+function responseNote(r, repliesEnabled) {
+  if (r.has_draft) return null;
+  return repliesEnabled === false ? "Agenten svarer ikke: svar på kundesvar er slået fra" : "Agenten skriver et svar ved næste kørsel";
+}
+
+function responsesGroup({ customer_responses: responses }) {
+  if (!responses.count) return null;
+  const rows = responses.items.map((r) => {
+    const name = oneLine(r.from_name) || "Ukendt afsender";
+    const note = responseNote(r, responses.replies_enabled);
+    return row({
+      title: name,
+      tag: RESPONSE_LABELS[r.response_type],
+      meta: [oneLine(r.subject), note].filter(Boolean).join(" · "),
+      preview: r.preview ? oneLine(r.preview, PREVIEW_MAX_LENGTH) : null,
+      cta: responseCta(r, responses.replies_enabled),
+      dismiss: dismissButton(r.id, `kundesvaret fra ${name}`),
+    });
+  });
+  return groupCard("kind-responses", "message-circle", "Kundesvar", responses.count, rows, LINKS.mail);
+}
+
+function inquiriesGroup({ inquiries }) {
+  if (!inquiries.count) return null;
+  const rows = inquiries.items.map((i) => {
+    const name = oneLine(i.from_name) || "Ukendt afsender";
+    return row({
+      title: name,
+      meta: [capitalize(oneLine(i.project_type)), oneLine(i.subject)].filter(Boolean).join(" · "),
+      cta: link("Se i Godkendelser", LINKS.mail),
+      dismiss: dismissButton(i.id, `henvendelsen fra ${name}`),
+    });
+  });
+  return groupCard("kind-inquiries", "mail", "Henvendelser", inquiries.count, rows, LINKS.mail);
+}
+
+// Økonomi som advarselskort med farvet venstrekant og ikon.
+function warningCard(tone, iconName, title, amount, note) {
   return el(
-    "section",
-    `overview-card ${kind}`,
-    el("h2", null, icon(iconName), `${title} (${data.count})`),
-    el("ul", null, ...rows),
-    hidden > 0 ? actionButton(`Vis ${hidden} mere`, morePrompt, "overview-more") : null,
+    "li",
+    `attention-warning tone-${tone}`,
+    el("span", "attention-warning-icon", icon(iconName)),
+    el("div", "attention-row-text", el("strong", null, title), note ? el("span", "attention-row-meta", note) : null),
+    amount > 0 ? el("span", "attention-amount", kroner(amount)) : null,
+    link("Se detaljer", LINKS.economy),
   );
 }
 
-function inquiriesSection({ inquiries }) {
-  const nameOf = (i) => oneLine(i.from_name) || "ukendt afsender";
-  const label = identify(inquiries.items, nameOf, (i) => oneLine(i.subject));
-  const rows = inquiries.items.map((i) => {
-    const type = oneLine(i.project_type);
-    const meta = [type.charAt(0).toUpperCase() + type.slice(1), oneLine(i.subject)].filter(Boolean).join(" · ");
-    return row(nameOf(i), meta, null, actionButton("Opret projekt", `Opret projekt fra henvendelsen fra ${label(i)}`), dismissButton(i.id, `henvendelsen fra ${nameOf(i)}`));
-  });
-  return section("kind-inquiries", "mail", "Henvendelser", inquiries, rows, "Vis alle nye henvendelser");
+function economyGroup({ overdue_invoices: overdue, unbilled_work: unbilled }) {
+  const cards = [];
+  if (overdue.count) cards.push(warningCard("danger", "triangle-alert", plural(overdue.count, "forfalden faktura", "forfaldne fakturaer"), overdue.total_amount, "Inkl. moms"));
+  if (unbilled.count) cards.push(warningCard("warning", "receipt", plural(unbilled.count, "projekt med ufaktureret arbejde", "projekter med ufaktureret arbejde"), unbilled.total_amount, "Tilbudsbeløb ekskl. moms"));
+  if (!cards.length) return null;
+  return el("section", "attention-group attention-economy", el("header", "attention-group-head plain", el("h3", null, "Økonomi")), el("ul", "attention-warnings", ...cards));
 }
 
-function draftsSection({ quotes_draft: drafts }) {
-  const nameOf = (q) => oneLine(q.customer_name) || "kunden";
-  const label = identify(drafts.items, nameOf, (q) => oneLine(q.project_type));
-  const rows = drafts.items.map((q) => row(oneLine(q.customer_name) || "Ukendt kunde", oneLine(q.project_type), q.total, actionButton("Send tilbud", `Send tilbuddet til ${label(q)}`)));
-  return section("kind-quotes", "file-text", "Tilbud klar til afsendelse", drafts, rows, "Vis alle tilbud, der er klar til afsendelse");
+function issueText(issue) {
+  if (issue.kind === "budget") return `Budget overskredet med ${kroner(issue.amount)}`;
+  if (issue.kind === "deadline") return `Deadline ${shortDate(issue.date)} er overskredet med ${plural(issue.days, "dag", "dage")}`;
+  return "Ingen dokumenter på projektet";
 }
 
-function followupsSection({ followups_needed: followups }) {
-  const nameOf = (q) => oneLine(q.customer_name) || "kunden";
-  const label = identify(followups.items, nameOf, (q) => oneLine(q.project_type));
-  const rows = followups.items.map((q) => {
-    const meta = [oneLine(q.project_type), q.days_since_sent === null ? "" : `${plural(q.days_since_sent, "dag", "dage")} siden afsendelse`, q.followup_count ? plural(q.followup_count, "opfølgning", "opfølgninger") : ""]
-      .filter(Boolean)
-      .join(" · ");
-    return row(nameOf(q), meta, q.total, actionButton("Følg op", `Følg op på tilbuddet til ${label(q)}`));
-  });
-  return section("kind-followups", "clock", "Opfølgning", followups, rows, "Hvilke tilbud mangler opfølgning?");
+function projectsGroup({ projects_attention: projects }) {
+  if (!projects?.count) return null;
+  const rows = projects.items.map((p) =>
+    row({
+      title: oneLine(p.title) || "Uden titel",
+      tag: PHASE_NAMES[p.phase],
+      meta: [oneLine(p.customer_name), p.issues.map(issueText).join(" · ")].filter(Boolean).join(" · "),
+      tone: p.severity,
+      cta: link("Åbn projekt", LINKS.project(p.id)),
+    }),
+  );
+  return groupCard("kind-projects", "clipboard-list", "Projekter", projects.count, rows, LINKS.projects);
 }
 
-function responsesSection({ customer_responses: responses }) {
-  const nameOf = (r) => oneLine(r.from_name) || "ukendt afsender";
-  const label = identify(responses.items, nameOf, (r) => oneLine(r.subject));
-  const rows = responses.items.map((r) => {
-    const meta = [RESPONSE_LABELS[r.response_type], oneLine(r.subject)].filter(Boolean).join(" · ");
-    return row(nameOf(r), meta, null, actionButton("Se svar", `Vis kundesvaret fra ${label(r)}`), dismissButton(r.id, `kundesvaret fra ${nameOf(r)}`));
-  });
-  return section("kind-responses", "message-circle", "Kundesvar", responses, rows, "Hvilke kundesvar venter på mig?");
+function quotesGroup({ quotes_draft: drafts, followups_needed: followups }) {
+  const count = drafts.count + followups.count;
+  if (!count) return null;
+  const rows = [
+    ...drafts.items.map((q) =>
+      row({ title: oneLine(q.customer_name) || "Ukendt kunde", tag: "Venter på godkendelse", meta: capitalize(oneLine(q.project_type)), amount: q.total, cta: link("Se tilbud", LINKS.quotes) }),
+    ),
+    ...followups.items.map((q) =>
+      row({
+        title: oneLine(q.customer_name) || "Ukendt kunde",
+        tag: "Mangler svar",
+        meta: [capitalize(oneLine(q.project_type)), q.days_since_sent === null ? "" : `Sendt for ${plural(q.days_since_sent, "dag", "dage")} siden`, q.followup_count ? plural(q.followup_count, "opfølgning", "opfølgninger") : ""].filter(Boolean).join(" · "),
+        amount: q.total,
+        cta: link("Se opfølgning", LINKS.quotes),
+      }),
+    ),
+  ];
+  return groupCard("kind-quotes", "file-text", "Tilbud", count, rows, LINKS.quotes);
 }
 
-function financeRows({ overdue_invoices: overdue, unbilled_work: unbilled }) {
-  const rows = [];
-  if (overdue.count) rows.push(actionButton([plural(overdue.count, "forfalden faktura", "forfaldne fakturaer"), kroner(overdue.total_amount)].join(" · "), "Hvilke fakturaer er forfaldne?", "overview-finance overdue"));
-  if (unbilled.count) {
-    const parts = [plural(unbilled.count, "projekt med ufaktureret arbejde", "projekter med ufaktureret arbejde")];
-    if (unbilled.total_amount > 0) parts.push(kroner(unbilled.total_amount));
-    rows.push(actionButton(parts.join(" · "), "Hvad mangler jeg at fakturere?", "overview-finance unbilled"));
-  }
-  return rows.length ? el("div", "overview-finances", ...rows) : null;
+// Antal ting, der venter: mails, tilbud, projekter og økonomiposter.
+export function pendingCount(data = overview) {
+  if (!data) return 0;
+  return (
+    data.customer_responses.count +
+    data.inquiries.count +
+    data.quotes_draft.count +
+    data.followups_needed.count +
+    (data.projects_attention?.count ?? 0) +
+    data.overdue_invoices.count +
+    data.unbilled_work.count
+  );
 }
 
-function tile(kind, label, count) {
-  return el("div", `overview-tile ${kind}${count ? "" : " empty"}`, el("span", "overview-tile-count", String(count)), el("span", "overview-tile-label", label));
+function attentionBlock(data) {
+  const groups = [responsesGroup(data), inquiriesGroup(data), economyGroup(data), projectsGroup(data), quotesGroup(data)].filter(Boolean);
+  const body = groups.length
+    ? groups
+    : [el("div", "attention-clear", el("span", "attention-group-icon", icon("circle-check")), el("div", "attention-row-text", el("strong", null, "Intet kræver din opmærksomhed lige nu"), el("span", "attention-row-meta", "Agenterne holder øje med indbakken, tilbuddene og økonomien.")))];
+  return el("section", "attention", el("h2", "welcome-label", "Kræver opmærksomhed"), ...body);
 }
+
+// ---------- Forslag ----------
 
 // Spørgsmål, som chatten kan svare på med sine tools, ud fra det, der faktisk venter.
 export function suggestionsFor(data) {
   const type = data.inquiries.items.map((i) => oneLine(i.project_type).toLowerCase()).find(Boolean);
   const suggestions = [
-    type ? `Hvad har vi tidligere lavet af ${type}, og hvad kostede det?` : null,
-    data.inquiries.count ? "Hvilke nye henvendelser haster mest?" : null,
     data.customer_responses.count ? "Hvad har kunderne svaret på vores tilbud?" : null,
-    data.followups_needed.count ? "Hvilke tilbud har ventet længst på svar?" : null,
     data.overdue_invoices.count ? "Hvilke kunder skylder os mest?" : null,
+    data.projects_attention?.count ? "Hvilke projekter er i risiko?" : null,
+    data.inquiries.count ? "Hvilke nye henvendelser haster mest?" : null,
+    type ? `Hvad har vi tidligere lavet af ${type}, og hvad kostede det?` : null,
+    data.followups_needed.count ? "Hvilke tilbud har ventet længst på svar?" : null,
     data.unbilled_work.count ? "Kan nogle fakturaer kobles til det ufakturerede arbejde?" : null,
-    data.quotes_draft.count ? "Hvilke tilbudsudkast er ældst?" : null,
   ].filter(Boolean);
-  for (const fallback of ["Hvilke projekter er i gang lige nu?", "Hvilke tilbud er accepteret for nylig?"]) {
+  for (const fallback of ["Hvilke projekter er i gang lige nu?", "Hvilke tilbud er accepteret for nylig?", "Hvordan går økonomien i denne måned?"]) {
     if (suggestions.length < MIN_SUGGESTIONS) suggestions.push(fallback);
   }
   return suggestions.slice(0, MAX_SUGGESTIONS);
 }
 
 function suggestionsBlock(data) {
-  return el(
-    "div",
-    "overview-suggestions",
-    el("h2", null, "Forslag"),
-    el("div", "overview-chips", ...suggestionsFor(data).map((text) => actionButton(text, text, "chip"))),
-  );
+  const chips = suggestionsFor(data).map((text) => {
+    const button = el("button", "chip suggestion-chip", el("span", null, text));
+    button.type = "button";
+    // En fil, der ligger klar i feltet, hører ikke til forslagets besked.
+    button.addEventListener("click", () => send(text, { attach: false }));
+    return button;
+  });
+  return el("section", "overview-suggestions", el("h2", "welcome-label", "Forslag"), el("div", "overview-chips", ...chips));
 }
 
-// Pladsholdere i fliserne, mens oversigten hentes første gang; layoutet er det samme som bagefter.
-function skeletonTiles() {
-  return el(
-    "div",
-    "overview-tiles",
-    ...["kind-inquiries", "kind-quotes", "kind-followups", "kind-responses"].map((kind) =>
-      el("div", `overview-tile empty ${kind}`, el("span", "skeleton skeleton-line tall"), el("span", "skeleton skeleton-line short")),
-    ),
-  );
+// Pladsholdere, mens oversigten hentes første gang; layoutet er det samme som bagefter.
+function skeletonBlock() {
+  const card = () => el("div", "attention-group", el("span", "skeleton skeleton-line short"), el("span", "skeleton skeleton-line"), el("span", "skeleton skeleton-line"));
+  return el("section", "attention", el("h2", "welcome-label", "Kræver opmærksomhed"), card(), card());
 }
 
-export const DEFAULT_WELCOME = "Jeg har adgang til dine projekter, økonomi, mails og dokumenter";
-// Orgens egen velkomst står under overskriften. Den tidligere standardtekst er nu selve overskriften og tæller som ikke sat.
+// ---------- Hilsen og status ----------
+
+export const DEFAULT_WELCOME = "Hvad kan jeg hjælpe med?";
+// Tidligere standardtekster tæller som ikke sat.
+const OLD_DEFAULTS = new Set(["Hvad kan jeg hjælpe med?", "Jeg har adgang til dine projekter, økonomi, mails og dokumenter"]);
+// Statuslinjen under hilsenen: hvor meget der venter; uden data orgens egen velkomst eller standardteksten.
 export function welcomeText(theme) {
+  if (overview) {
+    const pending = pendingCount();
+    return pending ? `${pending} ting afventer din gennemgang.` : "Intet afventer din gennemgang lige nu.";
+  }
   const custom = theme?.welcomeMessage?.trim();
-  return custom && custom !== "Hvad kan jeg hjælpe med?" ? custom : DEFAULT_WELCOME;
+  return custom && !OLD_DEFAULTS.has(custom) ? custom : DEFAULT_WELCOME;
 }
 
 // Tegner startskærmen ud fra de seneste data. Kaldes også, når brugerens navn og orgens velkomst er hentet.
@@ -246,26 +321,15 @@ export function renderOverview() {
   $("welcome-greeting").textContent = name ? `${greeting()}, ${name}` : greeting();
   $("welcome-message").textContent = welcomeText(state.me?.theme ?? window.__ORG_THEME__);
 
-  // Layoutet er det samme før og efter hentningen: fliserne står altid øverst, først som skeletons.
   const root = $("agent-overview");
   root.hidden = failed && !overview;
   if (root.hidden) return root.replaceChildren();
   if (!overview) {
     root.setAttribute("aria-busy", "true");
-    return root.replaceChildren(skeletonTiles());
+    return root.replaceChildren(skeletonBlock());
   }
   root.removeAttribute("aria-busy");
-  root.replaceChildren(
-    el(
-      "div",
-      "overview-tiles",
-      tile("kind-inquiries", "Henvendelser", overview.inquiries.count),
-      tile("kind-quotes", "Tilbud klar", overview.quotes_draft.count),
-      tile("kind-followups", "Opfølgning", overview.followups_needed.count),
-      tile("kind-responses", "Kundesvar", overview.customer_responses.count),
-    ),
-    ...[inquiriesSection(overview), responsesSection(overview), draftsSection(overview), followupsSection(overview), financeRows(overview), suggestionsBlock(overview)].filter(Boolean),
-  );
+  root.replaceChildren(attentionBlock(overview), suggestionsBlock(overview));
   renderIcons();
 }
 

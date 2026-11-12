@@ -59,7 +59,7 @@
           <div class="nav-section-head">
             <h2 class="nav-label" id="history-title">Samtaler</h2>
             <button type="button" class="nav-icon-button small" id="new-chat" aria-label="Ny samtale" title="Ny samtale (Ctrl/⌘ + Shift + O)">
-              <i data-lucide="square-pen" aria-hidden="true"></i>
+              <i data-lucide="plus" aria-hidden="true"></i>
             </button>
           </div>
           <div class="search" role="search">
@@ -120,19 +120,26 @@
         <div class="toast" id="toast" role="status" hidden></div>
 
         <main id="scroller">
+          <!-- Startskærmen (kontrolcentret) med samme sidehoved som de andre sider; chat-overview.js fylder hilsen, status og
+               "Kræver opmærksomhed". -->
           <div class="welcome has-overview" id="welcome" hidden>
-            <img class="welcome-logo" id="welcome-logo" alt="" hidden>
-            <p class="welcome-greeting" id="welcome-greeting">Hej</p>
-            <h1>Hvad kan jeg hjælpe med?</h1>
-            <p id="welcome-message">Jeg har adgang til dine projekter, økonomi, mails og dokumenter</p>
-            <div class="chips quick-start" id="chips">
-              <button type="button" class="chip" data-send="Vis mine aktive projekter"><i data-lucide="clipboard-list" aria-hidden="true"></i>Vis mine aktive projekter</button>
-              <button type="button" class="chip" data-send="Tjek ubetalte fakturaer"><i data-lucide="receipt" aria-hidden="true"></i>Tjek ubetalte fakturaer</button>
-              <button type="button" class="chip" data-send="Opret nyt projekt fra mail"><i data-lucide="mail-plus" aria-hidden="true"></i>Opret nyt projekt fra mail</button>
-              <button type="button" class="chip" data-send="Søg i dokumenter"><i data-lucide="file-search" aria-hidden="true"></i>Søg i dokumenter</button>
+            <div class="approvals-band welcome-band">
+              <div class="approvals-head">
+                <div class="approvals-head-text">
+                  <img class="welcome-logo" id="welcome-logo" alt="" hidden>
+                  <h1 class="approvals-title">Chat</h1>
+                  <p class="approvals-subtitle">Dit kontrolcenter – se hvad der kræver opmærksomhed</p>
+                </div>
+              </div>
             </div>
-            <div class="agent-overview" id="agent-overview" hidden></div>
-            <p class="welcome-hint" id="welcome-hint" hidden></p>
+            <div class="approvals-body welcome-body">
+              <div class="welcome-head">
+                <h2 class="welcome-greeting" id="welcome-greeting">Hej</h2>
+                <p class="welcome-message" id="welcome-message">Hvad kan jeg hjælpe med?</p>
+              </div>
+              <div class="agent-overview" id="agent-overview" hidden></div>
+              <p class="welcome-hint" id="welcome-hint" hidden></p>
+            </div>
           </div>
           <div class="messages" id="messages" role="log" aria-live="polite"></div>
         </main>
@@ -159,7 +166,7 @@
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
             </button>
           </div>
-          <p class="composer-hint">Enter sender · Shift + Enter giver ny linje</p>
+          <p class="composer-hint">Svar er genereret ud fra dine data og kan indeholde fejl.</p>
         </form>
       </section>
 

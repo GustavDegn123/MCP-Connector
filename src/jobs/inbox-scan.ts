@@ -19,7 +19,7 @@ import {
   unhandledThreadReplies,
 } from "./lead-thread.js";
 import { processLead } from "./process-lead.js";
-import { handleQuoteResponse, runFollowups, runPaymentReminders } from "./sales-pipeline.js";
+import { handleQuoteResponse, runFollowups, runPaymentReminders, unansweredQuoteResponses } from "./sales-pipeline.js";
 
 export { type AgentContext, askForJson, type EmailInput, isReply } from "./agent-common.js";
 
@@ -398,6 +398,19 @@ export async function scanOrganization(orgId: string, userIds: string[], { full 
     if (outcome?.kind === "quote_send") result.quotes_drafted++;
   }
   log(`Org ${orgId} trin 2: ${result.quotes_drafted} tilbud og ${result.replies_drafted} svar forberedt`);
+
+  // Kundesvar fra tidligere kørsler, som agenten aldrig har lavet noget til, får et svar-udkast nu. Svarene knyttes til
+  // organisationens første postkasse; mailen sendes fra den, der godkender.
+  if (tasks.replies && userIds.length) {
+    const fresh = new Set(stored.map((s) => s.entry.item.id));
+    const earlier = (await step(`Ubesvarede kundesvar for org ${orgId}`, () => unansweredQuoteResponses(orgId, fresh))) ?? [];
+    const ctx = { orgId, userId: userIds[0]!, signature };
+    for (const item of earlier) {
+      const parsed = quoteResponseSchema.safeParse(item.parsedData);
+      const email: EmailInput = { fromName: item.fromName, fromEmail: item.fromEmail, subject: item.subject, body: item.bodyPreview ?? "" };
+      stored.push({ ctx, entry: { item, email, response: parsed.success ? parsed.data : null } });
+    }
+  }
 
   // Trin 3: kundesvar.
   for (const { ctx, entry } of stored.filter((s) => s.entry.item.classification === "quote_response")) {

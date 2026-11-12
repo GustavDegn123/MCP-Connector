@@ -1,8 +1,8 @@
 import * as z from "zod/v4";
 import { applyQuoteResponse, AUTO_APPLY_CONFIDENCE, buildFollowupEmail, followupDue, markProjectLostIfNoOpenQuotes, type QuoteResponse } from "../connectors/inbox/followups.js";
 import { amountFormat, loadQuoteMailContext, type QuoteMailContext } from "../connectors/inbox/quote-email.js";
-import { type AgentAction, createAgentAction, listAgentActionsSince } from "../db/agent-actions.js";
-import { getInboxItemByQuote, type InboxItem, markProcessed } from "../db/inbox.js";
+import { type AgentAction, createAgentAction, listAgentActionsForInboxItems, listAgentActionsSince } from "../db/agent-actions.js";
+import { getInboxItemByQuote, getUnprocessedItems, type InboxItem, markProcessed } from "../db/inbox.js";
 import { estimatedLineTotal } from "../db/quote-items.js";
 import { getSentQuotes, markQuoteLost } from "../db/quote-followups.js";
 import { getSyncedContact, getSyncedInvoices, invoiceState, today } from "../db/sync.js";
@@ -13,7 +13,7 @@ import { type AgentContext, askForJson, type EmailInput, isReply, withSignature 
 import { externalSyncText, syncProjectToExternalSystem } from "./sync-external.js";
 
 // Salgsagentens trin 3-5 (kaldes fra jobs/inbox-scan.ts efter scanningen og leads):
-// 3. Kundesvar på sendte tilbud: accept og afslag ændrer status selv (med en notifikation); spørgsmål og forhandling får et svar-udkast.
+// 3. Kundesvar: accept og afslag, Claude er sikker på, ændrer status selv (med en notifikation); alle andre svar får et svar-udkast.
 // 4. Opfølgning på ubesvarede tilbud (kun ved morgenkørslen og "Kør nu"): venlig opfølgning efter 3 dage, sidste efter 7, tabt efter 14.
 // 5. Betalingspåmindelser på fakturaer, der er 7+ dage over forfald (samme kørsler som trin 4).
 // Claude (Haiku) skriver al mailtekst ud fra henvendelsen, tilbuddets linjer og kunden. Intet sendes herfra: hver mail er en
@@ -57,71 +57,125 @@ async function quoteContext(orgId: string, context: QuoteMailContext): Promise<s
 
 export type ResponseOutcome = { quoteStatus: "accepteret" | "afvist" | null; action: AgentAction | null };
 
-function statusUpdate(ctx: AgentContext, related: { quote_id: string; project_id: string; lead_id?: string }, to: string, subject: string, body: string) {
+function statusUpdate(ctx: Pick<AgentContext, "orgId" | "userId">, related: { quote_id: string; project_id: string; lead_id?: string }, to: string, subject: string, body: string) {
   return createAgentAction(ctx.orgId, { mailboxUser: ctx.userId, inboxItemId: related.lead_id ?? null, actionType: "status_update", relatedIds: related, draft: { to, subject, body } });
 }
 
-// draftReply: false (agentindstillingen "replies" slået fra) registrerer stadig accept og afslag, men skriver ikke svar på spørgsmål.
-export async function handleQuoteResponse(item: InboxItem, email: EmailInput, response: QuoteResponse | null, ctx: AgentContext, { draftReply = true } = {}): Promise<ResponseOutcome> {
-  if (!item.quoteId || !response) return { quoteStatus: null, action: null };
-  const context = await loadQuoteMailContext(ctx.orgId, item.quoteId);
-  if (!context) return { quoteStatus: null, action: null };
-  const related = { quote_id: item.quoteId, project_id: context.project.id, lead_id: item.id };
-  const amount = `${amountFormat.format(context.total)} kr. ekskl. moms`;
+// Hvad kunden ser ud til at gøre, og hvad svaret skal: én linje til situationen og én til opgaven pr. svartype.
+type ResponseType = QuoteResponse["response_type"];
+const RESPONSE_SITUATION: Record<ResponseType, string> = {
+  question: "med et spørgsmål",
+  negotiation: "og vil forhandle pris eller omfang",
+  accepted: "og ser ud til at acceptere det",
+  rejected: "og ser ud til at afvise det",
+  unclear: "men det er ikke tydeligt, hvad kunden ønsker",
+};
+const RESPONSE_TASK: Record<ResponseType, string> = {
+  question: "besvarer spørgsmålet ud fra tilbuddet. Kan spørgsmålet ikke besvares ud fra oplysningerne, så skriv at vi vender tilbage hurtigst muligt. Opfind ikke fakta, priser eller datoer.",
+  negotiation:
+    "anerkender ønsket og foreslår, hvordan vi kan imødekomme det, fx ved at justere omfanget eller gennemgå tilbuddet sammen. Lov ALDRIG en bestemt rabat eller ny pris; skriv at vi vender tilbage med et revideret tilbud, hvis det er relevant.",
+  accepted: "takker for accepten og bekræfter, at vi går videre med opgaven, og at vi kontakter dem om opstart og det praktiske. Lov ingen bestemt startdato.",
+  rejected: "takker for svaret og respekterer beslutningen, anerkender kort en evt. begrundelse uden at forhandle, og siger at de altid er velkomne til at kontakte os igen.",
+  unclear: "takker for svaret og høfligt beder kunden bekræfte, om de ønsker at gå videre med tilbuddet, eller om de har spørgsmål til det.",
+};
 
-  // Accept og afslag ændrer kun status, når Claude er sikker nok; ellers venter svaret på brugeren som hidtil.
-  if ((response.response_type === "accepted" || response.response_type === "rejected") && response.confidence >= AUTO_APPLY_CONFIDENCE) {
-    const quoteStatus = await applyQuoteResponse(ctx.orgId, item.quoteId, response);
-    if (!quoteStatus) return { quoteStatus: null, action: null };
-    await markProcessed(ctx.orgId, item.id, undefined, item.quoteId);
-    // Et accepteret tilbud bliver også til en sag i brugerens sagssystem (Ordrestyring), hvis det er forbundet.
-    const synced = quoteStatus === "accepteret" ? await syncProjectToExternalSystem(ctx.orgId, ctx.userId, context.project.id) : null;
-    const action =
-      quoteStatus === "accepteret"
-        ? await statusUpdate(
-            ctx,
-            related,
-            context.to ?? "",
-            `Tilbud accepteret af ${context.customerName}`,
-            `${context.customerName} har accepteret tilbuddet på ${context.projectType.toLowerCase()} (${amount}). Sagen er sat til accepteret.${synced ? ` ${externalSyncText(synced)}.` : ""}`,
-          )
-        : await statusUpdate(
-            ctx,
-            related,
-            context.to ?? "",
-            `Tilbud afvist af ${context.customerName}`,
-            `${context.customerName} har afvist tilbuddet på ${context.projectType.toLowerCase()} (${amount}).${response.lost_reason ? ` Årsag: ${response.lost_reason}.` : ""} Tilbuddet er markeret som tabt.`,
-          );
-    return { quoteStatus, action };
+// Salgsagentens svar på et kundesvar. Accept og afslag, Claude er sikker på, registreres direkte (recordQuoteDecision). Alt
+// andet får et svar-udkast (reply_to_question), der venter på Godkendelser: spørgsmål og forhandling, accept og afslag, Claude
+// ikke var sikker nok på (afgørelsen følger med udkastet og registreres, når det godkendes), uklare svar, og svar, der ikke kunne
+// kobles til et tilbud (skrevet ud fra mailen alene). draftReply: false (agentindstillingen "replies" slået fra) registrerer
+// stadig sikre accepter og afslag, men skriver ingen svar.
+export async function handleQuoteResponse(item: InboxItem, email: EmailInput, response: QuoteResponse | null, ctx: AgentContext, { draftReply = true } = {}): Promise<ResponseOutcome> {
+  const none: ResponseOutcome = { quoteStatus: null, action: null };
+  const context = item.quoteId ? await loadQuoteMailContext(ctx.orgId, item.quoteId) : null;
+  const type: ResponseType = response?.response_type ?? "unclear";
+
+  if (context && response && (type === "accepted" || type === "rejected") && response.confidence >= AUTO_APPLY_CONFIDENCE) {
+    const recorded = await recordQuoteDecision(ctx, item, response);
+    // Er tilbuddet ikke længere sendt (fx allerede accepteret), får kunden et svar som alle andre.
+    if (recorded.quoteStatus) return recorded;
   }
 
-  if (!draftReply || (response.response_type !== "question" && response.response_type !== "negotiation")) return { quoteStatus: null, action: null };
-  const to = validEmail(email.fromEmail) ?? context.to;
-  if (!to) return { quoteStatus: null, action: null };
-  const negotiation = response.response_type === "negotiation";
-  const body = await writeMail(
-    `Du skriver på vegne af den danske håndværkervirksomhed ${context.sender.companyName}. En kunde har svaret på vores tilbud ${negotiation ? "og vil forhandle pris eller omfang" : "med et spørgsmål"}.
+  if (!draftReply) return none;
+  const to = validEmail(email.fromEmail) ?? context?.to ?? null;
+  if (!to) return none;
+  const companyName = context?.sender.companyName ?? (await quoteSender(ctx.orgId)).companyName;
+  const contactPerson = context?.contactPerson ?? email.fromName ?? "kunden";
+  const reply = email.body.slice(0, MAX_REPLY_CHARS);
+  const prompt = context
+    ? `Du skriver på vegne af den danske håndværkervirksomhed ${companyName}. En kunde har svaret på vores tilbud ${RESPONSE_SITUATION[type]}.
 
 ${await quoteContext(ctx.orgId, context)}
 
 Kundens svar:
-${email.body.slice(0, MAX_REPLY_CHARS)}
+${reply}
 
-Skriv et kort, venligt og naturligt dansk svar til ${context.contactPerson}, der ${
-      negotiation
-        ? "anerkender ønsket og foreslår, hvordan vi kan imødekomme det, fx ved at justere omfanget eller gennemgå tilbuddet sammen. Lov ALDRIG en bestemt rabat eller ny pris; skriv at vi vender tilbage med et revideret tilbud, hvis det er relevant."
-        : "besvarer spørgsmålet ud fra tilbuddet. Kan spørgsmålet ikke besvares ud fra oplysningerne, så skriv at vi vender tilbage hurtigst muligt. Opfind ikke fakta, priser eller datoer."
-    } ${signature(context.sender.companyName)}`,
-    ctx,
-  );
+Skriv et kort, venligt og naturligt dansk svar til ${contactPerson}, der ${RESPONSE_TASK[type]} ${signature(companyName)}`
+    : `Du skriver på vegne af den danske håndværkervirksomhed ${companyName}. En kunde har svaret på en mail fra os, men vi kunne ikke finde det tilbud, svaret handler om.
+
+Kundens svar:
+${reply}
+
+Skriv et kort, venligt og naturligt dansk svar til ${contactPerson}. Besvar det, der kan besvares ud fra mailen; ellers skriv at vi vender tilbage hurtigst muligt. Opfind ikke fakta, priser eller datoer. ${signature(companyName)}`;
+  const body = await writeMail(prompt, ctx);
+  // Afgørelsen følger kun med, når tilbuddet stadig er sendt, så godkendelsen kan registrere den.
+  const decision = context && context.quote.quote.status === "sendt" && (type === "accepted" || type === "rejected") ? type : undefined;
   const action = await createAgentAction(ctx.orgId, {
     mailboxUser: ctx.userId,
     inboxItemId: item.id,
     actionType: "reply_to_question",
-    relatedIds: related,
-    draft: { to, subject: isReply(item.subject) ? (item.subject ?? "") : `Re: ${item.subject ?? "Tilbud"}`, body: withSignature(body, ctx.signature), responseType: negotiation ? "negotiation" : "question" },
+    relatedIds: context ? { quote_id: item.quoteId!, project_id: context.project.id, lead_id: item.id } : { lead_id: item.id },
+    draft: {
+      to,
+      subject: isReply(item.subject) ? (item.subject ?? "") : `Re: ${item.subject ?? "Tilbud"}`,
+      body: withSignature(body, ctx.signature),
+      responseType: type,
+      ...(decision ? { decision } : {}),
+    },
   });
   return { quoteStatus: null, action };
+}
+
+// Kundesvar fra tidligere kørsler, som agenten aldrig har lavet noget til (fx fra før den kunne svare på alle svartyper, eller
+// fordi svar var slået fra dengang): ubehandlede kundesvar uden nogen agent-handling. Et svar, hvis udkast brugeren har afvist,
+// tages ikke igen.
+export async function unansweredQuoteResponses(orgId: string, exclude: Set<string>): Promise<InboxItem[]> {
+  const items = (await getUnprocessedItems(orgId, "quote_response")).filter((item) => !exclude.has(item.id));
+  const handled = new Set((await listAgentActionsForInboxItems(orgId, items.map((i) => i.id))).map((a) => a.inboxItemId));
+  return items.filter((item) => !handled.has(item.id));
+}
+
+// Registrerer kundens accept eller afslag: tilbuddet (og sagen) får ny status, en accepteret sag oprettes i sagssystemet, mailen
+// markeres som håndteret, og der logges en statusopdatering. Bruges af salgsagenten, når Claude er sikker nok, og når brugeren
+// godkender et svar-udkast med en afgørelse (connectors/inbox/agent-actions.ts). quoteStatus er null, hvis tilbuddet ikke
+// længere er sendt.
+export async function recordQuoteDecision(ctx: Pick<AgentContext, "orgId" | "userId">, item: InboxItem, response: QuoteResponse): Promise<ResponseOutcome> {
+  if (!item.quoteId) return { quoteStatus: null, action: null };
+  const context = await loadQuoteMailContext(ctx.orgId, item.quoteId);
+  if (!context) return { quoteStatus: null, action: null };
+  const related = { quote_id: item.quoteId, project_id: context.project.id, lead_id: item.id };
+  const amount = `${amountFormat.format(context.total)} kr. ekskl. moms`;
+  const quoteStatus = await applyQuoteResponse(ctx.orgId, item.quoteId, response);
+  if (!quoteStatus) return { quoteStatus: null, action: null };
+  await markProcessed(ctx.orgId, item.id, undefined, item.quoteId);
+  // Et accepteret tilbud bliver også til en sag i brugerens sagssystem (Ordrestyring), hvis det er forbundet.
+  const synced = quoteStatus === "accepteret" ? await syncProjectToExternalSystem(ctx.orgId, ctx.userId, context.project.id) : null;
+  const action =
+    quoteStatus === "accepteret"
+      ? await statusUpdate(
+          ctx,
+          related,
+          context.to ?? "",
+          `Tilbud accepteret af ${context.customerName}`,
+          `${context.customerName} har accepteret tilbuddet på ${context.projectType.toLowerCase()} (${amount}). Sagen er sat til accepteret.${synced ? ` ${externalSyncText(synced)}.` : ""}`,
+        )
+      : await statusUpdate(
+          ctx,
+          related,
+          context.to ?? "",
+          `Tilbud afvist af ${context.customerName}`,
+          `${context.customerName} har afvist tilbuddet på ${context.projectType.toLowerCase()} (${amount}).${response.lost_reason ? ` Årsag: ${response.lost_reason}.` : ""} Tilbuddet er markeret som tabt.`,
+        );
+  return { quoteStatus, action };
 }
 
 // --- Trin 4: opfølgning ---

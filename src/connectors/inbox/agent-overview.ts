@@ -1,7 +1,11 @@
+import { listAgentActions } from "../../db/agent-actions.js";
+import { DEFAULT_AGENT_SETTINGS, effectiveTasks, getAgentSettings } from "../../db/agent-settings.js";
 import { getCustomers } from "../../db/customers.js";
+import { listDocuments } from "../../db/documents.js";
 import { getUnprocessedItems, leadSchema } from "../../db/inbox.js";
 import { getUnbilledProjects } from "../../db/project-invoices.js";
-import { statusGroup } from "../../db/project-overview.js";
+import { listProjectOverviews, statusGroup } from "../../db/project-overview.js";
+import { daysUntil, phaseOf } from "../../db/project-phase.js";
 import { round } from "../../db/project-stats.js";
 import { getProjects } from "../../db/projects.js";
 import { estimatedLineTotal } from "../../db/quote-items.js";
@@ -9,12 +13,14 @@ import { getQuotes, getQuotesWithItemsForProjects, quotedPrice } from "../../db/
 import { getSyncedInvoices, invoiceState, today } from "../../db/sync.js";
 import { listPendingFollowups, quoteResponseSchema } from "./followups.js";
 import { capitalize } from "./quote-email.js";
+import { logWarning } from "../../lib/log.js";
 
 // Agent-oversigten: det, agenterne har forberedt til brugeren, samlet i ét svar til chattens startskærm (GET /api/agents/overview)
 // og chat-toolet get_agent_overview. Bygger på de samme funktioner som de enkelte tools, så tallene stemmer med dem.
 // count er det fulde antal; items er højst MAX_ITEMS. Indbakke-opslag er begrænset af listInboxItems (200 rækker).
 
 export const MAX_ITEMS = 5;
+const PREVIEW_LENGTH = 160;
 
 async function inquiries(orgId: string) {
   const leads = await getUnprocessedItems(orgId, "lead");
@@ -84,17 +90,31 @@ async function followupsNeeded(orgId: string) {
   };
 }
 
+// Kundesvar, der ikke er håndteret. has_draft: salgsagenten har et svar-udkast, der venter på Godkendelser; uden et udkast
+// skriver agenten et ved næste kørsel, medmindre svar på kundesvar er slået fra (replies_enabled).
 async function customerResponses(orgId: string) {
-  const responses = await getUnprocessedItems(orgId, "quote_response");
+  const [responses, pending, settings] = await Promise.all([
+    getUnprocessedItems(orgId, "quote_response"),
+    listAgentActions(orgId, { status: "pending_approval" }),
+    getAgentSettings(orgId).catch((err: unknown) => {
+      logWarning("Agentindstillingerne til agent-oversigten kunne ikke hentes", err);
+      return DEFAULT_AGENT_SETTINGS;
+    }),
+  ]);
+  const drafted = new Set(pending.filter((a) => a.actionType === "reply_to_question").map((a) => a.inboxItemId));
   return {
     count: responses.length,
+    replies_enabled: effectiveTasks(settings).replies,
     items: responses.slice(0, MAX_ITEMS).map((item) => {
       const parsed = quoteResponseSchema.safeParse(item.parsedData);
       return {
         id: item.id,
         from_name: item.fromName ?? item.fromEmail,
         subject: item.subject,
+        // Et kort uddrag af mailen til chattens startskærm.
+        preview: item.bodyPreview ? item.bodyPreview.replace(/\s+/g, " ").trim().slice(0, PREVIEW_LENGTH) : null,
         response_type: parsed.success ? parsed.data.response_type : null,
+        has_draft: drafted.has(item.id),
         received_at: item.receivedAt ?? item.createdAt,
       };
     }),
@@ -115,14 +135,44 @@ async function overdueInvoices(orgId: string) {
   return { count: overdue.length, total_amount: round(overdue.reduce((sum, i) => sum + (i.amount ?? 0), 0)) };
 }
 
+// Det, der gør et aktivt projekt værd at kigge på: overskredet budget, passeret deadline før afleveringen og, under
+// udførelsen, ingen dokumenter. Samme fase- og budgetregler som Projekter-siden (db/project-phase.ts).
+export type ProjectIssue = { kind: "budget"; amount: number } | { kind: "deadline"; date: string; days: number } | { kind: "documents" };
+
+async function projectsAttention(orgId: string, now = new Date()) {
+  const [projects, documents] = await Promise.all([
+    listProjectOverviews(orgId),
+    listDocuments(orgId).catch((err) => {
+      logWarning("Dokumenterne til agent-oversigten kunne ikke hentes", err);
+      return null;
+    }),
+  ]);
+  const withDocuments = documents ? new Set(documents.map((d) => d.projectId).filter(Boolean)) : null;
+  const flagged = projects.flatMap((p) => {
+    const phase = phaseOf(p, now);
+    if (!phase) return [];
+    const issues: ProjectIssue[] = [];
+    if (p.budget && p.budget.spent > p.budget.total) issues.push({ kind: "budget", amount: round(p.budget.spent - p.budget.total) });
+    const daysLeft = (phase === "ordre" || phase === "udforelse") && p.deadline ? daysUntil(p.deadline, now) : null;
+    if (daysLeft !== null && daysLeft < 0) issues.push({ kind: "deadline", date: p.deadline!, days: -daysLeft });
+    if (phase === "udforelse" && withDocuments && !withDocuments.has(p.id)) issues.push({ kind: "documents" });
+    if (!issues.length) return [];
+    return [{ id: p.id, title: p.title, customer_name: p.customer?.name ?? null, phase, severity: issues.some((i) => i.kind !== "documents") ? "danger" : "warning", issues }];
+  });
+  // Overskridelser først, derefter efter titel.
+  flagged.sort((a, b) => (a.severity === b.severity ? a.title.localeCompare(b.title, "da") : a.severity === "danger" ? -1 : 1));
+  return { count: flagged.length, items: flagged.slice(0, MAX_ITEMS) };
+}
+
 export async function getAgentOverview(orgId: string) {
-  const [leads, quotes_draft, followups_needed, customer_responses, unbilled_work, overdue_invoices] = await Promise.all([
+  const [leads, quotes_draft, followups_needed, customer_responses, unbilled_work, overdue_invoices, projects_attention] = await Promise.all([
     inquiries(orgId),
     draftQuotes(orgId),
     followupsNeeded(orgId),
     customerResponses(orgId),
     unbilledWork(orgId),
     overdueInvoices(orgId),
+    projectsAttention(orgId),
   ]);
-  return { inquiries: leads, quotes_draft, followups_needed, customer_responses, unbilled_work, overdue_invoices };
+  return { inquiries: leads, quotes_draft, followups_needed, customer_responses, unbilled_work, overdue_invoices, projects_attention };
 }

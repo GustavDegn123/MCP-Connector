@@ -525,8 +525,12 @@ function initApprovals(section) {
     return link;
   }
 
+  // Et svar med en afgørelse registrerer også accepten eller afslaget, når det godkendes.
+  const DECISION_LABELS = { accepted: "Send og registrér accept", rejected: "Send og registrér afslag" };
+
   function card(action) {
-    const def = APPROVAL_TYPES[action.type] ?? APPROVAL_TYPES.reply_draft;
+    const base = APPROVAL_TYPES[action.type] ?? APPROVAL_TYPES.reply_draft;
+    const def = DECISION_LABELS[action.mail.decision] ? { ...base, approve: DECISION_LABELS[action.mail.decision], approveIcon: "check-check" } : base;
     const item = el("li", `approval-card ${APPROVAL_TONES[action.category] ?? ""}`);
     item.dataset.id = action.id;
 

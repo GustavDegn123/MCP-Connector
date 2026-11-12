@@ -54,9 +54,12 @@ const client = vi.hoisted(() => ({
       const prompt = messages[0]!.content;
       fake.prompts.push(prompt);
       const subject = prompt.match(/^Emne: (.*)$/m)?.[1] ?? "";
+      // Salgsagentens svar-udkast på et kundesvar (jobs/sales-pipeline.ts) har sit eget format.
       const text = prompt.includes("Klassificér denne")
         ? (fake.replies.get(subject) ?? '{"classification": "other", "confidence": 0.5, "reason": "ukendt"}')
-        : `Her er data:\n\`\`\`json\n${JSON.stringify(LEAD_REPLY)}\n\`\`\``;
+        : prompt.includes("En kunde har svaret på")
+          ? '{"body": "Tak for dit svar.\\n\\nMed venlig hilsen\\nFirma A"}'
+          : `Her er data:\n\`\`\`json\n${JSON.stringify(LEAD_REPLY)}\n\`\`\``;
       return { model: "fake", usage: { input_tokens: 10, output_tokens: 5 }, content: [{ type: "text", text }] };
     },
   },
@@ -117,11 +120,12 @@ describe("klassificering", () => {
       quotes_drafted: 0,
       quotes_accepted: 0,
       quotes_rejected: 0,
-      answers_drafted: 0,
+      // Kundesvaret kan ikke kobles til et tilbud, så agenten skriver et svar ud fra mailen alene.
+      answers_drafted: 1,
       followups_drafted: 0,
       quotes_lost: 0,
       reminders_drafted: 0,
-      pending_actions: 0,
+      pending_actions: 1,
       failed: 0,
     });
     const items = await listInboxItems(ORG_A);

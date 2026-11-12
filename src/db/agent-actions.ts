@@ -23,8 +23,11 @@ export interface AgentActionDraft {
   priceSource?: "calculated" | "ai_estimate" | "user";
   // Kun reply_draft: hvad agenten mangler at vide.
   missing?: string[];
-  // Kun reply_to_question: kundens svar var et spørgsmål eller en forhandling.
-  responseType?: "question" | "negotiation";
+  // Kun reply_to_question: hvad kunden svarede på tilbuddet (Claudes læsning).
+  responseType?: "question" | "negotiation" | "accepted" | "rejected" | "unclear";
+  // Kun reply_to_question: kunden ser ud til at acceptere eller afvise, men agenten var ikke sikker nok til at registrere det selv.
+  // Godkendes udkastet, sendes svaret, og afgørelsen registreres (tilbud og sag får ny status).
+  decision?: "accepted" | "rejected";
   // Kun followup: opfølgningens nummer.
   followupNumber?: number;
   // Kun payment_reminder.
@@ -134,6 +137,14 @@ export async function listAgentActionsSince(orgId: string, since: string, types?
 }
 
 // Én side af aktivitetsloggen på Agenter-siden: typernes handlinger oprettet før before, nyeste først.
+// Alle handlinger (uanset status), der hører til disse mails i indbakken; til at se, hvilke kundesvar agenten aldrig har behandlet.
+export async function listAgentActionsForInboxItems(orgId: string, inboxItemIds: string[]): Promise<AgentAction[]> {
+  if (!inboxItemIds.length) return [];
+  const { data, error } = await supabase().from("agent_actions").select(COLUMNS).eq("org_id", orgId).in("inbox_item_id", inboxItemIds);
+  if (error) throw new Error(`Kunne ikke hente agent-handlinger: ${error.message}`);
+  return (data ?? []).map(toAction);
+}
+
 export async function listAgentActionsPage(orgId: string, types: readonly AgentActionType[], options: { before?: string; limit: number }): Promise<AgentAction[]> {
   if (!types.length) return [];
   let query = supabase().from("agent_actions").select(COLUMNS).eq("org_id", orgId).in("action_type", [...types]);

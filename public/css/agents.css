@@ -20,10 +20,12 @@
 
 /* ---------- Bånd og indhold ---------- */
 /* Ekstra luft under overskriften: siden har ingen filtre eller faner nederst i båndet som Overblik og Projekter. Toppen følger de andre sider. */
-.agents-band { padding-bottom: 40px; }
-@media (max-width: 768px) { .agents-band { padding-bottom: 20px; } }
+.agents-band { padding-bottom: 24px; }
+@media (max-width: 768px) { .agents-band { padding-bottom: 14px; } }
 .agents-body { display: flex; flex-direction: column; gap: 1.25rem; animation: view-in 0.25s ease; }
-.agents-body > * { width: 100%; box-sizing: border-box; }
+/* Indholdet står i samme centrerede 1200px-kolonne som overskriften og som på de andre sider (approvals.css:
+   .approvals-body > *); selektoren er skarp nok til, at elementernes egen margin ikke kan skubbe dem til venstre. */
+.approvals-body.agents-body > * { width: 100%; box-sizing: border-box; margin-left: auto; margin-right: auto; }
 .agents-back { margin-bottom: 12px; }
 .agents-section-title { margin: 0; color: var(--approvals-ink); font-size: 16px; font-weight: 600; }
 .agents-section-sub { margin: 2px 0 12px; color: var(--approvals-muted); }
@@ -66,7 +68,7 @@
 .agent-help { margin: 0; color: var(--faint); font-size: 12px; line-height: 1.5; }
 
 /* ---------- Oversigt: kort ---------- */
-.agent-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.agent-list { display: grid; gap: 10px; margin: 0 auto; padding: 0; list-style: none; }
 .agent-card { display: flex; align-items: flex-start; gap: 14px; padding: 16px 18px; border: 0.5px solid var(--card-border); border-radius: 12px; background: var(--card); }
 .agent-card-main { display: grid; flex: 1; gap: 8px; min-width: 0; }
 .agent-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

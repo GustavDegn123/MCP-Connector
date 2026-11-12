@@ -1,121 +1,146 @@
-/* Agent-oversigten på chattens startskærm (chat-overview.js). Hver kategori har sin farve via --kind. */
+/* Chattens startskærm (kontrolcentret; chat.html #welcome og chat-overview.js). Sidehovedet er Godkendelsers hvide bånd
+   (approvals.css: .approvals-band, .approvals-title, .approvals-body), så CHAT står som overskrifterne på de andre sider og
+   indholdet har samme bredde. Under det: hilsen og status, "Kræver opmærksomhed" grupperet efter type og en kort række
+   forslag. Fladt som Projekter og Overblik: 0.5px kanter, 12px radius, ingen skygger. Indlæses efter chat.css. */
 
 .welcome.has-overview {
-  align-items: stretch;
-  justify-content: flex-start;
+  display: block;
   width: 100%;
-  max-width: 832px;
-  min-height: 0;
-  margin: 0 auto;
-  padding: 28px 16px 24px;
+  max-width: none;
+  min-height: 100%;
+  margin: 0;
+  padding: 0;
   text-align: left;
 }
-.welcome.has-overview .welcome-logo { max-height: 40px; margin: 0 0 16px; padding: 8px; border-radius: 8px; }
-.welcome.has-overview p { max-width: none; }
+.welcome.has-overview p { max-width: none; margin: 0; }
+/* Uden faner i båndet får det luft i bunden som Agenter og Integrationer. Selektorerne er skarpere end chat.css' gamle
+   velkomst-regler (.welcome h1, .welcome p) og approvals.css' padding, så sidehovedet ser ud som på de andre sider. */
+.welcome.has-overview .welcome-band { padding-bottom: 24px; }
+.welcome.has-overview .approvals-head { margin-bottom: 16px; }
+.welcome.has-overview .approvals-title { margin: 0; color: var(--approvals-ink); font-size: 28px; font-weight: 700; letter-spacing: 0.02em; line-height: 1.15; text-transform: uppercase; }
+.welcome.has-overview .approvals-subtitle { margin: 6px 0 0; color: var(--approvals-muted); font-size: 14px; line-height: 1.5; }
+.welcome.has-overview .welcome-logo { display: block; max-height: 36px; margin: 0 0 14px; padding: 6px; border-radius: 8px; }
 
-.agent-overview { display: grid; gap: 14px; margin-top: 20px; }
-.agent-overview h2 { margin: 0; font-size: 13px; font-weight: 500; }
+/* Indholdet: blokke med fast afstand (approvals.css centrerer dem i 1200px). */
+.welcome.has-overview .welcome-body > * + * { margin-top: 28px; }
+.welcome-head { display: grid; gap: 4px; }
+.welcome.has-overview .welcome-greeting { margin: 0 !important; color: var(--text); font-size: 22px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.25; }
+.welcome.has-overview .welcome-message { color: var(--muted); font-size: 14px; line-height: 1.5; }
+.welcome.has-overview .welcome-hint { font-size: 12.5px !important; }
 
-.kind-inquiries { --kind: var(--accent-blue); }
+/* Små sektionslabels i caps (Kræver opmærksomhed, Forslag). */
+.welcome-label { margin: 0; color: var(--muted); font-size: 11.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+.agent-overview { display: grid; gap: 28px; margin: 0; }
+
+.kind-responses { --kind: var(--accent-blue); }
+.kind-inquiries { --kind: #5b51c2; }
+.kind-projects { --kind: var(--warning); }
 .kind-quotes { --kind: var(--success); }
-.kind-followups { --kind: var(--warning); }
-.kind-responses { --kind: var(--muted); }
+:root[data-theme="dark"] .kind-inquiries { --kind: #aaa3f2; }
 
-.overview-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-.overview-tile {
-  display: grid;
-  gap: 2px;
-  padding: 12px 14px;
-  border: 1px solid var(--card-border);
-  border-top: 3px solid var(--kind);
-  border-radius: 8px;
-  background: var(--card);
-  box-shadow: var(--card-shadow);
-}
-.overview-tile.empty { border-top-color: var(--card-border); }
-.overview-tile.empty .overview-tile-count { color: var(--faint); }
-.overview-tile-count { font-family: var(--mono); font-size: 20px; font-weight: 500; line-height: 1.2; }
-.overview-tile-label { color: var(--muted); font-size: 12.5px; }
+/* ---------- Kræver opmærksomhed ---------- */
+.attention { display: grid; gap: 12px; }
+.attention-group { display: grid; gap: 6px; padding: 14px 18px 6px; border: 0.5px solid var(--hairline); border-radius: 12px; background: var(--card); animation: view-in 0.2s ease; }
+.attention-group.attention-economy { gap: 8px; padding: 0; border: 0; background: none; }
+.attention-group-head { display: flex; align-items: center; gap: 10px; }
+.attention-group-head h3 { margin: 0; color: var(--text); font-size: 14px; font-weight: 600; }
+.attention-group-head.plain h3 { color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.attention-group-icon { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: color-mix(in srgb, var(--kind, var(--success)) 12%, transparent); color: var(--kind, var(--success)); }
+.attention-group-icon svg { width: 15px; height: 15px; }
+.attention-count { display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px; background: var(--hover); color: var(--muted); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.attention-more { margin-left: auto; color: var(--link); font-size: 12.5px; font-weight: 500; text-decoration: none; }
 
-.overview-card {
-  padding: 14px 16px 6px;
-  border: 1px solid var(--card-border);
-  border-left: 3px solid var(--kind);
-  border-radius: 8px;
+.attention-rows { margin: 0; padding: 0; list-style: none; }
+.attention-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; }
+.attention-row + .attention-row { border-top: 0.5px solid var(--hairline); }
+.attention-row-text { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.attention-row-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.attention-row-title strong, .attention-row-text > strong { overflow: hidden; color: var(--text); font-size: 13.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.attention-row-meta { overflow: hidden; color: var(--muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.attention-row-preview { display: -webkit-box; overflow: hidden; color: var(--faint); font-size: 12.5px; line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 1; }
+.attention-tag { flex: none; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--kind, var(--muted)) 12%, transparent); color: color-mix(in srgb, var(--kind, var(--muted)) 80%, var(--text)); font-size: 11px; font-weight: 500; }
+/* Projekter: en farvet prik foran titlen viser alvoren. */
+.attention-row.tone-danger .attention-row-title::before, .attention-row.tone-warning .attention-row-title::before { content: ""; width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--warning); }
+.attention-row.tone-danger .attention-row-title::before { background: var(--danger); }
+.attention-amount { flex: none; color: var(--text); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.attention-cta {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 14px;
+  border: 0.5px solid var(--hairline-strong);
+  border-radius: 999px;
   background: var(--card);
-  box-shadow: var(--card-shadow);
-}
-.overview-card h2 { display: flex; align-items: center; gap: 8px; }
-.overview-card h2 svg { width: 16px; height: 16px; color: var(--kind); }
-.overview-card ul { margin: 6px 0 0; padding: 0; list-style: none; }
-.overview-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
-.overview-row + .overview-row { border-top: 1px solid var(--border); }
-.overview-row-text { flex: 1; display: grid; min-width: 0; }
-.overview-row-text strong { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.overview-row-text span { overflow: hidden; color: var(--muted); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
-.overview-amount { flex: none; font-family: var(--mono); font-size: 12.5px; white-space: nowrap; }
-.overview-row .quick-action { flex: none; }
-/* Afvis en henvendelse eller et kundesvar: diskret, ved siden af handlingen. */
-.overview-dismiss { display: grid; flex: none; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--faint); cursor: pointer; }
-.overview-dismiss svg { width: 14px; height: 14px; }
-.overview-dismiss:disabled { opacity: 0.4; cursor: default; }
-@media (hover: hover) {
-  .overview-dismiss:hover { background: var(--hover); color: var(--text); }
-}
-.overview-more {
-  display: block;
-  margin: 0 0 8px;
-  padding: 4px 0;
-  border: 0;
-  background: none;
-  color: var(--link);
+  color: var(--text);
   font-size: 12.5px;
   font-weight: 500;
-  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s;
 }
+.attention-cta:focus-visible, .attention-more:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+/* Afvis en henvendelse eller et kundesvar: diskret, ved siden af handlingen. */
+.overview-dismiss { display: grid; flex: none; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--faint); cursor: pointer; transition: background 0.15s, color 0.15s; }
+.overview-dismiss svg { width: 15px; height: 15px; }
+.overview-dismiss:disabled { opacity: 0.4; cursor: default; }
 
-.overview-finances { display: grid; gap: 2px; }
-.overview-finance {
+/* Økonomi: advarselskort med farvet venstrekant og ikon. */
+.attention-warnings { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.attention-warning {
+  --tone: var(--warning);
   display: flex;
   align-items: center;
-  width: 100%;
-  min-height: 36px;
-  padding: 4px 10px 4px 16px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--text);
-  font-family: inherit;
-  font-size: 13px;
-  text-align: left;
-  cursor: pointer;
-  position: relative;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 0.5px solid color-mix(in srgb, var(--tone) 35%, var(--hairline));
+  border-left: 3px solid var(--tone);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--tone) 6%, var(--card));
 }
-.overview-finance::before { content: ""; position: absolute; left: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--kind); }
-.overview-finance.overdue { --kind: var(--danger); }
-.overview-finance.unbilled { --kind: var(--warning); }
+.attention-warning.tone-danger { --tone: var(--danger); }
+.attention-warning-icon { display: grid; flex: none; place-items: center; color: var(--tone); }
+.attention-warning-icon svg { width: 18px; height: 18px; }
 
-.overview-suggestions { display: grid; gap: 8px; padding-top: 14px; border-top: 1px solid var(--border); }
-.overview-suggestions h2 { color: var(--muted); font-size: 12.5px; font-weight: 500; }
-.overview-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.overview-chips .chip { text-align: left; }
+/* Intet venter: et roligt info-kort. */
+.attention-clear { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border: 0.5px solid var(--hairline); border-radius: 12px; background: var(--card); }
+
+/* ---------- Forslag: én række kompakte chips ---------- */
+.overview-suggestions { display: grid; gap: 10px; }
+.overview-chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.overview-chips::-webkit-scrollbar { display: none; }
+.overview-chips .suggestion-chip { flex: none; min-height: 32px; padding: 0 14px; border: 0.5px solid var(--hairline-strong); border-radius: 999px; background: var(--card); font-size: 12.5px; white-space: nowrap; }
+
+/* ---------- Topbaren på startskærmen ----------
+   På desktop står sidehovedet øverst som på de andre sider; topbaren flyder ovenpå med kun temaknappen. */
+@media (min-width: 768px) {
+  .chat:has(#welcome:not([hidden])) .topbar { position: absolute; top: 0; right: 0; z-index: 5; height: auto; padding: 12px 16px; border: 0; background: transparent; }
+  .chat:has(#welcome:not([hidden])) .topbar > :not(#theme-toggle) { display: none; }
+}
 
 @media (hover: hover) {
-  .overview-more:hover { text-decoration: underline; text-underline-offset: 2px; }
-  .overview-finance:hover { background: var(--hover); }
+  .attention-cta:hover { border-color: var(--text); background: var(--hover); }
+  .attention-more:hover { text-decoration: underline; text-underline-offset: 2px; }
+  .overview-dismiss:hover { background: var(--hover); color: var(--text); }
+  .overview-chips .suggestion-chip:hover { border-color: var(--text); background: var(--hover); }
 }
 
 @media (max-width: 767px) {
-  .welcome.has-overview { padding: 18px 12px; }
-  .overview-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .overview-row { flex-wrap: wrap; }
-  .overview-row-text { flex-basis: 100%; }
-  .overview-row-text strong, .overview-row-text span { white-space: normal; overflow-wrap: anywhere; }
-  .overview-row .quick-action { min-height: 44px; margin-left: auto; }
-  .overview-dismiss { width: 44px; height: 44px; }
-  .overview-finance { min-height: 44px; }
+  .welcome.has-overview .welcome-band { padding-bottom: 14px; }
+  .welcome.has-overview .welcome-body > * + * { margin-top: 22px; }
+  .welcome.has-overview .approvals-title { font-size: 22px; }
+  .welcome.has-overview .approvals-subtitle { font-size: 13px; }
+  .welcome.has-overview .welcome-greeting { font-size: 19px; }
+  .attention-group { padding: 12px 14px 4px; }
+  .attention-row, .attention-warning { flex-wrap: wrap; }
+  .attention-row-text { flex-basis: 100%; }
+  .attention-row-title strong, .attention-row-meta { white-space: normal; overflow-wrap: anywhere; }
+  .attention-row .attention-cta { margin-left: auto; min-height: 40px; }
+  .attention-warning .attention-row-text { flex-basis: calc(100% - 40px); }
+  .attention-warning .attention-cta { margin-left: auto; }
+  .overview-dismiss { width: 40px; height: 40px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .agent-overview { animation: none; }
+  .attention-group { animation: none; }
 }

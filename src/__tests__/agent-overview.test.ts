@@ -91,9 +91,10 @@ const EMPTY = {
   inquiries: { count: 0, items: [] },
   quotes_draft: { count: 0, items: [] },
   followups_needed: { count: 0, items: [] },
-  customer_responses: { count: 0, items: [] },
+  customer_responses: { count: 0, replies_enabled: true, items: [] },
   unbilled_work: { count: 0, total_amount: 0 },
   overdue_invoices: { count: 0, total_amount: 0 },
+  projects_attention: { count: 0, items: [] },
 };
 
 let server: Server;
@@ -146,6 +147,7 @@ describe("GET /api/agents/overview", () => {
         classification: "quote_response",
         from_name: "Fjord Rådgivning",
         subject: "Sv: Tilbud",
+        body_preview: "Hej,\n\nKan I starte   i uge 48?",
         parsed_data: { response_type: "question", confidence: 0.8, summary: "Spørgsmål" },
         received_at: daysAgo(1),
         processed: false,
@@ -180,7 +182,8 @@ describe("GET /api/agents/overview", () => {
     });
     expect(body.customer_responses).toEqual({
       count: 1,
-      items: [{ id: expect.any(String), from_name: "Fjord Rådgivning", subject: "Sv: Tilbud", response_type: "question", received_at: expect.any(String) }],
+      replies_enabled: true,
+      items: [{ id: expect.any(String), from_name: "Fjord Rådgivning", subject: "Sv: Tilbud", preview: "Hej, Kan I starte i uge 48?", response_type: "question", has_draft: false, received_at: expect.any(String) }],
     });
     expect(body.unbilled_work).toEqual({ count: 1, total_amount: 0 });
     expect(body.overdue_invoices).toEqual({ count: 2, total_amount: 7_237.5 });
@@ -233,6 +236,35 @@ describe("GET /api/agents/overview", () => {
     expect(b.customer_responses.count).toBe(1);
     expect(b.overdue_invoices.count).toBe(1);
     expect(b.unbilled_work.count).toBe(1);
+    // Sagen er i gang uden dokumenter.
+    expect(b.projects_attention.count).toBe(1);
+  });
+
+  it("flagger aktive projekter med overskredet budget, passeret deadline eller uden dokumenter", async () => {
+    const [late, over, fine, lead] = fake.db.seed("construction.projects", [
+      { org_id: ORG_A, title: "Forsinket", status: "i_gang", deadline: dateDaysAgo(3) },
+      { org_id: ORG_A, title: "Overskredet", status: "i_gang" },
+      { org_id: ORG_A, title: "I orden", status: "i_gang" },
+      // Ikke vundet endnu: ikke et projekt.
+      { org_id: ORG_A, title: "Tilbud sendt", status: "tilbud_sendt", deadline: dateDaysAgo(3) },
+    ]);
+    const [quote] = fake.db.seed("construction.quotes", [{ org_id: ORG_A, project_id: over!.id, version: 1, status: "accepteret" }]);
+    fake.db.seed("construction.quote_items", [{ quote_id: quote!.id, description: "Arbejde", estimated_hours: 10, hourly_rate: 500, actual_hours: 12 }]);
+    fake.db.seed("construction.documents", [
+      { org_id: ORG_A, project_id: late!.id, file_name: "a.pdf", file_type: "application/pdf", file_size: 1, storage_path: "a" },
+      { org_id: ORG_A, project_id: over!.id, file_name: "b.pdf", file_type: "application/pdf", file_size: 1, storage_path: "b" },
+    ]);
+    void lead;
+
+    const body = await overviewFor(USER_A);
+    expect(body.projects_attention).toEqual({
+      count: 3,
+      items: [
+        { id: late!.id, title: "Forsinket", customer_name: null, phase: "udforelse", severity: "danger", issues: [{ kind: "deadline", date: dateDaysAgo(3), days: 3 }] },
+        { id: over!.id, title: "Overskredet", customer_name: null, phase: "udforelse", severity: "danger", issues: [{ kind: "budget", amount: 1_000 }] },
+        { id: fine!.id, title: "I orden", customer_name: null, phase: "udforelse", severity: "warning", issues: [{ kind: "documents" }] },
+      ],
+    });
   });
 
   it("kræver login og en organisation", async () => {

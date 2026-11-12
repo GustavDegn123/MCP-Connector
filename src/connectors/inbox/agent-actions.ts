@@ -22,6 +22,7 @@ import { danishMidnight, mondayOf, today } from "../../lib/listing.js";
 import { errorMessage, warnOnFailure } from "../../lib/log.js";
 import { refreshTokenIfNeeded } from "../microsoft/auth.js";
 import { sendMessage, sendMessageSchema } from "../microsoft/mail.js";
+import { recordQuoteDecision } from "../../jobs/sales-pipeline.js";
 import { sendQuoteFollowup } from "./followups.js";
 import { amountFormat, capitalize, sendQuoteEmail } from "./quote-email.js";
 
@@ -172,9 +173,12 @@ export function approvalSummary(view: AgentActionView): string {
         ? `Henvendelsen mangler: ${mail.missing.join(", ")}. Agenten har skrevet et svar, der beder om oplysningerne.`
         : `Agenten har skrevet et svar på henvendelsen fra ${customer}.`;
     case "reply_to_question":
-      return mail.responseType === "negotiation"
-        ? `${customer} vil forhandle om tilbuddet. Agenten har skrevet et svar.`
-        : `${customer} har et spørgsmål til tilbuddet. Agenten har skrevet et svar.`;
+      if (mail.decision === "accepted") return `${customer} ser ud til at acceptere tilbuddet. Agenten har skrevet en tak; når du godkender, sendes svaret, og accepten registreres.`;
+      if (mail.decision === "rejected") return `${customer} ser ud til at afvise tilbuddet. Agenten har skrevet et svar; når du godkender, sendes det, og afslaget registreres.`;
+      if (mail.responseType === "negotiation") return `${customer} vil forhandle om tilbuddet. Agenten har skrevet et svar.`;
+      if (mail.responseType === "question") return `${customer} har et spørgsmål til tilbuddet. Agenten har skrevet et svar.`;
+      if (mail.responseType === "unclear") return `Det er ikke tydeligt, hvad ${customer} svarer. Agenten har skrevet et svar, der beder kunden bekræfte.`;
+      return `${customer} har svaret på tilbuddet. Agenten har skrevet et svar.`;
     case "payment_reminder": {
       const inv = mail.invoice;
       if (!inv) return `Agenten har skrevet en betalingspåmindelse til ${customer}.`;
@@ -337,6 +341,8 @@ export async function approveAgentAction(user: User, orgId: string, id: string) 
   if ((action.actionType === "reply_draft" || action.actionType === "reply_to_question") && action.inboxItemId) {
     await warnOnFailure(setInboxItemProcessed(orgId, action.inboxItemId, true), `Henvendelse ${action.inboxItemId} kunne ikke markeres som håndteret`, null);
   }
+  // Et svar på en accept eller et afslag, agenten ikke selv var sikker nok på: godkendelsen registrerer også afgørelsen.
+  if (action.actionType === "reply_to_question" && action.draft.decision) result = { ...result, ...(await registerDecision(user, orgId, action)) };
   await logAudit({
     org_id: orgId,
     user_id: user.email,
@@ -351,10 +357,30 @@ export async function approveAgentAction(user: User, orgId: string, id: string) 
   return { ...result, actionId: id, status: "approved" as const };
 }
 
+// Registrerer kundens accept eller afslag efter et godkendt svar (samme virkning som når agenten gør det selv). Mailen er sendt,
+// så en afgørelse, der ikke kan registreres (tilbuddet er ikke længere sendt), står kun i beskeden.
+async function registerDecision(user: User, orgId: string, action: AgentAction): Promise<{ quoteStatus: string | null; message?: string }> {
+  const item = action.inboxItemId ? await getInboxItem(orgId, action.inboxItemId) : null;
+  const decision = action.draft.decision!;
+  const recorded = item
+    ? await warnOnFailure(
+        recordQuoteDecision({ orgId, userId: user.email }, item, { response_type: decision, confidence: 1, summary: "", lost_reason: null }),
+        `Afgørelsen på kundesvar ${item.id} kunne ikke registreres`,
+        null,
+      )
+    : null;
+  if (recorded?.quoteStatus) return { quoteStatus: recorded.quoteStatus, message: `Svar sendt til ${action.draft.to}, og tilbuddet er registreret som ${recorded.quoteStatus}` };
+  return { quoteStatus: null, message: `Svar sendt til ${action.draft.to}. Tilbuddets status blev ikke ændret, fordi det ikke længere er sendt.` };
+}
+
 export async function rejectAgentActionById(user: User, orgId: string, id: string, reason: string | null) {
   await pendingOrThrow(orgId, id);
   const action = await rejectAgentAction(orgId, id, user.email, reason);
   if (!action) throw new AgentActionError("Handlingen er allerede godkendt eller afvist.", 409);
+  // Brugeren har valgt ikke at svare kunden: kundesvaret er håndteret og står ikke længere på chattens startskærm.
+  if (action.actionType === "reply_to_question" && action.inboxItemId) {
+    await warnOnFailure(setInboxItemProcessed(orgId, action.inboxItemId, true), `Kundesvar ${action.inboxItemId} kunne ikke markeres som håndteret`, null);
+  }
   await logAudit({
     org_id: orgId,
     user_id: user.email,

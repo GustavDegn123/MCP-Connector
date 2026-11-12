@@ -25,8 +25,8 @@
 
 /* ---------- Bånd: filtre til højre for overskriften ---------- */
 /* Ekstra luft under overskriften: siden har ingen filtre eller faner nederst i båndet som Overblik og Projekter. Toppen følger de andre sider. */
-.integrations-band { padding-bottom: 40px; }
-@media (max-width: 768px) { .integrations-band { padding-bottom: 20px; } }
+.integrations-band { padding-bottom: 24px; }
+@media (max-width: 768px) { .integrations-band { padding-bottom: 14px; } }
 .integrations-band .approvals-head { align-items: center; margin-bottom: 18px; }
 .integrations-filters { display: inline-flex; flex: none; gap: 2px; padding: 3px; border-radius: 10px; background: var(--hover); }
 .integrations-filter { padding: 6px 12px; border-radius: 8px; color: var(--approvals-muted); font-size: 13px; font-weight: 500; text-decoration: none; white-space: nowrap; transition: background 0.15s, color 0.15s; }
@@ -34,6 +34,9 @@
 
 /* ---------- Kategorier og kort ---------- */
 .integrations-body { display: flex; flex-direction: column; gap: 1.75rem; animation: view-in 0.25s ease; }
+/* Kategorierne fylder hele den centrerede 1200px-kolonne (approvals.css: .approvals-body > *), så korte kategorier ikke
+   krymper til deres indhold og står forskudt; samme regel som på Agenter. */
+.approvals-body.integrations-body > * { width: 100%; box-sizing: border-box; margin-left: auto; margin-right: auto; }
 .integration-category { display: grid; gap: 10px; }
 .integration-category-title { margin: 0; color: var(--approvals-ink); font-size: 15px; font-weight: 600; }
 .integration-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }

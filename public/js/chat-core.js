@@ -756,12 +756,11 @@ $("file-input").addEventListener("change", (event) => {
   if (file) uploadFile(file);
 });
 
-for (const id of ["chips", "composer-chips"]) {
-  $(id).addEventListener("click", (event) => {
-    const chip = event.target.closest(".chip");
-    if (chip?.dataset.send) send(chip.dataset.send);
-  });
-}
+// Hurtige handlinger over feltet: et klik sender knappens tekst.
+$("composer-chips").addEventListener("click", (event) => {
+  const chip = event.target.closest(".chip");
+  if (chip?.dataset.send) send(chip.dataset.send);
+});
 
 $("new-chat").addEventListener("click", newConversation);
 

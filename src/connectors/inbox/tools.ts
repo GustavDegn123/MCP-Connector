@@ -138,7 +138,7 @@ export const inboxTools: ConnectorTool[] = [
     name: "get_agent_overview",
     auditAction: "agent.overview",
     description:
-      "Viser en samlet oversigt over ventende opgaver: henvendelser, tilbud, opfølgninger og økonomi. " +
+      "Viser en samlet oversigt over ventende opgaver: henvendelser, tilbud, opfølgninger, økonomi og aktive projekter, der kræver opmærksomhed (overskredet budget, passeret deadline, ingen dokumenter). " +
       "count er det fulde antal; items er højst de 5 første. id på en henvendelse bruges i create_quote_from_lead, quote_id i send_quote_email og send_quote_followup. Ufaktureret arbejde er tilbudsbeløb ekskl. moms; forfaldne fakturaer er beløb inkl. moms i DKK.",
     schema: z.object({}),
     annotations: { readOnlyHint: true, openWorldHint: false },

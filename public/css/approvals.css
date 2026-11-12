@@ -10,14 +10,14 @@
   --tone-success-bg: var(--success-soft);
   --tone-mail-color: #5b51c2;
 }
-:root[data-theme="light"] .module-approvals, :root[data-theme="light"] .module-overview, :root[data-theme="light"] .module-agents, :root[data-theme="light"] .module-projects {
+:root[data-theme="light"] .module-approvals, :root[data-theme="light"] .module-overview, :root[data-theme="light"] .module-agents, :root[data-theme="light"] .module-projects, :root[data-theme="light"] .module-chat {
   --approvals-ink: #1a1a2e;
   --approvals-ink-contrast: #ffffff;
   --approvals-muted: #6b7280;
   --approvals-badge: #e5e7eb;
   --approvals-badge-text: #4b5563;
 }
-:root[data-theme="dark"] .module-approvals, :root[data-theme="dark"] .module-overview, :root[data-theme="dark"] .module-agents, :root[data-theme="dark"] .module-projects {
+:root[data-theme="dark"] .module-approvals, :root[data-theme="dark"] .module-overview, :root[data-theme="dark"] .module-agents, :root[data-theme="dark"] .module-projects, :root[data-theme="dark"] .module-chat {
   --tone-mail-color: #aaa3f2;
   --approvals-ink: var(--text);
   --approvals-ink-contrast: var(--bg);
