@@ -1,6 +1,5 @@
-// Projekter-modulet: tællerkort og organisationens projekter fra /api/projects som pipeline (Leads, Igangværende, Afsluttet,
-// Tabt) eller liste, og en detaljevisning pr. projekt (#projects/<id>) med kunde, projektinfo, tilbud, dokumenter, fakturaer,
-// mails og aktivitet. Kildemærker (OS, D, N …) viser, hvor data kommer fra (UiHelpers.renderSourceIcon).
+// Projekter-modulet: organisationens aktive projekter fra /api/projects-page/list i faserne Ordre → Udførelse → Aflevering →
+// Garantiperiode som kort eller liste. Detaljesiden (#projects/<id>/<fane>) ligger i project-detail.js.
 // navigation.js kalder initProjects(section) første gang modulet vises. ProjectUi bruges også af reports.js.
 
 const ProjectUi = (() => {
@@ -44,290 +43,174 @@ const ProjectUi = (() => {
 })();
 
 function initProjects(section) {
-  const { el, icon, emptyState, renderSourceIcon, renderSourceTag, sourceInfo, projectSource } = UiHelpers;
-  const { dkk, number, date, percent, deviationClass } = ProjectUi;
+  const { el, icon, emptyState } = UiHelpers;
 
-  function deviationBadge(pct) {
-    const cls = deviationClass(pct);
-    return cls ? el("span", `deviation ${cls}`, percent(pct)) : el("span", "", "–");
-  }
-
+  // Topbaren har kun menuknappen (mobil) som på Godkendelser; oversigtens overskrift står i det hvide bånd øverst.
   section.classList.add("module-projects");
   section.innerHTML = `
-    <header class="topbar module-topbar">
+    <header class="topbar module-topbar approvals-topbar">
       <button type="button" class="icon-button menu-button" data-nav-toggle aria-label="Vis menu" aria-controls="sidebar" aria-expanded="false">
         <i data-lucide="menu" aria-hidden="true"></i>
       </button>
-      <h1 class="module-title">Projekter</h1>
     </header>
-    <div class="module-scroll projects" id="projects-scroll"></div>`;
+    <div class="module-scroll" id="projects-scroll"></div>`;
   const scroll = section.querySelector("#projects-scroll");
 
-  // Farve pr. projektstatus (badges) og pr. kolonne (dot): blå leads, orange i gang, grøn afsluttet, grå tabt.
-  const STATUS_TONES = { ny: "lead", tilbud_sendt: "active", accepteret: "done", i_gang: "active", afsluttet: "done", annulleret: "lost" };
-  const statusPill = (status) => el("span", `status-pill tone-${STATUS_TONES[status] || "lead"}`, ProjectUi.statusName(status));
 
-  // ---------- Oversigt: tællerkort og projekter som pipeline eller liste ----------
+  // ---------- Oversigt: aktive projekter i faserne Ordre → Udførelse → Aflevering → Garantiperiode ----------
+  // Data fra /api/projects-page/list (api/projects-page.ts), som filtrerer og sorterer; fanerne følger Godkendelser.
 
-  // Kolonnerne svarer til API'ets statusgrupper; "ny" dækker ny, tilbud sendt og accepteret (alt før arbejdet starter).
-  // Afsluttet og Tabt er historik: kun de nyeste tre, indtil man folder kolonnen ud.
-  const BOARD = [
-    { group: "ny", label: "Leads", tone: "lead", empty: "Ingen nye henvendelser.", limit: 20 },
-    { group: "i_gang", label: "Igangværende", tone: "active", empty: "Ingen projekter i gang.", limit: 20 },
-    { group: "afsluttet", label: "Afsluttet", tone: "done", empty: "Ingen afsluttede projekter endnu.", limit: 3, history: true },
-    { group: "annulleret", label: "Tabt", tone: "lost", empty: "Ingen tabte projekter", limit: 3, history: true },
+  const PHASE_TABS = [
+    { key: "all", label: "Alle" },
+    { key: "ordre", label: "Ordre" },
+    { key: "udforelse", label: "Udførelse" },
+    { key: "aflevering", label: "Aflevering" },
+    { key: "garantiperiode", label: "Garantiperiode" },
   ];
-  const GROUP_TONES = Object.fromEntries(BOARD.map((def) => [def.group, def.tone]));
-  const VIEW_KEY = "projects:view";
-  const savedView = (() => {
+  const PHASE_NAMES = Object.fromEntries(PHASE_TABS.slice(1).map((t) => [t.key, t.label]));
+  const PHASE_STATUS = {
+    on_track: { label: "På sporet", tone: "done" },
+    watch: { label: "Hold øje", tone: "active" },
+    at_risk: { label: "I risiko", tone: "danger" },
+  };
+  const SORTS = [
+    ["name", "Navn"],
+    ["phase", "Fase"],
+    ["budget", "Budgetforbrug"],
+    ["progress", "Fremdrift"],
+  ];
+  const LAYOUT_KEY = "projects:layout";
+  const savedLayout = (() => {
     try {
-      return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "pipeline";
+      return localStorage.getItem(LAYOUT_KEY) === "list" ? "list" : "cards";
     } catch {
-      return "pipeline";
+      return "cards";
     }
   })();
-  const state = { projects: null, summary: null, error: null, search: "", expanded: new Set(), view: savedView };
+  const state = { projects: null, counts: null, error: null, phase: "all", sort: "name", direction: "asc", layout: savedLayout };
   let listView = null;
+  let requestId = 0;
 
-  const matches = (p, term) => [p.title, p.address, p.customer?.name, p.type].some((v) => v?.toLowerCase().includes(term));
-  // Afsluttede efter afslutningsdato, resten som API'et leverer dem (nyeste først).
-  const completedFirst = (a, b) => (b.completedAt ?? b.createdAt).localeCompare(a.completedAt ?? a.createdAt);
+  // ----- Formatering -----
 
-  function newProject() {
-    ChatApp.draftInChat("Opret et nyt projekt: ");
+  const amountFormat = new Intl.NumberFormat("da-DK", { maximumFractionDigits: 0 });
+  const millionFormat = new Intl.NumberFormat("da-DK", { maximumFractionDigits: 1 });
+  const monthFormat = new Intl.DateTimeFormat("da-DK", { month: "short", year: "numeric" });
+  // 3.000.000 → "3 mio.", 186.400 → "186.400".
+  const compactAmount = (value) => (Math.abs(value) >= 1_000_000 ? `${millionFormat.format(value / 1_000_000)} mio.` : amountFormat.format(value));
+  // "2026-03" → "Mar 2026".
+  const monthName = (value) => {
+    if (!value) return "";
+    const text = monthFormat.format(new Date(`${value.slice(0, 7)}-15T12:00:00`)).replace(".", "");
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  };
+  const budgetText = (p) => (p.budgetTotal ? `kr ${compactAmount(p.budgetSpent)} / ${compactAmount(p.budgetTotal)}` : "Intet budget");
+  const budgetRatio = (p) => (p.budgetTotal ? p.budgetSpent / p.budgetTotal : null);
+  // Grøn under 80 %, gul 80–100 %, rød over budgettet.
+  const budgetTone = (ratio) => (ratio === null ? "" : ratio > 1 ? "danger" : ratio >= 0.8 ? "active" : "done");
+  const nameLine = (p) => [p.name, p.type].filter(Boolean).join(" · ");
+  const clientLine = (p) => [p.client || "Ingen kunde", PHASE_NAMES[p.phase]].join(" · ");
+  function periodText(p) {
+    if (p.phase === "garantiperiode" && p.warrantyEndDate) return `Garanti til ${monthName(p.warrantyEndDate)}`;
+    return p.endDate ? `${monthName(p.startDate)} – ${monthName(p.endDate)}` : `Fra ${monthName(p.startDate)}`;
+  }
+  const projectHref = (p) => `#projects/${encodeURIComponent(p.slug)}`;
+
+  // ----- Byggesten -----
+
+  function statusBadge(status) {
+    const def = PHASE_STATUS[status] || PHASE_STATUS.on_track;
+    const pill = el("span", `status-pill phase-status tone-${def.tone}`);
+    pill.append(el("span", "status-dot"), def.label);
+    return pill;
   }
 
-  // Overskrift, søgning og visningsskift bygges én gang, så søgefeltet beholder fokus; kun tællerkort og indhold bygges om.
-  function buildListView() {
-    const head = el("div", "projects-head");
-    const titles = el("div");
-    titles.append(el("h2", "projects-title", "Projekter"), el("p", "projects-subtitle", "Leads, igangværende og afsluttede projekter med økonomi"));
-    const create = el("button", "button");
-    create.type = "button";
-    create.title = "Åbner chatten med beskeden klar til at sende";
-    create.append(icon("plus"), "Opret nyt projekt");
-    create.addEventListener("click", newProject);
-    head.append(titles, create);
-
-    const summary = el("div", "project-stats");
-    summary.setAttribute("aria-live", "polite");
-
-    const toolbar = el("div", "projects-toolbar");
-    const search = el("label", "projects-search");
-    const input = el("input");
-    input.type = "search";
-    input.placeholder = "Søg i navn, adresse, kunde eller type";
-    input.setAttribute("aria-label", "Søg i projekter");
-    input.autocomplete = "off";
-    input.value = state.search;
-    input.addEventListener("input", () => {
-      state.search = input.value.trim();
-      renderBoard();
-    });
-    search.append(icon("search"), input);
-
-    const toggle = el("div", "view-toggle");
-    toggle.setAttribute("role", "group");
-    toggle.setAttribute("aria-label", "Visning");
-    const buttons = [
-      ["pipeline", "kanban", "Pipeline"],
-      ["list", "list", "Liste"],
-    ].map(([view, iconName, label]) => {
-      const button = el("button", "view-toggle-button");
-      button.type = "button";
-      button.dataset.view = view;
-      button.append(icon(iconName), label);
-      button.addEventListener("click", () => {
-        state.view = view;
-        try {
-          localStorage.setItem(VIEW_KEY, view);
-        } catch {
-          // Uden storage huskes valget bare ikke.
-        }
-        syncToggle();
-        renderBoard();
-      });
-      return button;
-    });
-    const syncToggle = () => buttons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === state.view)));
-    syncToggle();
-    toggle.append(...buttons);
-    toolbar.append(search, toggle);
-
-    const board = el("div", "project-board");
-    listView = { root: [head, summary, toolbar, board], summary, board };
+  // Afrundet bjælke med baggrundsspor; bredden højst 100 %.
+  function bar(ratio, tone, label) {
+    const track = el("span", `progress-track${tone ? ` tone-${tone}` : ""}`);
+    track.setAttribute("role", "progressbar");
+    track.setAttribute("aria-label", label);
+    track.setAttribute("aria-valuemin", "0");
+    track.setAttribute("aria-valuemax", "100");
+    if (ratio !== null) track.setAttribute("aria-valuenow", String(Math.round(ratio * 100)));
+    const fill = el("span", "progress-fill");
+    fill.style.width = `${Math.max(0, Math.min(1, ratio ?? 0)) * 100}%`;
+    track.append(fill);
+    return track;
   }
 
-  // ----- Tællerkort -----
-
-  function summaryCard(label, value, note, tone = "") {
-    const card = el("div", `project-stat fade-in${tone ? ` tone-${tone}` : ""}`);
-    card.append(el("p", "project-stat-label", label), el("p", "project-stat-value", value), el("p", "project-stat-note", note));
-    return card;
+  function metric(label, value, ratio, tone) {
+    const box = el("div", "phase-metric");
+    const head = el("div", "phase-metric-head");
+    head.append(el("span", "phase-metric-label", label), el("span", "phase-metric-value", value));
+    box.append(head, bar(ratio, tone, label));
+    return box;
   }
 
-  function skeletonCard(className) {
-    const card = el("div", `${className} skeleton-card`);
-    card.setAttribute("aria-hidden", "true");
-    card.append(el("span", "skeleton skeleton-line short"), el("span", "skeleton skeleton-line tall"), el("span", "skeleton skeleton-line"));
-    return card;
-  }
-
-  // Samme tal som API'ets summary; bruges, hvis serveren er ældre end feltet (fx en dev-server, der ikke er genstartet).
-  function summarize(projects) {
-    const sum = (list, value) => list.reduce((total, p) => total + (value(p) ?? 0), 0);
-    return {
-      leads: projects.filter((p) => p.statusGroup === "ny").length,
-      active: projects.filter((p) => p.statusGroup === "i_gang").length,
-      estimatedTotal: sum(projects.filter((p) => p.statusGroup !== "annulleret"), (p) => p.quote?.amount),
-      invoicedTotal: sum(projects, (p) => p.invoicing?.invoiced),
-      outstandingTotal: sum(projects, (p) => p.invoicing?.outstanding),
-    };
-  }
-
-  function renderSummary() {
-    const s = state.summary;
-    if (state.error) {
-      listView.summary.removeAttribute("aria-busy");
-      return listView.summary.replaceChildren();
+  function manager(p) {
+    const box = el("span", "phase-manager");
+    if (p.manager) {
+      box.append(el("span", "avatar", p.manager.initials), el("span", "phase-manager-name", p.manager.name));
+    } else {
+      const avatar = el("span", "avatar empty");
+      avatar.append(icon("user"));
+      box.append(avatar, el("span", "phase-manager-name muted", "Ingen projektleder"));
     }
-    if (!s) {
-      listView.summary.setAttribute("aria-busy", "true");
-      return listView.summary.replaceChildren(...[1, 2, 3, 4].map(() => skeletonCard("project-stat")));
-    }
-    listView.summary.removeAttribute("aria-busy");
-    listView.summary.replaceChildren(
-      summaryCard("Aktive projekter", String(s.active), "I gang lige nu", "lead"),
-      summaryCard("Leads", String(s.leads), "Nye, med tilbud sendt eller accepteret", "active"),
-      summaryCard("Estimeret værdi", dkk(s.estimatedTotal), "Tilbud ekskl. moms, uden tabte"),
-      summaryCard("Faktureret", dkk(s.invoicedTotal), s.outstandingTotal ? `Inkl. moms · ${dkk(s.outstandingTotal)} udestående` : "Inkl. moms · intet udestående", "done"),
-    );
+    return box;
   }
 
-  // ----- Projektkort -----
+  // ----- Kort -----
 
-  // Datoen i kortets bundlinje: afslutning, deadline eller oprettelse; teksten i tooltippet siger hvilken.
-  function cardDate(p) {
-    if (p.statusGroup === "afsluttet" && p.completedAt) return ["Afsluttet", p.completedAt];
-    if (p.statusGroup === "i_gang" && p.deadline) return ["Deadline", p.deadline];
-    return ["Oprettet", p.createdAt];
-  }
-
-  // Projekttypen gemmes med små bogstaver (statistikken grupperer på den); vises med stort forbogstav.
-  const typeName = (type) => (type ? type.charAt(0).toUpperCase() + type.slice(1) : null);
-
-  // Afsluttede viser det fakturerede, ellers tilbudsprisen.
-  const cardAmount = (p) => (p.statusGroup === "afsluttet" && p.invoicing ? p.invoicing.invoiced : p.quote?.amount);
-
-  function customerLine(p, className) {
-    const line = el("p", className);
-    line.append(renderSourceIcon(projectSource(p)), el("span", "", p.customer?.name || "Ingen kunde"));
-    line.title = `Fra ${sourceInfo(projectSource(p)).title}`;
-    return line;
-  }
-
-  function projectCard(p, index) {
-    const item = el("li", "project-card fade-in");
+  function phaseCard(p, index) {
+    const item = el("li", "project-card phase-card fade-in");
     // Kortene toner ind efter hinanden, men højst et halvt sekund i alt.
     item.style.setProperty("--delay", `${Math.min(index, 10) * 40}ms`);
     const link = el("a", "project-card-link");
-    link.href = `#projects/${p.id}`;
-    const top = el("div", "project-card-top");
-    top.append(el("span", "project-card-title", p.title), statusPill(p.status));
-    const meta = [p.squareMeters ? number(p.squareMeters, " m²") : null, typeName(p.type)].filter(Boolean).join(" · ");
-    const [dateLabel, dateValue] = cardDate(p);
-    const foot = el("div", "project-card-foot");
-    const amount = cardAmount(p);
-    const when = el("span", "project-card-date", date(dateValue));
-    when.title = `${dateLabel} ${date(dateValue)}`;
-    foot.append(el("span", "project-card-amount", typeof amount === "number" ? dkk(amount) : "Ingen pris"), when);
-    link.append(top, customerLine(p, "project-card-customer"), el("p", "project-card-meta", meta || `Oprettet ${date(p.createdAt)}`), foot);
-    if (p.invoicing?.overdue > 0) {
-      link.append(el("p", "project-card-alert", `${dkk(p.invoicing.overdue)} forfaldent`));
-    }
+    link.href = projectHref(p);
+    const top = el("div", "phase-card-top");
+    top.append(el("span", "phase-card-number", p.number || ""), statusBadge(p.status));
+    const titles = el("div", "phase-card-titles");
+    titles.append(el("p", "phase-card-name", nameLine(p)), el("p", "phase-card-client", clientLine(p)));
+    const ratio = budgetRatio(p);
+    const progress = metric("Fremdrift", p.progress === null ? "–" : `${p.progress} %`, p.progress === null ? null : p.progress / 100, "lead");
+    const budget = metric("Budget brugt", budgetText(p), ratio, budgetTone(ratio));
+    const foot = el("div", "phase-card-foot");
+    foot.append(manager(p), el("span", "phase-card-period", periodText(p)));
+    link.append(top, titles, progress, budget, foot);
     item.append(link);
     return item;
-  }
-
-  // ----- Kolonner -----
-
-  function column(def, projects) {
-    const col = el("section", `project-column tone-${def.tone}`);
-    const headingId = `project-column-${def.group}`;
-    col.setAttribute("aria-labelledby", headingId);
-    const head = el("header", "project-column-head");
-    const title = el("h3", "", def.label);
-    title.id = headingId;
-    head.append(el("span", "tone-dot"), title, el("span", "project-column-count", projects ? String(projects.length) : ""));
-    col.append(head);
-
-    if (!projects) {
-      const list = el("div", "project-cards");
-      list.append(...[1, 2, 3].map(() => skeletonCard("project-card")));
-      col.append(list);
-      return col;
-    }
-    if (!projects.length) {
-      col.append(el("p", "project-column-empty", state.search ? "Ingen matcher søgningen." : def.empty));
-      return col;
-    }
-    const showAll = state.expanded.has(def.group);
-    const visible = showAll ? projects : projects.slice(0, def.limit);
-    // Udfoldet scroller kolonnen selv, så den ikke bliver længere end de andre.
-    const list = el("ul", showAll ? "project-cards expanded" : "project-cards");
-    list.append(...visible.map((p, i) => projectCard(p, i)));
-    const toggleExpanded = () => {
-      if (showAll) state.expanded.delete(def.group);
-      else state.expanded.add(def.group);
-      renderBoard();
-    };
-    const hidden = projects.length - visible.length;
-    if (hidden > 0 && def.history) {
-      // Historikken: "+X mere" som et nedtonet kort sidst i kolonnen.
-      const more = el("li", "project-card more-card");
-      const button = el("button", "project-card-link", `+${hidden} mere`);
-      button.type = "button";
-      button.setAttribute("aria-expanded", "false");
-      button.addEventListener("click", toggleExpanded);
-      more.append(button);
-      list.append(more);
-    }
-    col.append(list);
-    if ((hidden > 0 && !def.history) || (showAll && projects.length > def.limit)) {
-      const more = el("button", "project-column-more", showAll ? "Vis færre" : `Vis alle (${projects.length})`);
-      more.setAttribute("aria-expanded", String(showAll));
-      more.type = "button";
-      more.addEventListener("click", toggleExpanded);
-      col.append(more);
-    }
-    return col;
   }
 
   // ----- Liste -----
 
   function listTable(projects) {
-    if (!projects.length) return el("p", "project-column-empty", "Ingen matcher søgningen.");
     const wrap = el("div", "project-table-wrap");
-    const table = el("table", "project-table");
+    const table = el("table", "project-table phase-table");
     const headRow = el("tr");
-    [["Projekt"], ["Kunde"], ["Status"], ["Type"], ["Estimeret", 1], ["Faktureret", 1], ["Oprettet", 1]].forEach(([label, numeric]) => headRow.append(el("th", numeric ? "num" : "", label)));
+    ["Projekt", "Kunde", "Fase", "Fremdrift", "Budget", "Status", "Leder", "Periode"].forEach((label) => headRow.append(el("th", "", label)));
     const thead = el("thead");
     thead.append(headRow);
     const tbody = el("tbody");
     for (const p of projects) {
       const tr = el("tr");
       const name = el("td", "title-cell");
-      const link = el("a", "", p.title);
-      link.href = `#projects/${p.id}`;
+      const link = el("a", "", nameLine(p));
+      link.href = projectHref(p);
       name.append(link);
-      const customer = el("td");
-      customer.append(customerLine(p, "project-table-customer"));
+      if (p.number) name.append(el("span", "phase-table-number", p.number));
+      const progress = el("td", "phase-table-metric");
+      progress.append(el("span", "", p.progress === null ? "–" : `${p.progress} %`), bar(p.progress === null ? null : p.progress / 100, "lead", "Fremdrift"));
+      const ratio = budgetRatio(p);
+      const budget = el("td", "phase-table-metric");
+      budget.append(el("span", "", budgetText(p)), bar(ratio, budgetTone(ratio), "Budget brugt"));
       const status = el("td");
-      status.append(statusPill(p.status));
-      tr.append(name, customer, status, el("td", "", typeName(p.type) || "–"), el("td", "num", p.quote ? dkk(p.quote.amount) : "–"), el("td", "num", p.invoicing ? dkk(p.invoicing.invoiced) : "–"), el("td", "num", date(p.createdAt)));
+      status.append(statusBadge(p.status));
+      const lead = el("td");
+      lead.append(manager(p));
+      tr.append(name, el("td", "", p.client || "–"), el("td", "", PHASE_NAMES[p.phase]), progress, budget, status, lead, el("td", "", periodText(p)));
       // Hele rækken kan klikkes; linket i første celle er det, tastatur og skærmlæsere bruger.
       tr.addEventListener("click", (event) => {
-        if (!event.target.closest("a")) window.location.hash = `#projects/${p.id}`;
+        if (!event.target.closest("a")) window.location.hash = projectHref(p);
       });
       tbody.append(tr);
     }
@@ -336,610 +219,225 @@ function initProjects(section) {
     return wrap;
   }
 
-  function renderBoard() {
-    const board = listView.board;
-    board.classList.remove("is-empty", "is-list");
+  // ----- Overskrift, faner og værktøjslinje (bygges én gang) -----
+
+  function buildListView() {
+    const page = el("section", "approvals-list-view");
+    page.innerHTML = `
+      <div class="approvals-band">
+        <div class="approvals-head">
+          <div class="approvals-head-text">
+            <h1 class="approvals-title">Projekter</h1>
+            <p class="approvals-subtitle" id="projects-subtitle">&nbsp;</p>
+          </div>
+        </div>
+        <div class="approvals-tabbar"><div class="approvals-tabs" role="tablist" aria-label="Faser"></div></div>
+      </div>
+      <div class="approvals-body">
+        <div class="projects-toolbar phase-toolbar"></div>
+        <div class="approvals-panel" role="tabpanel" id="projects-panel"></div>
+      </div>`;
+    const head = page.querySelector(".approvals-head");
+    const create = el("button", "button");
+    create.type = "button";
+    create.disabled = true;
+    create.title = "Kommer snart";
+    create.append(icon("plus"), "Nyt projekt");
+    head.append(create);
+
+    // Fanerne opdateres på stedet, så understregningen og badget kan glide over i den nye fane (som på Godkendelser).
+    const tabsBox = page.querySelector(".approvals-tabs");
+    const tabs = new Map(
+      PHASE_TABS.map(({ key, label }) => {
+        const tab = el("button", "approvals-tab");
+        tab.type = "button";
+        tab.id = `projects-tab-${key}`;
+        tab.setAttribute("role", "tab");
+        tab.setAttribute("aria-controls", "projects-panel");
+        const badge = el("span", "approvals-tab-count");
+        tab.append(label, badge);
+        tab.addEventListener("click", () => selectPhase(key));
+        tabsBox.append(tab);
+        return [key, { tab, badge }];
+      }),
+    );
+    // Piletasterne flytter mellem fanerne.
+    tabsBox.addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+      const index = PHASE_TABS.findIndex((t) => t.key === state.phase);
+      const next = PHASE_TABS[(index + (event.key === "ArrowRight" ? 1 : -1) + PHASE_TABS.length) % PHASE_TABS.length];
+      selectPhase(next.key);
+      tabs.get(next.key)?.tab.focus();
+    });
+
+    const toolbar = page.querySelector(".phase-toolbar");
+    const sorting = el("div", "phase-sort");
+    const select = el("select", "phase-sort-select");
+    select.setAttribute("aria-label", "Sortér efter");
+    for (const [value, label] of SORTS) {
+      const option = el("option", "", label);
+      option.value = value;
+      select.append(option);
+    }
+    select.value = state.sort;
+    select.addEventListener("change", () => {
+      state.sort = select.value;
+      loadProjects();
+    });
+    const direction = el("button", "icon-button phase-sort-direction");
+    direction.type = "button";
+    direction.addEventListener("click", () => {
+      state.direction = state.direction === "asc" ? "desc" : "asc";
+      syncDirection();
+      loadProjects();
+    });
+    const syncDirection = () => {
+      const asc = state.direction === "asc";
+      direction.replaceChildren(icon(asc ? "arrow-up" : "arrow-down"));
+      direction.setAttribute("aria-label", asc ? "Stigende, skift til faldende" : "Faldende, skift til stigende");
+      direction.title = asc ? "Stigende" : "Faldende";
+      renderIcons();
+    };
+    syncDirection();
+    sorting.append(select, direction);
+
+    const toggle = el("div", "view-toggle");
+    toggle.setAttribute("role", "group");
+    toggle.setAttribute("aria-label", "Visning");
+    const buttons = [
+      ["cards", "layout-grid", "Kort"],
+      ["list", "list", "Liste"],
+    ].map(([layout, iconName, label]) => {
+      const button = el("button", "view-toggle-button");
+      button.type = "button";
+      button.dataset.layout = layout;
+      button.append(icon(iconName), label);
+      button.addEventListener("click", () => {
+        state.layout = layout;
+        try {
+          localStorage.setItem(LAYOUT_KEY, layout);
+        } catch {
+          // Uden storage huskes valget bare ikke.
+        }
+        syncToggle();
+        renderPanel();
+      });
+      return button;
+    });
+    const syncToggle = () => buttons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.layout === state.layout)));
+    syncToggle();
+    toggle.append(...buttons);
+    toolbar.append(sorting, toggle);
+
+    listView = { page, tabs, toolbar, subtitle: page.querySelector("#projects-subtitle"), panel: page.querySelector("#projects-panel") };
+  }
+
+  function selectPhase(key) {
+    if (key === state.phase) return;
+    state.phase = key;
+    renderTabs();
+    loadProjects();
+  }
+
+  function renderTabs() {
+    for (const [key, { tab, badge }] of listView.tabs) {
+      const selected = state.phase === key;
+      tab.setAttribute("aria-selected", String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+      const count = state.counts?.[key];
+      badge.textContent = typeof count === "number" ? String(count) : "";
+      badge.hidden = typeof count !== "number";
+      badge.setAttribute("aria-label", `${count ?? 0} projekter`);
+    }
+    listView.panel.setAttribute("aria-labelledby", `projects-tab-${state.phase}`);
+    const total = state.counts?.all;
+    listView.subtitle.textContent =
+      typeof total === "number" ? `${total} ${total === 1 ? "projekt" : "projekter"} · status ud fra budget, tid og risiko` : "Status ud fra budget, tid og risiko";
+  }
+
+  // Pladsholder, mens data hentes; detaljevisningen bruger den med sine egne klasser.
+  function skeletonCard(className, tag = "div") {
+    const card = el(tag, `${className} skeleton-card`);
+    card.setAttribute("aria-hidden", "true");
+    card.append(el("span", "skeleton skeleton-line short"), el("span", "skeleton skeleton-line tall"), el("span", "skeleton skeleton-line"));
+    return card;
+  }
+
+  function renderPanel() {
+    const panel = listView.panel;
+    listView.toolbar.hidden = false;
     if (state.error) {
-      board.classList.add("is-empty");
-      board.replaceChildren(emptyState({ icon: "triangle-alert", title: "Projekterne kunne ikke hentes", text: state.error, action: { label: "Prøv igen", icon: "rotate-cw", onClick: loadProjects } }));
+      panel.removeAttribute("aria-busy");
+      panel.replaceChildren(emptyState({ icon: "triangle-alert", title: "Projekterne kunne ikke hentes", text: state.error, action: { label: "Prøv igen", icon: "rotate-cw", onClick: loadProjects } }));
       return renderIcons();
     }
     if (!state.projects) {
-      board.setAttribute("aria-busy", "true");
-      return board.replaceChildren(...BOARD.map((def) => column(def, null)));
+      panel.setAttribute("aria-busy", "true");
+      const grid = el("ul", "phase-grid");
+      grid.append(...[1, 2, 3].map(() => skeletonCard("project-card phase-card", "li")));
+      return panel.replaceChildren(grid);
     }
-    board.removeAttribute("aria-busy");
+    panel.removeAttribute("aria-busy");
+    if (!state.counts?.all) {
+      // Ingen aktive projekter: forklaring og vej til Integrationer.
+      listView.toolbar.hidden = true;
+      const empty = emptyState({ icon: "folder-kanban", title: "Ingen projekter endnu", text: "Projekter oprettes automatisk, når et tilbud vindes og synkroniseres fra ordrestyringssystemet." });
+      const link = el("a", "link phase-empty-link", "Tilslut dit ordrestyringssystem under Integrationer →");
+      link.href = "#integrations";
+      empty.append(link);
+      panel.replaceChildren(empty);
+      return renderIcons();
+    }
     if (!state.projects.length) {
-      board.classList.add("is-empty");
-      board.replaceChildren(
-        emptyState({
-          icon: "folder-plus",
-          title: "Ingen projekter endnu",
-          text: "Opret dit første projekt, eller importér dine historiske projekter fra Excel, så tilbud kan bygge på jeres egne priser.",
-          action: { label: "Opret dit første projekt", icon: "plus", onClick: newProject },
-        }),
-      );
-      return renderIcons();
+      panel.replaceChildren(el("p", "project-column-empty", `Ingen projekter i fasen ${PHASE_NAMES[state.phase] ?? ""}.`));
+      return;
     }
-    const term = state.search.toLowerCase();
-    const visible = term ? state.projects.filter((p) => matches(p, term)) : state.projects;
-    if (state.view === "list") {
-      board.classList.add("is-list");
-      board.replaceChildren(listTable(visible));
-      return renderIcons();
+    if (state.layout === "list") {
+      panel.replaceChildren(listTable(state.projects));
+    } else {
+      const grid = el("ul", "phase-grid");
+      grid.append(...state.projects.map((p, i) => phaseCard(p, i)));
+      panel.replaceChildren(grid);
     }
-    board.replaceChildren(
-      ...BOARD.map((def) => {
-        const projects = visible.filter((p) => p.statusGroup === def.group);
-        if (def.group === "afsluttet") projects.sort(completedFirst);
-        return column(def, projects);
-      }),
-    );
     renderIcons();
   }
 
   async function loadProjects() {
+    // Kun det seneste svar vises, hvis man skifter fane eller sortering hurtigt.
+    const id = ++requestId;
+    const params = new URLSearchParams({ phase: state.phase, sort: state.sort, direction: state.direction });
     try {
-      const res = await fetch("/api/projects");
+      const res = await fetch(`/api/projects-page/list?${params}`);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `Projekterne kunne ikke hentes (${res.status}).`);
-      state.projects = data.projects;
-      state.summary = data.summary ?? summarize(data.projects ?? []);
+      if (id !== requestId) return;
+      state.projects = data.projects ?? [];
+      state.counts = data.counts ?? null;
       state.error = null;
     } catch (err) {
+      if (id !== requestId) return;
       console.warn("Projekter kunne ikke hentes:", err);
       state.error = err.message || "Projekterne kunne ikke hentes.";
     }
-    if (currentId() === null) {
-      renderSummary();
-      renderBoard();
+    if (currentId() === null && listView) {
+      renderTabs();
+      renderPanel();
     }
   }
 
   function renderList() {
     if (!listView) buildListView();
-    scroll.replaceChildren(...listView.root);
-    renderSummary();
-    renderBoard();
+    scroll.className = "module-scroll approvals-page";
+    scroll.replaceChildren(listView.page);
+    renderTabs();
+    renderPanel();
     renderIcons();
   }
 
-  // ---------- Detaljevisning ----------
+  // ---------- Routing inden for modulet: #projects, #projects/<id> eller #projects/<id>/<fane> ----------
 
-  const timeFormat = new Intl.DateTimeFormat("da-DK", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-  const clockFormat = new Intl.DateTimeFormat("da-DK", { hour: "2-digit", minute: "2-digit" });
-  // Tidsstempler med klokkeslæt ("20. okt 2026 kl. 14.05"); rene datoer som date().
-  const dateTime = (value) =>
-    !value ? "–" : /^\d{4}-\d{2}-\d{2}$/.test(value) ? date(value) : timeFormat.format(new Date(value)).replace(/([a-zæøå])\./, "$1").replace(", ", " kl. ");
-  const SOURCE_TEXT = { manual: "Oprettet manuelt", inbox: "Oprettet fra en henvendelse i indbakken", import: "Importeret fra historiske projekter" };
-  const INVOICE_TONES = { paid: "done", overdue: "danger", sent: "active", draft: "lost" };
-  const SYSTEM_NAMES = { ordrestyring: "Ordrestyring", minuba: "Minuba", dinero: "Dinero", economic: "e-conomic" };
-
-  function backLink() {
-    const back = el("a", "detail-back");
-    back.href = "#projects";
-    back.append(icon("arrow-left"), "Projekter");
-    return back;
-  }
-
-  // Kort med overskrift, evt. noget i højre side af overskriften (kildemærke, status) og indhold.
-  function card(title, aside, ...children) {
-    const node = el("section", "detail-card");
-    const head = el("header", "detail-card-head");
-    head.append(el("h3", "detail-card-title", title));
-    if (aside) head.append(...[aside].flat().filter(Boolean));
-    node.append(head, ...children.filter(Boolean));
-    return node;
-  }
-
-  // Label venstre, værdi højre; tomme værdier udelades. href gør værdien til et link (mail, telefon).
-  function infoRow(label, value, href) {
-    if (value === null || value === undefined || value === "" || value === "–") return null;
-    const row = el("div", "kv-row");
-    const valueNode = href ? el("a", "kv-value link", value) : el("span", "kv-value", value);
-    if (href) valueNode.href = href;
-    row.append(el("span", "kv-label", label), valueNode);
-    return row;
-  }
-
-  function infoCard(title, aside, rows, emptyText) {
-    const filled = rows.filter(Boolean);
-    const list = el("div", "kv-list");
-    list.append(...(filled.length ? filled : [el("p", "detail-muted", emptyText)]));
-    return card(title, aside, list);
-  }
-
-  function stat(label, value, note, className = "") {
-    const node = el("div", `detail-stat ${className}`.trim());
-    node.append(el("span", "detail-stat-label", label), el("span", "detail-stat-value", value));
-    if (note) node.append(el("span", "detail-stat-note", note));
-    return node;
-  }
-
-  function economyStrip(project) {
-    const strip = el("div", "detail-stats");
-    const invoicing = project.invoicing;
-    strip.append(
-      stat("Tilbudspris", project.quote ? dkk(project.quote.amount) : "–", "Ekskl. moms"),
-      stat("Faktureret", invoicing ? dkk(invoicing.invoiced) : "–", invoicing ? `${invoicing.invoiceCount} ${invoicing.invoiceCount === 1 ? "faktura" : "fakturaer"} · inkl. moms` : "Ingen fakturaer", invoicing ? "tone-done" : ""),
-      stat("Udestående", invoicing ? dkk(invoicing.outstanding) : "–", invoicing?.overdue ? `${dkk(invoicing.overdue)} forfaldent` : "Inkl. moms", invoicing?.overdue ? "danger" : ""),
-    );
-    const deviation = project.actuals?.deviationPct;
-    const cls = deviationClass(deviation);
-    strip.append(stat("Faktisk afvigelse", project.actuals ? percent(deviation) : "–", project.actuals ? `Kostpris ${dkk(project.actuals.actualCost)}` : "Ingen faktiske tal", cls ? `deviation-${cls}` : ""));
-    return strip;
-  }
-
-  function pdfButton(quote, label = "Generér PDF") {
-    const link = el("a", "button secondary small");
-    link.href = `/api/quotes/${encodeURIComponent(quote.id)}/pdf`;
-    link.setAttribute("download", "");
-    link.append(icon("file-down"), label);
-    return link;
-  }
-
-  // ----- Tilbud -----
-
-  function acceptTag(quote) {
-    if (quote.status === "accepteret") return el("span", "state-tag tone-done", `✓ Accepteret${quote.acceptedAt ? ` ${date(quote.acceptedAt)}` : ""}`);
-    if (quote.status === "afvist") return el("span", "state-tag tone-danger", "Afvist");
-    if (quote.status === "udkast") return el("span", "state-tag tone-lost", "Udkast");
-    return el("span", "state-tag tone-active", "Afventer");
-  }
-
-  // Linjerne som Linje | Enhed | Antal | Pris: timer, når linjen er timebaseret, ellers én samlet post.
-  function quoteTable(quote) {
-    const withActuals = Boolean(quote.actuals);
-    const wrap = el("div", "detail-table-wrap");
-    if (!quote.items.length) {
-      wrap.append(el("p", "detail-muted table-empty", "Tilbuddet har ingen linjeposter."));
-      return wrap;
-    }
-    const table = el("table", "detail-table");
-    const headRow = el("tr");
-    [["Linje"], ["Enhed"], ["Antal", 1], ["Pris", 1], ...(withActuals ? [["Faktisk", 1], ["Afvigelse", 1]] : [])].forEach(([label, numeric]) => headRow.append(el("th", numeric ? "num" : "", label)));
-    const thead = el("thead");
-    thead.append(headRow);
-    const tbody = el("tbody");
-    for (const item of quote.items) {
-      const hours = item.estimatedHours > 0;
-      const tr = el("tr");
-      const title = el("td", "title-cell", item.description);
-      if (item.trade) title.append(el("span", "cell-sub", item.trade));
-      tr.append(title, el("td", "", hours ? "timer" : "stk"), el("td", "num", hours ? number(item.estimatedHours) : "1"), el("td", "num", dkk(item.estimatedCost)));
-      if (withActuals) {
-        const deviation = el("td", "num");
-        deviation.append(deviationBadge(item.deviationPct));
-        tr.append(el("td", "num", item.actualCost === null ? "–" : dkk(item.actualCost)), deviation);
-      }
-      tbody.append(tr);
-    }
-    table.append(thead, tbody);
-    wrap.append(table);
-    return wrap;
-  }
-
-  function quoteSection(project) {
-    if (!project.quotes.length) {
-      return card(
-        "Tilbud",
-        null,
-        emptyState({
-          compact: true,
-          icon: "file-text",
-          title: "Ingen tilbud endnu",
-          text: "Lad assistenten beregne et tilbud ud fra projektets oplysninger og jeres priser.",
-          action: { label: "Lav et tilbud i chatten", icon: "message-square", onClick: () => ChatApp.draftInChat(`Lav et tilbud til projektet "${project.title}", projekt-id ${project.id}. `) },
-        }),
-      );
-    }
-    const quote = project.quotes.find((q) => q.isRepresentative) ?? project.quotes[0];
-    const aside = el("div", "detail-card-aside");
-    aside.append(el("span", "detail-card-note", `v${quote.version}`), acceptTag(quote), pdfButton(quote, "PDF"));
-
-    const total = el("div", "quote-total");
-    const basis = el("span", "quote-basis", `${number(quote.totals.estimatedHours)} timer · materialer ${dkk(quote.totals.materials)}`);
-    const sum = el("div", "quote-sum");
-    sum.append(el("span", "", "I alt ekskl. moms"), el("strong", "", dkk(quote.amount)));
-    total.append(basis, sum);
-    if (quote.actuals) total.append(el("span", "quote-basis", `Faktiske tal for ${quote.actuals.basedOnItems} af ${quote.items.length} linjer`));
-
-    const older = project.quotes.filter((q) => q !== quote);
-    let versions = null;
-    if (older.length) {
-      versions = el("div", "quote-versions");
-      versions.append(el("p", "kv-label", "Andre versioner"));
-      for (const q of older) {
-        const row = el("div", "quote-version");
-        const pdf = el("a", "link", "PDF");
-        pdf.href = `/api/quotes/${encodeURIComponent(q.id)}/pdf`;
-        pdf.setAttribute("download", "");
-        row.append(el("span", "", `Tilbud v${q.version} · ${ProjectUi.quoteStatusName(q.status)} · ${dateTime(q.acceptedAt ?? q.sentAt ?? q.createdAt)}`), el("span", "num", dkk(q.amount)), pdf);
-        versions.append(row);
-      }
-    }
-    const node = card("Tilbud", aside, quoteTable(quote), total, quote.notes ? el("p", "quote-notes", quote.notes) : null, versions);
-    node.classList.add("span-2");
-    return node;
-  }
-
-  // ----- Dokumenter: uploadede bilag og tilbuddenes PDF'er -----
-
-  const DOC_ICONS = { image: "image", pdf: "file-text", word: "file-type", excel: "file-spreadsheet" };
-
-  function docRow({ iconName, name, meta, href, download, onOpen, onDelete }) {
-    const row = el("li", "doc-row");
-    const open = el(onOpen ? "button" : "a", "doc-row-open");
-    if (onOpen) {
-      open.type = "button";
-      open.addEventListener("click", onOpen);
-    } else {
-      open.href = href;
-      if (download) open.setAttribute("download", "");
-    }
-    const tile = el("span", "doc-row-icon");
-    tile.append(icon(iconName));
-    const text = el("span", "doc-row-text");
-    text.append(el("span", "doc-row-name", name), el("span", "doc-row-meta", meta));
-    open.append(tile, text);
-    row.append(open);
-    if (onDelete) {
-      const del = el("button", "icon-button doc-row-delete");
-      del.type = "button";
-      del.title = "Slet dokument";
-      del.setAttribute("aria-label", `Slet ${name}`);
-      del.append(icon("trash-2"));
-      del.addEventListener("click", () => onDelete(del));
-      row.append(del);
-    }
-    return row;
-  }
-
-  function documentsSection(project) {
-    const tabs = el("div", "doc-tabs");
-    tabs.setAttribute("role", "tablist");
-    const list = el("ul", "doc-rows");
-    const body = el("div", "detail-documents");
-    let docs = null;
-    let error = null;
-    let tab = "all";
-
-    const quoteDocs = project.quotes.map((q) => ({
-      kind: "quote",
-      iconName: "file-text",
-      name: `Tilbud v${q.version}.pdf`,
-      meta: `NAVAI · ${ProjectUi.quoteStatusName(q.status)} · ${date(q.sentAt ?? q.createdAt)}`,
-      href: `/api/quotes/${encodeURIComponent(q.id)}/pdf`,
-      download: true,
-    }));
-    const uploaded = () =>
-      (docs || []).map((doc) => ({
-        kind: "attachment",
-        iconName: DOC_ICONS[doc.kind] || "file",
-        name: doc.fileName,
-        meta: `NAVAI · ${DocumentUi.formatSize(doc.fileSize)} · ${date(doc.createdAt)}`,
-        href: DocumentUi.fileUrl(doc),
-        onOpen: doc.previewUrl ? () => DocumentUi.openPreview(doc) : null,
-        onDelete: async (button) => {
-          if (!window.confirm(`Slet "${doc.fileName}"? Det kan ikke fortrydes.`)) return;
-          button.disabled = true;
-          try {
-            await DocumentUi.remove(doc.id);
-            docs = docs.filter((d) => d.id !== doc.id);
-            render();
-          } catch (err) {
-            button.disabled = false;
-            window.alert(err.message);
-          }
-        },
-      }));
-
-    const TABS = [
-      ["all", "Alle"],
-      ["attachment", "Bilag"],
-      ["quote", "Tilbud"],
-    ];
-    const tabButtons = TABS.map(([key, label]) => {
-      const button = el("button", "doc-tab", label);
-      button.type = "button";
-      button.setAttribute("role", "tab");
-      button.addEventListener("click", () => {
-        tab = key;
-        render();
-      });
-      return button;
-    });
-    tabs.append(...tabButtons);
-
-    function render() {
-      const all = [...uploaded(), ...quoteDocs];
-      tabButtons.forEach((b, i) => {
-        const [key] = TABS[i];
-        const count = key === "all" ? all.length : all.filter((d) => d.kind === key).length;
-        b.setAttribute("aria-selected", String(key === tab));
-        b.textContent = `${TABS[i][1]}${docs ? ` ${count}` : ""}`;
-      });
-      if (error) return list.replaceChildren(el("li", "detail-muted", error));
-      if (!docs && tab !== "quote") return list.replaceChildren(...UiHelpers.skeletons(2, "li"));
-      const shown = tab === "all" ? all : all.filter((d) => d.kind === tab);
-      if (!shown.length) {
-        return list.replaceChildren(el("li", "doc-rows-empty", tab === "quote" ? "Ingen tilbud endnu." : "Ingen bilag endnu. Træk filer herunder for at tilføje dem."));
-      }
-      list.replaceChildren(...shown.map(docRow));
-      renderIcons();
-    }
-
-    const zone = DocumentUi.uploadZone({
-      projectId: project.id,
-      compact: true,
-      onUploaded: (doc) => {
-        docs = [doc, ...(docs || [])];
-        render();
-      },
-    });
-    body.append(tabs, list, zone.element);
-    render();
-    DocumentUi.list(`?projectId=${encodeURIComponent(project.id)}`)
-      .then((loaded) => {
-        docs = loaded;
-        render();
-      })
-      .catch((err) => {
-        console.warn("Projektets dokumenter kunne ikke hentes:", err);
-        error = err.message || "Dokumenterne kunne ikke hentes.";
-        render();
-      });
-    return card("Dokumenter", null, body);
-  }
-
-  // ----- Fakturaer -----
-
-  function invoiceRow(invoice) {
-    const row = el("li", "invoice-row");
-    const main = el("div", "invoice-row-main");
-    const meta = [ProjectUi.sourceName(invoice.source), date(invoice.invoiceDate), invoice.paidDate ? `betalt ${date(invoice.paidDate)}` : invoice.dueDate ? `forfald ${date(invoice.dueDate)}` : null].filter((v) => v && v !== "–").join(" · ");
-    main.append(el("span", "invoice-row-number", invoice.number ? `Faktura ${invoice.number}` : "Faktura uden nr."), el("span", "invoice-row-meta", meta));
-    const side = el("div", "invoice-row-side");
-    const amount = invoice.currency && invoice.currency !== "DKK" ? `${number(invoice.amount)} ${invoice.currency}` : dkk(invoice.amount);
-    const label = invoice.status === "paid" ? "Betalt" : invoice.status === "draft" ? "Kladde" : invoice.status === "overdue" ? "Forfalden" : "Udestående";
-    side.append(el("span", "invoice-row-amount", amount), el("span", `status-pill tone-${INVOICE_TONES[invoice.status] || "lost"}`, label));
-    row.append(main, side);
-    return row;
-  }
-
-  function invoicesSection(project) {
-    const sources = [...new Set(project.invoices.map((i) => i.source).filter(Boolean))];
-    const aside = sources.length ? sources.map((s) => renderSourceTag(s)) : renderSourceTag("dinero");
-    if (project.invoices.length) {
-      const list = el("ul", "invoice-rows");
-      list.append(...project.invoices.map(invoiceRow));
-      return card("Fakturaer", aside, list, el("p", "detail-hint", "Beløb inkl. moms"));
-    }
-    const empty = el("div", "detail-empty");
-    empty.append(el("p", "detail-muted", "Ingen fakturaer koblet endnu. Kobl en faktura fra Dinero eller e-conomic, så projektets økonomi bliver komplet."));
-    const button = el("button", "button secondary small", "Kobl faktura i chatten");
-    button.type = "button";
-    button.addEventListener("click", () => ChatApp.draftInChat(`Find og kobl fakturaen til projektet "${project.title}", projekt-id ${project.id}. `));
-    empty.append(button);
-    return card("Fakturaer", aside, empty);
-  }
-
-  // ----- Noter og mails -----
-
-  // Noter er fritekst: én linje pr. afsnit, og ISO-datoer/-tidsstempler i teksten vises som danske datoer.
-  function notesSection(project) {
-    const box = el("div", "notes-body");
-    const ISO = /\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?\b/g;
-    for (const line of project.notes.split(/\n+/).map((l) => l.trim()).filter(Boolean)) {
-      box.append(el("p", "note-line", line.replace(ISO, (match) => (Number.isNaN(new Date(match).getTime()) ? match : dateTime(match.length === 10 ? match : new Date(match).toISOString())))));
-    }
-    const node = card("Noter", null, box);
-    node.classList.add("span-2");
-    return node;
-  }
-
-  // Mails om projektet (InboxUi i mail-ui.js): henvendelsen, det blev oprettet fra, og kundesvar på dets tilbud.
-  function mailsSection(project) {
-    const list = el("div");
-    const count = el("span", "detail-count");
-    count.hidden = true;
-    const node = card("Mails", [count, renderSourceTag("outlook", "Indbakke")], list);
-    node.classList.add("span-2");
-    let items = null;
-    const render = () => {
-      count.hidden = !items?.length;
-      if (items) count.textContent = String(items.length);
-      if (!items) {
-        const skeleton = el("ul", "skeleton-list");
-        skeleton.append(...UiHelpers.skeletons(2, "li"));
-        return list.replaceChildren(skeleton);
-      }
-      if (!items.length) return list.replaceChildren(el("p", "detail-muted", "Ingen mails er koblet til projektet. Projekter, der er oprettet fra en henvendelse, viser mailen her sammen med kundens svar."));
-      const ul = el("ul", "mail-list");
-      ul.append(
-        ...items.map((item) =>
-          InboxUi.row(item, {
-            showProject: false,
-            onChanged: (updated) => {
-              items = items.map((i) => (i.id === updated.id ? updated : i));
-              render();
-            },
-          }),
-        ),
-      );
-      list.replaceChildren(ul);
-      renderIcons();
-    };
-    render();
-    InboxUi.listForProject(project.id)
-      .then((loaded) => {
-        items = loaded;
-        render();
-      })
-      .catch((err) => {
-        console.warn("Projektets mails kunne ikke hentes:", err);
-        list.replaceChildren(el("p", "detail-muted", err.message || "Mailene kunne ikke hentes."));
-      });
-    return node;
-  }
-
-  // ----- Aktivitet -----
-
-  // Blå: NAVAI's handlinger; grøn: bekræftelser udefra (accept, betaling); orange: økonomi. source er kilden i tidslinjen.
-  const TIMELINE = {
-    created: { tone: "navai", source: (e) => (e.source === "inbox" ? ["outlook", "Indbakke"] : ["navai", "NAVAI"]), text: (e) => SOURCE_TEXT[e.source] || "Projektet blev oprettet" },
-    quote_created: { tone: "navai", source: () => ["navai", "NAVAI"], text: (e) => `Tilbud v${e.quoteVersion} oprettet` },
-    quote_sent: { tone: "navai", source: () => ["navai", "NAVAI"], text: (e) => `Tilbud v${e.quoteVersion} sendt til kunden` },
-    quote_accepted: { tone: "external", source: () => ["outlook", "Kunden"], text: (e) => `Tilbud v${e.quoteVersion} accepteret` },
-    followup: { tone: "navai", source: () => ["navai", "NAVAI"], text: (e) => `Opfølgning nr. ${e.followupNumber} sendt${e.quoteVersion ? ` på tilbud v${e.quoteVersion}` : ""}` },
-    invoice: { tone: "economy", source: (e) => [e.system || "dinero", SYSTEM_NAMES[e.system] || "Regnskab"], text: (e) => `Faktura ${e.invoiceNumber || "uden nr."} udstedt${typeof e.amount === "number" ? ` (${dkk(e.amount)})` : ""}` },
-    invoice_paid: { tone: "external", source: (e) => [e.system || "dinero", SYSTEM_NAMES[e.system] || "Regnskab"], text: (e) => `Faktura ${e.invoiceNumber || "uden nr."} betalt` },
-    completed: { tone: "external", source: () => ["navai", "NAVAI"], text: () => "Projektet blev afsluttet" },
-    external_case: { tone: "navai", source: (e) => [e.system, SYSTEM_NAMES[e.system] || e.system], text: (e) => `Sag #${e.caseNumber || "–"} oprettet i ${SYSTEM_NAMES[e.system] || e.system}` },
-  };
-
-  function timelineSection(project, loadedAt) {
-    const list = el("ol", "timeline");
-    for (const event of project.timeline || []) {
-      const def = TIMELINE[event.kind];
-      if (!def) continue;
-      const [sourceKey, sourceLabel] = def.source(event);
-      const item = el("li", `timeline-item tone-${def.tone}`);
-      const body = el("div", "timeline-body");
-      const meta = el("p", "timeline-meta");
-      const time = el("time", "", dateTime(event.at));
-      time.dateTime = event.at;
-      meta.append(time, el("span", "", "·"), renderSourceIcon(sourceKey), el("span", "", sourceLabel));
-      body.append(el("p", "timeline-text", def.text(event)), meta);
-      item.append(el("span", "timeline-dot"), body);
-      list.append(item);
-    }
-    // Systemerne, sagens data kommer fra; tidspunktet er, hvornår siden hentede dem.
-    const systems = [...new Set([project.externalRef?.system, ...project.invoices.map((i) => i.source)].filter(Boolean))].map((s) => SYSTEM_NAMES[s] || s);
-    const sync = el("p", "sync-bar");
-    const when = clockFormat.format(loadedAt).replace(":", ".");
-    sync.append(systems.length ? `✓ Synkroniseret med ${systems.join(" og ")} · Sidst opdateret kl. ${when}` : `Data fra NAVAI · Sidst opdateret kl. ${when}`);
-    const node = card("Aktivitet", null, list.children.length ? list : el("p", "detail-muted", "Ingen historik endnu."), sync);
-    node.classList.add("span-2");
-    return node;
-  }
-
-  // ----- Siden -----
-
-  function renderDetail(project) {
-    const loadedAt = new Date();
-    const source = projectSource(project);
-    const head = el("header", "detail-head");
-    const titles = el("div", "detail-titles");
-    const meta = el("div", "detail-meta");
-    meta.append(statusPill(project.status));
-    if (project.customer) meta.append(el("span", "", project.customer.name));
-    meta.append(el("span", "", `Oprettet ${date(project.createdAt)}`));
-    titles.append(el("h1", "detail-title", project.title), meta);
-
-    const actions = el("div", "project-actions");
-    const chat = el("button", "button secondary");
-    chat.type = "button";
-    chat.append(icon("message-square"), "Chat");
-    chat.addEventListener("click", () =>
-      ChatApp.draftInChat(`Jeg vil arbejde videre med projektet "${project.title}"${project.address ? ` (${project.address})` : ""}, projekt-id ${project.id}. `),
-    );
-    const edit = el("button", "button");
-    edit.type = "button";
-    edit.title = "Åbner chatten, hvor du kan beskrive ændringen";
-    edit.append(icon("pencil"), "Rediger");
-    edit.addEventListener("click", () => ChatApp.draftInChat(`Ret projektet "${project.title}", projekt-id ${project.id}: `));
-    actions.append(chat, edit);
-    head.append(titles, actions);
-
-    const customer = project.customer;
-    const ref = project.externalRef;
-    const customerCard = infoCard(
-      "Kunde",
-      renderSourceTag(source),
-      customer
-        ? [
-            infoRow("Firma", customer.name),
-            infoRow("Kontakt", customer.contactPerson),
-            infoRow("E-mail", customer.email, customer.email ? `mailto:${customer.email}` : null),
-            infoRow("Telefon", customer.phone, customer.phone ? `tel:${customer.phone.replace(/\s+/g, "")}` : null),
-            infoRow("CVR", customer.cvr),
-            infoRow("Adresse", customer.address),
-          ]
-        : [],
-      "Projektet har ingen kunde tilknyttet.",
-    );
-    const projectCard = infoCard(
-      "Projektinfo",
-      // Mærket viser forkortelsen: "OS Sag #2026-010".
-      ref ? renderSourceTag(ref.system, `Sag #${ref.caseNumber ?? ref.caseId}`) : renderSourceTag("navai"),
-      [
-        infoRow("Type", typeName(project.type)),
-        infoRow("Adresse", project.address),
-        infoRow("Areal", project.squareMeters ? number(project.squareMeters, " m²") : null),
-        infoRow("Oprettet", date(project.createdAt)),
-        infoRow("Forventet slut", project.deadline ? date(project.deadline) : null),
-        infoRow("Afsluttet", project.completedAt ? date(project.completedAt) : null),
-      ],
-      "Ingen projektoplysninger.",
-    );
-
-    const grid = el("div", "detail-grid");
-    grid.append(customerCard, projectCard, quoteSection(project), documentsSection(project), invoicesSection(project), mailsSection(project));
-    if (project.notes) grid.append(notesSection(project));
-    grid.append(timelineSection(project, loadedAt));
-
-    const page = el("div", "project-detail fade-in");
-    page.append(backLink(), head, economyStrip(project), grid);
-    scroll.replaceChildren(page);
-    renderIcons();
-  }
-
-  // Skelet i detaljevisningens form, mens projektet hentes.
-  function renderDetailSkeleton() {
-    const bar = (cls) => el("span", `skeleton ${cls}`);
-    const page = el("div", "project-detail");
-    page.setAttribute("aria-busy", "true");
-    const head = el("div", "detail-head");
-    const titles = el("div", "detail-titles skeleton-stack");
-    titles.append(bar("skeleton-line title"), bar("skeleton-line short"));
-    head.append(titles);
-    const stats = el("div", "detail-stats");
-    stats.append(...[1, 2, 3, 4].map(() => skeletonCard("detail-stat")));
-    const grid = el("div", "detail-grid");
-    grid.append(...[1, 2].map(() => skeletonCard("detail-card")));
-    const quote = el("div", "detail-card span-2 skeleton-stack");
-    quote.append(bar("skeleton-line short"), ...[1, 2, 3, 4].map(() => bar("skeleton-line")));
-    grid.append(quote);
-    page.append(backLink(), head, stats, grid);
-    scroll.replaceChildren(page);
-    renderIcons();
-  }
-
-  async function loadDetail(id) {
-    renderDetailSkeleton();
-    try {
-      const res = await fetch(`/api/projects/${encodeURIComponent(id)}`);
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || `Projektet kunne ikke hentes (${res.status}).`);
-      if (currentId() !== id) return;
-      renderDetail(data);
-      document.title = `${data.title} · ${APP_NAME}`;
-    } catch (err) {
-      console.warn("Projektet kunne ikke hentes:", err);
-      if (currentId() !== id) return;
-      // Samme opbygning som detaljesiden, så tilbage-linket står samme sted.
-      const page = el("div", "project-detail");
-      page.append(
-        backLink(),
-        emptyState({ icon: "triangle-alert", title: "Projektet kunne ikke hentes", text: err.message, action: { label: "Prøv igen", icon: "rotate-cw", onClick: () => loadDetail(id) } }),
-      );
-      scroll.replaceChildren(page);
-      renderIcons();
-    }
-  }
-
-  // ---------- Routing inden for modulet: #projects eller #projects/<id> ----------
+  // Detaljesiden ligger i project-detail.js.
+  let detail = null;
 
   function currentId() {
     const [module, id] = window.location.hash.replace(/^#/, "").split("/");
@@ -947,10 +445,14 @@ function initProjects(section) {
   }
 
   function route() {
-    if (window.location.hash.replace(/^#/, "").split("/")[0] !== "projects") return;
+    const [module, , tab] = window.location.hash.replace(/^#/, "").split("/");
+    if (module !== "projects") return;
     const id = currentId();
     if (id) {
-      loadDetail(id);
+      scroll.className = "module-scroll projects";
+      detail ??= initProjectDetail(scroll);
+      // Et fanebyt på samme projekt beholder scrollpositionen; et nyt projekt starter øverst.
+      if (!detail.show(id, tab ? decodeURIComponent(tab) : "overblik")) return;
     } else {
       renderList();
       document.title = `Projekter · ${APP_NAME}`;

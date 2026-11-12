@@ -41,6 +41,9 @@ export interface ProjectOverview {
   quoteCount: number;
   // Faktiske tal mod estimatet for linjerne med faktiske tal; null uden faktiske tal.
   actuals: { estimatedCost: number; actualCost: number; deviationPct: number | null } | null;
+  // Kostbudgettet for hele tilbuddet: estimeret omkostning for alle linjer (total), faktisk omkostning på linjerne med
+  // faktiske tal (spent) og den estimerede omkostning for de samme linjer (started). null uden tilbud med et estimat.
+  budget: { total: number; spent: number; started: number } | null;
   // Koblede fakturaer i DKK inkl. moms; null uden fakturaer, der tæller med.
   invoicing: ProjectInvoicing | null;
   // Hvor sagen kom fra (manual, inbox, import), og sagen i et eksternt sagssystem, hvis den er oprettet der.
@@ -54,6 +57,17 @@ function externalRefs(orgId: string, projectIds?: string[]): Promise<Map<string,
     logWarning("Sagernes eksterne koblinger kunne ikke hentes", err);
     return new Map<string, ExternalRef>();
   });
+}
+
+function costBudget(quote: QuoteWithItems): ProjectOverview["budget"] {
+  const total = quote.items.reduce((sum, item) => sum + estimatedLineTotal(item), 0);
+  if (total <= 0) return null;
+  const started = quote.items.filter((item) => actualLineTotal(item) !== null);
+  return {
+    total: round(total),
+    spent: round(started.reduce((sum, item) => sum + (actualLineTotal(item) ?? 0), 0)),
+    started: round(started.reduce((sum, item) => sum + estimatedLineTotal(item), 0)),
+  };
 }
 
 function overview(project: Project, quotes: QuoteWithItems[], customerName: string | undefined, invoicing: ProjectInvoicing | null, externalRef: ExternalRef | null = null): ProjectOverview {
@@ -74,6 +88,7 @@ function overview(project: Project, quotes: QuoteWithItems[], customerName: stri
     quote: quote ? { id: quote.quote.id, version: quote.quote.version, status: quote.quote.status, amount: round(quotedPrice(quote)) } : null,
     quoteCount: quotes.length,
     actuals: actuals ? { estimatedCost: round(actuals.estimatedCost), actualCost: round(actuals.actualCost), deviationPct: actuals.deviationPct } : null,
+    budget: quote ? costBudget(quote) : null,
     invoicing,
     source: project.source,
     externalRef,

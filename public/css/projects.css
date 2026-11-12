@@ -1,4 +1,4 @@
-/* Projekter-modulet (projects.js): tællerkort, pipeline (eller liste) efter status og en detaljevisning pr. projekt.
+/* Projekter-modulet (projects.js): aktive projekter i faser som kort (eller liste) og en detaljevisning pr. projekt.
    Fladt design: 0.5px kanter, ingen skygger, 12px på kort, 8px på mindre elementer, 24px på pills og felter.
    Platformens tokens fra common.css og layout.css; kildemærkerne (.src-icon, .src-tag) ligger i layout.css. */
 
@@ -55,22 +55,14 @@
 .link { color: var(--link); text-decoration: none; }
 .link:hover { text-decoration: underline; }
 
-/* ---------- Oversigt ---------- */
-.projects-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 1.25rem; }
-.projects-title { margin: 0; color: var(--text); font-size: 22px; font-weight: 500; letter-spacing: -0.02em; line-height: 1.2; }
-.projects-subtitle { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
-.projects-head .button, .project-actions .button, .detail-card-aside .button, .detail-empty .button { display: inline-flex; flex: none; align-items: center; gap: 6px; text-decoration: none; }
-.projects-head .button svg, .project-actions .button svg, .detail-card-aside .button svg { width: 15px; height: 15px; }
+/* ---------- Oversigt: aktive projekter i faser ----------
+   Overskrift og faner genbruger Godkendelsers bånd og faner (approvals.css: .approvals-band, .approvals-tab …). */
+.module-projects .approvals-head .button, .project-actions .button, .detail-card-aside .button, .detail-empty .button { display: inline-flex; flex: none; align-items: center; gap: 6px; text-decoration: none; }
+.module-projects .approvals-head .button svg, .project-actions .button svg, .detail-card-aside .button svg { width: 15px; height: 15px; }
+.module-projects .approvals-head .button:disabled { opacity: 0.55; cursor: not-allowed; }
 
-.project-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.project-stat { min-width: 0; padding: 14px 16px; border: 0.5px solid var(--hairline); border-radius: 12px; background: var(--card); }
-.project-stat-label { margin: 0; color: var(--muted); font-size: 12px; font-weight: 450; }
-.project-stat-value { margin: 6px 0 2px; color: var(--text); font-size: 22px; font-weight: 500; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.project-stat[class*="tone-"] .project-stat-value { color: color-mix(in srgb, var(--tone) 85%, var(--text)); }
-.project-stat-note { margin: 0; color: var(--faint); font-size: 12px; }
-.project-stat.skeleton-card { display: grid; gap: 8px; }
-
-.projects-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 1.25rem; margin-bottom: 12px; }
+.projects-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.projects-toolbar[hidden] { display: none; }
 .projects-search { position: relative; flex: 0 1 320px; min-width: 200px; }
 .projects-search svg { position: absolute; top: 50%; left: 12px; width: 15px; height: 15px; transform: translateY(-50%); color: var(--faint); pointer-events: none; }
 .projects-search input {
@@ -87,6 +79,24 @@
 }
 .projects-search input:hover { border-color: var(--hairline-strong); }
 .projects-search input:focus { outline: none; border-color: var(--accent); }
+
+
+.phase-sort { display: inline-flex; align-items: center; gap: 4px; }
+.phase-sort-select {
+  height: 34px;
+  padding: 0 30px 0 14px;
+  border: 0.5px solid var(--hairline);
+  border-radius: 24px;
+  background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  appearance: none;
+  cursor: pointer;
+}
+.phase-sort-select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.phase-sort-direction { width: 34px; height: 34px; border: 0.5px solid var(--hairline); border-radius: 50%; background: var(--card); color: var(--muted); }
+.phase-sort-direction svg { width: 15px; height: 15px; }
 
 .view-toggle { display: inline-flex; padding: 3px; border: 0.5px solid var(--hairline); border-radius: 24px; background: var(--card); }
 .view-toggle-button {
@@ -108,15 +118,42 @@
 .view-toggle-button svg { width: 14px; height: 14px; }
 .view-toggle-button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); }
 
-/* Pipeline */
-.project-board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start; }
-.project-board.is-empty, .project-board.is-list { display: block; }
-.project-column { min-width: 0; }
-.project-column-head { display: flex; align-items: center; gap: 8px; padding: 2px 4px 10px; }
-.project-column-head h3 { margin: 0; color: var(--text); font-size: 13px; font-weight: 500; }
-.tone-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--tone); }
-.project-column-count { color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; }
-.project-column-count:empty { display: none; }
+/* Kort: tre kolonner på brede skærme, ned til én på mobil. */
+.phase-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.project-card { border: 0.5px solid var(--hairline); border-radius: 12px; background: var(--card); transition: border-color 0.15s; }
+.project-card-link { display: block; width: 100%; padding: 12px 14px; border: 0; border-radius: inherit; background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.project-card-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.project-card.skeleton-card { display: grid; gap: 8px; padding: 14px; }
+.phase-card .project-card-link { display: flex; flex-direction: column; gap: 14px; height: 100%; padding: 16px; }
+.phase-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 22px; }
+.phase-card-number { color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; }
+.phase-card-titles { display: grid; gap: 3px; min-width: 0; }
+.phase-card-name { margin: 0; color: var(--text); font-size: 15px; font-weight: 600; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phase-card-client { margin: 0; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phase-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 12px; border-top: 0.5px solid var(--hairline); }
+.phase-card-period { color: var(--muted); font-size: 12px; white-space: nowrap; }
+
+/* Statusbadge: pill med farvet prik (tone-done grøn, tone-active gul, tone-danger rød). */
+.phase-status { gap: 6px; font-weight: 500; }
+.status-dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--tone, currentColor); }
+
+/* Fremdrift og budget: label og værdi over en afrundet bjælke på 6px. */
+.phase-metric { display: grid; gap: 6px; }
+.phase-metric-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.phase-metric-label { color: var(--muted); font-size: 12px; }
+.phase-metric-value { color: var(--text); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.progress-track { display: block; height: 6px; overflow: hidden; border-radius: 999px; background: var(--hover); }
+.progress-fill { display: block; height: 100%; border-radius: inherit; background: var(--tone, var(--faint)); transition: width 0.4s ease; }
+
+/* Projektleder: 32px avatar med initialer. */
+.phase-manager { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.avatar { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 50%; background: var(--approvals-ink, #1a1a2e); color: var(--approvals-ink-contrast, #fff); font-size: 12px; font-weight: 600; letter-spacing: 0.02em; }
+.avatar.empty { border: 0.5px dashed var(--hairline-strong); background: none; color: var(--faint); }
+.avatar.empty svg { width: 15px; height: 15px; }
+.phase-manager-name { overflow: hidden; color: var(--text); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.phase-manager-name.muted { color: var(--faint); }
+
+.phase-empty-link { margin-top: 4px; font-size: 13px; font-weight: 500; }
 .project-column-empty {
   margin: 0;
   padding: 22px 12px;
@@ -126,39 +163,6 @@
   font-size: 12px;
   text-align: center;
 }
-.project-column-more {
-  width: 100%;
-  margin-top: 8px;
-  padding: 8px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.project-cards { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
-/* Udfoldet kolonne scroller selv i stedet for at gøre siden lang. */
-.project-cards.expanded { max-height: 620px; overflow-y: auto; padding-right: 2px; overscroll-behavior: contain; }
-.project-card { border: 0.5px solid var(--hairline); border-radius: 12px; background: var(--card); transition: border-color 0.15s; }
-.project-card-link { display: block; width: 100%; padding: 12px 14px; border: 0; border-radius: inherit; background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
-.project-card-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-/* Lange titler deler ved orddeling (lang="da"); er der ikke plads til badgen ved siden af, rykker den ned under titlen. */
-.project-card-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 4px 8px; }
-.project-card-title { flex: 1 1 120px; min-width: 0; color: var(--text); font-size: 14px; font-weight: 500; line-height: 1.35; overflow-wrap: break-word; hyphens: auto; }
-.project-card-customer, .project-table-customer { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 6px 0 0; color: var(--text); font-size: 13px; }
-.project-card-customer span:last-child, .project-table-customer span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.project-table-customer { margin: 0; }
-.project-card-meta { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
-.project-card-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 0.5px solid var(--hairline); }
-.project-card-amount { color: var(--text); font-size: 13px; font-weight: 450; font-variant-numeric: tabular-nums; }
-.project-card-date { color: var(--faint); font-size: 12px; white-space: nowrap; }
-.project-card-alert { margin: 6px 0 0; color: var(--danger-text); font-size: 11px; font-weight: 450; }
-.project-card.more-card { opacity: 0.6; border-style: dashed; }
-.project-card.more-card .project-card-link { padding: 10px 14px; color: var(--muted); font-size: 12px; text-align: center; }
-.project-card.skeleton-card { display: grid; gap: 8px; padding: 14px; }
 
 /* Liste */
 .project-table-wrap { overflow-x: auto; border: 0.5px solid var(--hairline); border-radius: 12px; background: var(--card); }
@@ -170,6 +174,12 @@
 .project-table td.title-cell { min-width: 200px; white-space: normal; }
 .project-table td.title-cell a { color: var(--text); font-weight: 500; text-decoration: none; }
 .project-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.phase-table td { vertical-align: middle; }
+.phase-table-number { display: block; margin-top: 2px; color: var(--faint); font-size: 11.5px; }
+.phase-table-metric { min-width: 140px; }
+.phase-table-metric > span:first-child { display: block; margin-bottom: 5px; font-variant-numeric: tabular-nums; }
+.phase-table .avatar { width: 28px; height: 28px; font-size: 11px; }
 
 /* Kort, der toner ind, når de er klar (skeletons ligger i common.css). */
 .fade-in { animation: project-fade-in 0.3s ease-out both; animation-delay: var(--delay, 0ms); }
@@ -298,26 +308,22 @@
 
 @media (hover: hover) {
   .project-card:hover, .doc-row:hover { border-color: var(--hairline-strong); }
-  .project-column-more:hover, .doc-tab:hover, .view-toggle-button:hover { color: var(--text); background: var(--hover); }
+  .phase-sort-direction:hover, .doc-tab:hover, .view-toggle-button:hover { color: var(--text); background: var(--hover); }
   .view-toggle-button[aria-pressed="true"]:hover, .doc-tab[aria-selected="true"]:hover { background: var(--accent-soft); color: var(--accent-text); }
   .project-table tbody tr:hover { background: var(--hover); }
   .doc-row-delete:hover { color: var(--danger-text); }
 }
 
-/* To pipeline-kolonner på smalle desktops; under 768px stakker alt. */
-@media (max-width: 1100px) {
-  .project-board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
 @media (max-width: 900px) {
-  .detail-stats, .project-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .detail-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 768px) {
   .projects { padding: 20px 16px 40px; }
-  .projects-head { flex-direction: column; }
+  .module-projects .approvals-head { flex-direction: column; }
   .projects-search { flex-basis: 100%; }
-  .project-board, .detail-grid { grid-template-columns: minmax(0, 1fr); }
+  .phase-grid { grid-template-columns: minmax(0, 1fr); }
+  .detail-grid { grid-template-columns: minmax(0, 1fr); }
   .detail-card { padding: 14px; }
   .quote-sum { margin-left: 0; }
 }

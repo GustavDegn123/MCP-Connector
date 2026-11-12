@@ -51,10 +51,16 @@ export function lostAfterDays(): number {
 // Sager i disse statusser er accepteret og lever videre som projekt.
 const WON_PROJECT_STATUSES = new Set(["accepteret", "i_gang", "afsluttet"]);
 
+// Vundet: et accepteret tilbud eller en sag, der er oprettet i sagssystemet eller er accepteret, sat i gang eller afsluttet,
+// uanset hvad tilbuddets egen status siger (den kan være "sendt", hvis accepten skete uden for agenten). Projekter-siden
+// (api/projects-page.ts) bruger samme regel: kun vundne handler er projekter.
+export function isWonDeal(state: Pick<DealState, "quoteStatus" | "projectStatus" | "hasErpProject">): boolean {
+  return state.quoteStatus === "accepteret" || state.hasErpProject || (state.projectStatus !== null && WON_PROJECT_STATUSES.has(state.projectStatus));
+}
+
 export function resolveQuoteStage(state: DealState, { now = today(), lostAfter = lostAfterDays() } = {}): QuoteStage {
-  // Vundet først: et accepteret tilbud eller en sag, der er oprettet i sagssystemet eller sat i gang, er vundet, uanset
-  // hvad tilbuddets egen status siger (den kan være "sendt", hvis accepten skete uden for agenten).
-  if (state.quoteStatus === "accepteret" || state.hasErpProject || (state.projectStatus && WON_PROJECT_STATUSES.has(state.projectStatus))) return "won";
+  // Vundet først, så en accept vinder over alt andet.
+  if (isWonDeal(state)) return "won";
   if (state.quoteStatus === "afvist" || state.declined || state.projectStatus === "annulleret") return "lost";
 
   if (state.quoteStatus === "sendt") {

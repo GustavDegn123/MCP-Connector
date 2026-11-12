@@ -127,6 +127,13 @@ pagesRouter.get("/quotes/:id", async (req, res, next) => {
   }
 });
 
+// Projekter er et modul i platformen (chat.html#projects); /projects og /projects/:id er genveje til oversigten og ét projekt.
+pagesRouter.get(["/projects", "/projects/:id"], (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const id = typeof req.params.id === "string" ? req.params.id : "";
+  res.redirect(id ? `/chat#projects/${encodeURIComponent(id)}` : "/chat#projects");
+});
+
 // Agenter er et modul i platformen (chat.html#agents); /agents og /agents/:slug er genveje til oversigten og én agent.
 pagesRouter.get(["/agents", "/agents/:slug"], (req, res) => {
   res.set("Cache-Control", "no-store");

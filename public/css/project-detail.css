@@ -1,0 +1,117 @@
+/* Projektets detaljeside (project-detail.js): faner, fase-stepper, KPI-kort, indsigter, opmærksomhedspunkter, projektmapper,
+   forbrug mod budget og de kommende faner. Bygger på projects.css (detail-card, detail-grid, progress-track, status-dot,
+   status-pill og tone-klasserne) og fanerne fra approvals.css; tokens fra common.css og layout.css. */
+
+.detail-type { margin-left: 10px; color: var(--muted); font-size: 15px; font-weight: 400; letter-spacing: 0; }
+
+/* Fanerne under sidehovedet; linjen under dem går i fuld bredde. */
+.detail-tabbar { margin-top: -4px; border-bottom: 0.5px solid var(--hairline); }
+.detail-tabbar .approvals-tab { text-decoration: none; }
+.detail-tab-panel { display: flex; flex-direction: column; gap: 1.25rem; min-width: 0; }
+.detail-tab-panel.switching { animation: approvals-fade 0.22s ease; }
+.detail-integrations-link { display: inline-block; margin-top: 4px; font-size: 13px; font-weight: 500; }
+
+/* ---------- Fase-stepper ---------- */
+.phase-stepper-card { padding: 18px 20px; }
+.phase-stepper { display: flex; margin: 0; padding: 0; list-style: none; }
+.phase-step { position: relative; display: flex; flex: 1; flex-direction: column; align-items: center; gap: 8px; min-width: 0; text-align: center; }
+/* Linjen mellem cirklerne: fra midten af forrige trin til midten af dette. */
+.phase-step + .phase-step::before { content: ""; position: absolute; top: 13px; right: 50%; left: -50%; height: 2px; background: var(--hairline-strong); }
+.phase-step.done + .phase-step::before, .phase-step.done + .phase-step.active::before { background: var(--accent); }
+.phase-step-dot { position: relative; z-index: 1; display: grid; place-items: center; width: 28px; height: 28px; border: 2px solid var(--hairline-strong); border-radius: 50%; background: var(--card); color: var(--faint); font-size: 12px; font-weight: 600; }
+.phase-step-dot svg { width: 14px; height: 14px; }
+.phase-step.done .phase-step-dot { border-color: var(--accent); background: var(--accent); color: #fff; }
+.phase-step.active .phase-step-dot { border-color: var(--accent); color: var(--accent-text); box-shadow: 0 0 0 4px var(--accent-soft); }
+.phase-step-label { color: var(--faint); font-size: 12.5px; overflow-wrap: anywhere; }
+.phase-step.done .phase-step-label { color: var(--muted); }
+.phase-step.active .phase-step-label { color: var(--text); font-weight: 600; }
+
+/* ---------- KPI-kort ---------- */
+.kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.kpi-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.kpi-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 14px 16px; border: 0.5px solid var(--hairline); border-radius: 12px; background: var(--card); }
+.kpi-card.skeleton-card { display: grid; gap: 8px; }
+.kpi-label { color: var(--muted); font-size: 12px; font-weight: 450; }
+.kpi-value { color: var(--text); font-size: 22px; font-weight: 500; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.kpi-note { color: var(--faint); font-size: 12px; line-height: 1.45; }
+.kpi-empty { color: var(--muted); font-size: 14px; font-weight: 500; }
+.kpi-card.no-data { border-style: dashed; }
+
+/* ---------- Indsigter og opmærksomhed ---------- */
+.spark-card { border-color: color-mix(in srgb, var(--accent) 30%, var(--hairline)); background: color-mix(in srgb, var(--accent) 4%, var(--card)); }
+.spark-head { display: flex; align-items: center; gap: 8px; }
+.spark-icon { font-size: 16px; line-height: 1; }
+.spark-text { margin: 8px 0 0; color: var(--text); font-size: 13.5px; line-height: 1.55; }
+.spark-card .button { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; }
+.spark-card .button svg { width: 15px; height: 15px; }
+.spark-card .button:disabled { opacity: 0.55; cursor: not-allowed; }
+.insight-list { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.insight-item { display: flex; align-items: baseline; gap: 10px; color: var(--text); font-size: 13.5px; line-height: 1.5; }
+.insight-item .status-dot { transform: translateY(-2px); }
+
+.attention-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.attention-item + .attention-item { border-top: 0.5px solid var(--hairline); }
+.attention-row { display: flex; align-items: center; gap: 10px; padding: 10px 2px; color: var(--text); font-size: 13.5px; text-decoration: none; }
+a.attention-row:hover .attention-text { text-decoration: underline; }
+.attention-row > svg { width: 15px; height: 15px; margin-left: auto; color: var(--faint); }
+.attention-icon { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--warning-soft, var(--hover)); color: var(--warning); }
+.attention-icon svg { width: 15px; height: 15px; }
+
+/* ---------- Dokumenter ---------- */
+.docs-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.docs-toolbar .button { display: inline-flex; align-items: center; gap: 6px; }
+.docs-toolbar .button svg { width: 15px; height: 15px; }
+.folder-list { margin: 0; padding: 0; overflow: hidden; border: 0.5px solid var(--hairline); border-radius: 12px; background: var(--card); list-style: none; }
+.folder + .folder { border-top: 0.5px solid var(--hairline); }
+.folder-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 16px; border: 0; background: none; color: var(--text); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+.folder-head:disabled { cursor: default; }
+.folder-head > svg { width: 17px; height: 17px; flex: none; color: var(--accent); }
+.folder.empty .folder-head > svg { color: var(--faint); }
+.folder-head > svg:last-child { width: 15px; height: 15px; color: var(--faint); }
+.folder-number { width: 22px; flex: none; color: var(--faint); font-variant-numeric: tabular-nums; }
+.folder-name { flex: 1; min-width: 0; font-weight: 500; }
+.folder.empty .folder-name { color: var(--muted); font-weight: 400; }
+.folder-count { color: var(--faint); font-size: 12px; white-space: nowrap; }
+.folder-head:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.folder-files { margin: 0; padding: 0 16px 10px 48px; }
+
+/* ---------- Økonomi ---------- */
+.spend-list { display: grid; gap: 14px; }
+.spend-row { display: grid; gap: 6px; }
+.spend-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.spend-label { color: var(--text); font-size: 13px; }
+.spend-value { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.progress-track.small { height: 4px; }
+
+/* ---------- Tidsplan ---------- */
+.gantt { display: grid; gap: 6px; overflow-x: auto; }
+.gantt-row { display: grid; grid-template-columns: 160px minmax(calc(var(--months) * 44px), 1fr); align-items: center; gap: 12px; }
+.gantt-label { color: var(--text); font-size: 13px; }
+.gantt-label.muted { color: var(--faint); }
+.gantt-axis { display: grid; grid-template-columns: repeat(var(--months), minmax(44px, 1fr)); }
+.gantt-header .gantt-label { color: var(--muted); font-size: 12px; }
+.gantt-month { padding: 4px 0; border-left: 0.5px solid var(--hairline); color: var(--muted); font-size: 11.5px; text-align: center; }
+.gantt-track { position: relative; min-height: 34px; border-radius: 8px; background: repeating-linear-gradient(90deg, transparent 0 calc(100% / var(--months) - 0.5px), var(--hairline) calc(100% / var(--months) - 0.5px) calc(100% / var(--months))); }
+.gantt-placeholder { grid-column: 1 / -1; align-self: center; color: var(--faint); font-size: 12px; text-align: center; }
+.gantt-legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 12px; color: var(--muted); font-size: 12px; }
+.gantt-legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.gantt-swatch { width: 18px; height: 8px; border-radius: 4px; }
+.gantt-swatch.critical { background: var(--danger); }
+.gantt-swatch.done { background: #1e3a8a; }
+.gantt-swatch.delayed { background: color-mix(in srgb, var(--danger) 35%, transparent); }
+
+@media (hover: hover) {
+  .folder-head:not(:disabled):hover { background: var(--hover); }
+}
+
+@media (max-width: 1100px) {
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 768px) {
+  .kpi-grid, .kpi-grid.three { grid-template-columns: minmax(0, 1fr); }
+  .phase-step-label { font-size: 11px; }
+  .gantt-row { grid-template-columns: 100px minmax(calc(var(--months) * 40px), 1fr); }
+  .folder-files { padding-left: 16px; }
+  .detail-type { display: block; margin: 4px 0 0; }
+}

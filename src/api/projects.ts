@@ -2,7 +2,13 @@ import { Router } from "express";
 import * as z from "zod/v4";
 import { requireOrg } from "../auth/session.js";
 import { getProjectDetail, listProjectOverviews, type ProjectOverview, STATUS_GROUPS, type StatusGroup } from "../db/project-overview.js";
+import { listAgentActions } from "../db/agent-actions.js";
+import { listDocuments } from "../db/documents.js";
+import { analyzeProject } from "../db/project-analysis.js";
 import { getUnbilledProjects } from "../db/project-invoices.js";
+import type { User } from "../db/users.js";
+import { logWarning } from "../lib/log.js";
+import { activeConnectors } from "../tools/suggestions.js";
 import { getProjectTypeStats, round } from "../db/project-stats.js";
 
 // Sager til Sager-, Handlinger- og Rapporter-modulerne. Kun den indloggede brugers egen organisation; org_id kommer
@@ -123,16 +129,42 @@ projectsRouter.get("/api/projects/stats", requireProjectsOrg, async (req, res, n
   }
 });
 
-// Én sag med tilbud, linjeposter, faktiske tal og koblede fakturaer. Sager fra andre organisationer giver 404 som ukendte id'er.
+// Supplerende opslag til detaljesidens analyse; fejler et, vises siden uden det (0 eller ingen forbindelser).
+function fallback<T>(what: string, value: T) {
+  return (err: unknown): T => {
+    logWarning(`Projektets ${what} kunne ikke hentes`, err);
+    return value;
+  };
+}
+
+// Én sag med tilbud, linjeposter, faktiske tal og koblede fakturaer, plus detaljesidens analyse (fase, KPI'er, økonomi,
+// indsigter og det, der kræver opmærksomhed; db/project-analysis.ts). Sager fra andre organisationer giver 404 som ukendte id'er.
 projectsRouter.get("/api/projects/:id", requireProjectsOrg, async (req, res, next) => {
   const orgId = res.locals.orgId as string;
+  const user = res.locals.user as User;
   const id = z.uuid().safeParse(req.params.id);
   if (!id.success) return void res.status(404).json({ error: "Sagen findes ikke." });
   try {
     const project = await getProjectDetail(orgId, id.data);
     if (!project) return void res.status(404).json({ error: "Sagen findes ikke." });
+    const quoteIds = new Set(project.quotes.map((q) => q.id));
+    const [pending, documents, connectors] = await Promise.all([
+      listAgentActions(orgId, { status: "pending_approval" }).catch(fallback("ventende handlinger", [])),
+      listDocuments(orgId, { projectId: project.id }).catch(fallback("dokumenter", [])),
+      activeConnectors(user.email).catch(fallback("forbindelser", [] as string[])),
+    ]);
+    const representative = project.quotes.find((q) => q.isRepresentative);
+    const analysis = analyzeProject(
+      { ...project, lines: representative?.items ?? [], invoices: project.invoices },
+      {
+        now: new Date(),
+        pendingActions: pending.filter((a) => a.relatedIds.project_id === project.id || (a.relatedIds.quote_id !== undefined && quoteIds.has(a.relatedIds.quote_id))).length,
+        documentCount: documents.length,
+        connectors,
+      },
+    );
     res.set("Cache-Control", "private, no-store");
-    res.json(project);
+    res.json({ ...project, analysis });
   } catch (err) {
     next(err);
   }

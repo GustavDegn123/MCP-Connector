@@ -21,6 +21,7 @@ import {
 import { getProjects } from "../db/projects.js";
 import type { User } from "../db/users.js";
 import { originalName, runUpload } from "../lib/upload.js";
+import { folderFor } from "../lib/document-folders.js";
 
 // Dokumenter til Dokumenter-modulet og projektdetaljen. Kun den indloggede brugers egen organisation; org_id kommer
 // altid fra sessionen. Filerne udleveres som kortlivede signerede links fra den private bucket.
@@ -53,6 +54,8 @@ function toJson(doc: DocumentRecord, projectTitles: Map<string, string>, preview
     fileName: doc.fileName,
     fileType: doc.fileType,
     kind: doc.kind,
+    // Projektmappen (00–13) på projektets Dokumenter-fane.
+    folder: folderFor(doc.fileName, doc.kind),
     fileSize: doc.fileSize,
     createdAt: doc.createdAt,
     project: doc.projectId ? { id: doc.projectId, title: projectTitles.get(doc.projectId) ?? "" } : null,

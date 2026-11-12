@@ -19,6 +19,9 @@
 .module-agents .icon-button svg { width: 16px; height: 16px; }
 
 /* ---------- Bånd og indhold ---------- */
+/* Ekstra luft under overskriften: siden har ingen filtre eller faner nederst i båndet som Overblik og Projekter. Toppen følger de andre sider. */
+.agents-band { padding-bottom: 40px; }
+@media (max-width: 768px) { .agents-band { padding-bottom: 20px; } }
 .agents-body { display: flex; flex-direction: column; gap: 1.25rem; animation: view-in 0.25s ease; }
 .agents-body > * { width: 100%; box-sizing: border-box; }
 .agents-back { margin-bottom: 12px; }
