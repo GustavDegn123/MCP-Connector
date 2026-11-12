@@ -373,3 +373,52 @@ td > .ui-empty { border: 0; }
 @media (prefers-reduced-motion: reduce) {
   .approvals-tab, .approvals-tab::after, .settings-tab, .settings-tab::after { transition: none; }
 }
+
+/* ---------- Sidehovedet: det hvide bånd øverst på siderne ----------
+   .approvals-band (Chat-start, Overblik, Godkendelser, Projekter, Agenter, Integrationer, Intelligens) og .settings-band
+   (Indstillinger, Profil) er den samme komponent. På tablet og desktop:
+   - står det fast i toppen af sidens scroll-område (module-scroll, #scroller, .settings-main), så overskrift og faner altid
+     kan ses; z-index over indholdets kort og menuer (10-20), under topbaren (30).
+   - har det samme højde på alle sider: luft, titel, undertekst og en række til faner (--band-height). Fanerne står nederst;
+     sider uden faner får samme højde, så båndet ikke hopper ved sideskift. Agentens detaljeside har et større hoved
+     (tilbage-link, status, chips) og må være højere.
+   Mobil: båndet scroller med, så det ikke tager skærmen. */
+:root {
+  /* 18px luft + titel (28px × 1,15) + 6px + undertekst (14px × 1,5) + 16px + fanerne (--tab-height). */
+  --band-height: calc(18px + 32.2px + 6px + 21px + 16px + var(--tab-height));
+}
+@media (min-width: 768px) {
+  .approvals-band, .settings-band {
+    position: -webkit-sticky;
+    position: sticky;
+    top: 0;
+    z-index: 25;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    min-height: var(--band-height);
+  }
+  /* Børnene er centreret med max-width og auto-margener; i en kolonne-flexbox skal de have fuld bredde for ikke at skrumpe. */
+  .approvals-band > *, .settings-band-inner { width: 100%; box-sizing: border-box; }
+  .settings-band-inner { flex: 1; display: flex; flex-direction: column; }
+  .approvals-band > .approvals-tabbar, .settings-band-inner > .settings-tabs { margin-top: auto; }
+
+  /* Godkendelser: linket til Agenter står på undertekstens linje i stedet for sin egen. */
+  .approvals-head-text:has(> .approvals-agents-link) { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 14px; }
+  .approvals-head-text:has(> .approvals-agents-link) > .approvals-title { flex-basis: 100%; }
+}
+@media (min-width: 1024px) {
+  /* Overblik: periode- og filtervælgerne står til højre for overskriften (som Projekters knap og Integrationers filter)
+     i stedet for i en ekstra række. Kolonnen centreres med padding, som de øvrige bånds max-width 1200px. */
+  .approvals-band:has(> .overview-filters) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto 1fr;
+    column-gap: 24px;
+    padding-inline: max(44px, calc((100% - 1200px) / 2));
+  }
+  .approvals-band:has(> .overview-filters) > * { width: auto; max-width: none; margin-inline: 0; }
+  .approvals-band:has(> .overview-filters) > .approvals-head { grid-area: 1 / 1; }
+  .approvals-band:has(> .overview-filters) > .overview-filters { grid-area: 1 / 2; align-self: start; justify-content: flex-end; margin: 4px 0 0; }
+  .approvals-band:has(> .overview-filters) > .approvals-tabbar { grid-area: 2 / 1 / 3 / 3; align-self: end; margin-top: 0; }
+}

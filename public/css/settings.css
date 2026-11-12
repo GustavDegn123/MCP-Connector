@@ -83,6 +83,8 @@ h1, h2, h3 { color: var(--text); letter-spacing: -0.02em; }
 /* ---------- Layout: bånd med overskrift og faner (som Godkendelser) over indholdet ---------- */
 .settings-body { flex: 1; display: flex; min-height: 0; }
 .settings-band { margin: -32px -32px 24px; padding: 18px 44px 0; border-bottom: 0.5px solid var(--hairline, var(--border)); background: var(--card); }
+/* Sticky (common.css) regnes fra .settings-main's indre kant; -32px er dens padding-top, så båndet står helt i toppen. */
+.settings-band { top: -32px; }
 .settings-band-inner { max-width: 1200px; margin: 0 auto; }
 .settings-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 16px; margin-bottom: 14px; }
 .settings-title { margin: 0; color: var(--page-ink); font-size: 28px; font-weight: 700; letter-spacing: 0.02em; line-height: 1.15; text-transform: uppercase; }
