@@ -53,7 +53,7 @@
 .report-text:last-child { margin-bottom: 0; }
 
 .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
-.kpi { min-width: 0; padding: 14px 16px; border: 1px solid var(--card-border); border-radius: 8px; background: var(--card); box-shadow: var(--card-shadow); }
+.kpi { min-width: 0; padding: 14px 16px; border: 0.5px solid var(--hairline); border-radius: 12px; background: var(--card); box-shadow: none; }
 .kpi-label { margin: 0; color: var(--muted); font-size: 12px; font-weight: 500; }
 .kpi-value { margin: 6px 0 2px; color: var(--text); font-size: 17px; font-weight: 500; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .kpi-unit { color: var(--muted); font-size: 12.5px; font-weight: 500; letter-spacing: 0; white-space: nowrap; }

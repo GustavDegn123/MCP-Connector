@@ -27,7 +27,7 @@ const platformNav = (() => {
   let current = null;
 
   // Gamle adresser: Agenter-siden (#actions) er erstattet af Godkendelser, og Dokumenter (#documents) af Intelligens.
-  const ALIASES = { actions: "approvals", documents: "intelligens" };
+  const ALIASES = { actions: "approvals", documents: "intelligens", intelligence: "intelligens" };
 
   // #reports/<id> hører til modulet "reports"; resten af hashen håndterer modulet selv.
   function moduleFromHash() {

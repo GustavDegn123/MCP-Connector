@@ -2,7 +2,7 @@
    Bygger på tokens fra common.css og layout.css. */
 
 /* ---------- Mail-rækker ---------- */
-.mail-list { margin: 0; padding: 0; border: 1px solid var(--card-border); border-radius: 8px; background: var(--card); list-style: none; }
+.mail-list { margin: 0; padding: 0; border: 0.5px solid var(--hairline); border-radius: 12px; background: var(--card); list-style: none; }
 .mail-row + .mail-row { border-top: 1px solid var(--border); }
 .mail-head { display: flex; gap: 16px; width: 100%; padding: 12px 14px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .mail-row.open .mail-head { background: var(--hover); }

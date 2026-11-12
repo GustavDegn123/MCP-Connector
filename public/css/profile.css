@@ -6,10 +6,10 @@
 /* "Gem ændringer" bliver blå (accent), når der er noget at gemme. */
 #profile-save:not(:disabled) { background: var(--accent); color: #fff; }
 
-.profile-form { display: grid; gap: 16px; max-width: 1040px; margin: 0 auto; }
-.settings-content > .profile-card { max-width: 1040px; margin: 16px auto 0; }
-.profile-card { display: grid; gap: 14px; margin: 0; padding: 20px 22px; border-radius: 12px; }
-.profile-card-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.profile-form { display: grid; gap: 12px; max-width: 1200px; margin: 0 auto; }
+.settings-content > .profile-card { max-width: 1200px; margin: 12px auto 0; }
+.profile-card { display: grid; gap: 14px; margin: 0; padding: 18px; }
+.profile-card-head h2 { margin: 0; font-size: 14px; font-weight: 600; }
 .profile-card-head p { margin: 3px 0 0; color: var(--muted); font-size: 13px; }
 .profile-card .hint { margin: 0; }
 
@@ -30,7 +30,7 @@ input[readonly] { color: var(--muted); background: var(--hover); }
 .pill-group { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .pill-choice { position: relative; display: block; cursor: pointer; }
 .pill-choice input { position: absolute; opacity: 0; pointer-events: none; }
-.pill-choice > span { display: grid; gap: 2px; height: 100%; box-sizing: border-box; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; transition: border-color 0.15s, background 0.15s; }
+.pill-choice > span { display: grid; gap: 2px; height: 100%; box-sizing: border-box; padding: 12px 14px; border: 0.5px solid var(--hairline-strong, var(--border)); border-radius: 12px; transition: border-color 0.15s, background 0.15s; }
 .pill-choice strong { font-size: 13px; font-weight: 600; }
 .pill-choice small { color: var(--muted); font-size: 12px; }
 .pill-choice input:checked + span { border-color: var(--text); background: var(--text); color: var(--bg); }

@@ -34,7 +34,7 @@
   align-items: center;
   flex: none;
   padding: 2px 8px;
-  border-radius: 24px;
+  border-radius: 999px;
   background: var(--hover);
   color: var(--muted);
   font-size: 11px;
@@ -215,7 +215,7 @@
 .detail-card.span-2 { grid-column: 1 / -1; }
 .detail-card.skeleton-card { display: grid; gap: 10px; }
 .detail-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 26px; }
-.detail-card-title { margin: 0; color: var(--text); font-size: 14px; font-weight: 500; }
+.detail-card-title { margin: 0; color: var(--text); font-size: 14px; font-weight: 600; }
 .detail-card-head > :nth-child(2) { margin-left: auto; }
 .detail-card-aside { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .detail-card-note { color: var(--faint); font-size: 12px; }

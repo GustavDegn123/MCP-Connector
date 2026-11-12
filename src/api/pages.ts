@@ -136,7 +136,7 @@ pagesRouter.get(["/projects", "/projects/:id"], (req, res) => {
 
 // Intelligens (vidensbasen) er et modul i platformen (chat.html#intelligens); /intelligens er en genvej til det, og den gamle
 // Dokumenter-side (/documents) sendes også dertil.
-pagesRouter.get(["/intelligens", "/documents"], (_req, res) => {
+pagesRouter.get(["/intelligens", "/intelligence", "/documents"], (_req, res) => {
   res.set("Cache-Control", "no-store");
   res.redirect("/chat#intelligens");
 });

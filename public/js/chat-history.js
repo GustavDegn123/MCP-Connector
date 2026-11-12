@@ -169,7 +169,7 @@ function renderConversationList() {
       open.type = "button";
       open.className = "conversation-open";
       if (c.id === state.currentId) open.setAttribute("aria-current", "page");
-      // Titel og tidspunkt øverst, uddrag af sidste besked under (serveren sender preview; ældre servere gør ikke).
+      // Kun titel og tidspunkt; den fulde titel og datoen står i tooltippet.
       const top = document.createElement("span");
       top.className = "conversation-top";
       const strong = document.createElement("strong");
@@ -182,12 +182,6 @@ function renderConversationList() {
       small.textContent = relativeDate(c.updatedAt);
       open.title = `${c.title} · ${small.textContent}`;
       open.append(top, small);
-      if (c.preview) {
-        const preview = document.createElement("span");
-        preview.className = "conversation-preview";
-        preview.textContent = c.preview;
-        open.append(preview);
-      }
       open.addEventListener("click", () => openConversation(c.id));
 
       const del = document.createElement("button");

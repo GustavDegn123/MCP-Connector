@@ -69,7 +69,7 @@
 
 /* ---------- Oversigt: kort ---------- */
 .agent-list { display: grid; gap: 10px; margin: 0 auto; padding: 0; list-style: none; }
-.agent-card { display: flex; align-items: flex-start; gap: 14px; padding: 16px 18px; border: 0.5px solid var(--card-border); border-radius: 12px; background: var(--card); }
+.agent-card { display: flex; align-items: flex-start; gap: 14px; padding: 16px 18px; border: 0.5px solid var(--hairline); border-radius: 12px; background: var(--card); }
 .agent-card-main { display: grid; flex: 1; gap: 8px; min-width: 0; }
 .agent-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .agent-name { font-size: 15px; font-weight: 600; text-decoration: none; }
@@ -102,7 +102,7 @@
 .agent-detail-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .module-agents a.approvals-tab { text-decoration: none; }
 
-.agent-panel-body { display: grid; gap: 20px; padding: 18px 20px; border: 0.5px solid var(--card-border); border-radius: 12px; background: var(--card); }
+.agent-panel-body { display: grid; gap: 20px; padding: 18px 20px; border: 0.5px solid var(--hairline); border-radius: 12px; background: var(--card); }
 .agent-task-group { display: grid; gap: 8px; }
 .agent-task-title { margin: 0; color: var(--muted); font-size: 12px; font-weight: 500; letter-spacing: 0.02em; text-transform: uppercase; }
 .agent-task-list { display: grid; gap: 6px; margin: 0; padding-left: 18px; }
@@ -136,7 +136,7 @@ a.activity-title:hover { text-decoration: underline; }
 .agent-choice input { flex: none; accent-color: var(--action); }
 .agent-switch-row input { flex: none; position: relative; width: 34px; height: 20px; margin: 0; border-radius: 999px; background: var(--active); appearance: none; cursor: pointer; transition: background-color 0.2s ease; }
 .agent-switch-row input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 0.2s ease; }
-.agent-switch-row input:checked { background: var(--success); }
+.agent-switch-row input:checked { background: var(--accent); }
 .agent-switch-row input:checked::after { transform: translateX(14px); }
 .agent-switch-row input:disabled { opacity: 0.5; cursor: default; }
 
