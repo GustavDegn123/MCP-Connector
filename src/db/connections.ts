@@ -42,3 +42,13 @@ export async function deletePersonalConnection(email: string, connector: Persona
   if (error) throw new Error(`Kunne ikke afbryde ${connector}: ${error.message}`);
   return (data ?? []).length > 0;
 }
+
+// Har brugeren en gemt forbindelse til connectoren? Siger intet om, hvorvidt den virker (tokens kan være udløbet).
+export async function hasPersonalConnection(email: string, connector: PersonalConnector): Promise<boolean> {
+  const { table, provider } = TABLES[connector];
+  let query = supabase().from(table).select("user_id").eq("user_id", normalizeEmail(email));
+  if (provider) query = query.eq("provider", provider);
+  const { data, error } = await query.limit(1);
+  if (error) throw new Error(`Kunne ikke hente ${connector}-forbindelse: ${error.message}`);
+  return (data ?? []).length > 0;
+}

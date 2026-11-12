@@ -225,11 +225,6 @@ async function getStoredAiConfig(orgId: string): Promise<AiConfig | null> {
   return data ? readStoredAiConfig(data.ai_config) : null;
 }
 
-// Kun modellen (uden at dekryptere apiKey); undefined hvis organisationen ikke har valgt en.
-export async function getAiModel(orgId: string): Promise<AiConfig["model"]> {
-  return (await getStoredAiConfig(orgId))?.model;
-}
-
 // Returnerer den dekrypterede konfiguration; tomt objekt hvis intet er sat eller organisationen ikke findes.
 export async function getAiConfig(orgId: string): Promise<AiConfig> {
   const stored = (await getStoredAiConfig(orgId)) ?? {};

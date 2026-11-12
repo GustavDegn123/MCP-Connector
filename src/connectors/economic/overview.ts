@@ -1,6 +1,6 @@
-import { personalConnectorBlocked } from "../../db/users.js";
+import { isConnected, withConnection } from "../../services/index.js";
 import { DEFAULT_TIME_ZONE } from "../../lib/format.js";
-import { createEconomicClient, getEconomicTokens, MAX_PAGE_SIZE } from "./auth.js";
+import { MAX_PAGE_SIZE } from "./auth.js";
 
 // Overblikket hentes før første svar; e-conomic må ikke kunne holde chatten hen længere end dette.
 const OVERVIEW_TIMEOUT_MS = 5_000;
@@ -75,16 +75,14 @@ function buildOverview(overdue: OverdueInvoice[], overdueCount: number, unpaid: 
 }
 
 async function fetchOverview(userId: string): Promise<string | null> {
-  if (await personalConnectorBlocked(userId, "economic")) return null;
-  const tokens = await getEconomicTokens(userId);
-  if (!tokens) return null;
-
-  const client = createEconomicClient(tokens);
-  const [overdue, unpaid] = await Promise.all([
-    client.getPage<OverdueInvoice>("/invoices/overdue", { pagesize: MAX_PAGE_SIZE, sort: "date" }),
-    client.get<UnpaidTotals>("/invoices/totals/booked/unpaid"),
-  ]);
-  return buildOverview(overdue.collection, overdue.pagination.results, unpaid);
+  if (!(await isConnected(userId, "economic"))) return null;
+  return withConnection({ userId }, "economic", async (client) => {
+    const [overdue, unpaid] = await Promise.all([
+      client.getPage<OverdueInvoice>("/invoices/overdue", { pagesize: MAX_PAGE_SIZE, sort: "date" }),
+      client.get<UnpaidTotals>("/invoices/totals/booked/unpaid"),
+    ]);
+    return buildOverview(overdue.collection, overdue.pagination.results, unpaid);
+  });
 }
 
 // Sammendrag til systemprompten, eller null hvis brugeren ikke har e-conomic. Fejler aldrig: chatten skal virke uden.

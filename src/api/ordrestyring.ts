@@ -3,7 +3,7 @@ import * as z from "zod/v4";
 import { requireSession } from "../auth/session.js";
 import { saveOrdrestyringConnection, testOrdrestyringToken } from "../connectors/ordrestyring/auth.js";
 import { getOrdrestyringConnection } from "../db/ordrestyring-connections.js";
-import { personalConnectorBlocked } from "../db/users.js";
+import { connectorBlocked } from "../services/index.js";
 
 export const ordrestyringRouter = Router();
 
@@ -48,7 +48,7 @@ ordrestyringRouter.post("/api/ordrestyring-connection", requireSession, async (r
   const apiToken = tokenFrom(req.body);
   if (apiToken === undefined) return void res.status(400).json({ success: false, error: TOO_LONG });
   try {
-    const blocked = await personalConnectorBlocked(res.locals.userId as string, "ordrestyring");
+    const blocked = await connectorBlocked(res.locals.userId as string, "ordrestyring");
     if (blocked) return void res.status(403).json({ success: false, error: blocked });
     const result = await saveOrdrestyringConnection(res.locals.userId as string, apiToken);
     if (!result.success) return void res.status(400).json({ ...result, error: `Kunne ikke forbinde: ${result.message}` });

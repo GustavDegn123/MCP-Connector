@@ -12,7 +12,8 @@ import { googleContactsTools } from "../google/contacts.js";
 import { searchGoogleEventsBetween } from "../google/calendar.js";
 import { withGoogleClient } from "../google/auth.js";
 import { slackTools } from "../slack/tools.js";
-import { createEconomicClient, escapeFilterValue, getEconomicTokens } from "../economic/auth.js";
+import { escapeFilterValue } from "../economic/auth.js";
+import { withConnection } from "../../services/index.js";
 import { type CustomerSummary, formatDkk, formatEconomicDate, loadCustomerSummary } from "../economic/customer-summary.js";
 import { dineroTools } from "../dinero/tools.js";
 
@@ -170,10 +171,7 @@ function buildSearches(ctx: ToolContext, systems: SystemKey[], query: string, da
     if (systems.includes(system)) searches.push({ system, label, run });
   };
 
-  add("economic", "kunder", async () => {
-    const tokens = await getEconomicTokens(ctx.userId);
-    if (!tokens) throw new Error("Ingen e-conomic-forbindelse.");
-    const client = createEconomicClient(tokens);
+  add("economic", "kunder", () => withConnection(ctx, "economic", async (client) => {
     const page = await client.getPage<{ customerNumber: number; name: string }>("/customers", {
       pagesize: 10,
       filter: `name$like:*${escapeFilterValue(query)}*`,
@@ -182,7 +180,7 @@ function buildSearches(ctx: ToolContext, systems: SystemKey[], query: string, da
     const summaries = await Promise.all(matches.slice(0, MAX_CUSTOMERS).map((c) => loadCustomerSummary(client, c.customerNumber)));
     results.economic = { summaries, otherMatches: matches.slice(MAX_CUSTOMERS).map((c) => `${c.name} (#${c.customerNumber})`) };
     return matches.length;
-  });
+  }));
 
   // Dinero: kontakter på navn og fakturaer med fritekst (nummer, kunde, beskrivelse, beløb) inden for tidsrummet.
   const dinero: DineroResult = { contacts: [], invoices: [] };

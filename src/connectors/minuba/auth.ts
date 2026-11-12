@@ -80,7 +80,7 @@ export async function saveMinubaConnection(userId: string, keys: MinubaKeys): Pr
 }
 
 // Kører fn med brugerens klient; kaster MINUBA_NOT_CONNECTED uden forbindelse og oversætter API-fejl.
-export async function withMinubaApi(userId: string, fn: (client: MinubaApi) => Promise<string>): Promise<string> {
+export async function withMinubaApi<T>(userId: string, fn: (client: MinubaApi) => Promise<T>): Promise<T> {
   const client = await getMinubaApi(userId);
   if (!client) throw new Error(MINUBA_NOT_CONNECTED);
   try {

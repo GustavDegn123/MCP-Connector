@@ -1,7 +1,7 @@
 import { Router } from "express";
 import * as z from "zod/v4";
 import { requireSession } from "../auth/session.js";
-import { refreshTokenIfNeeded } from "../connectors/microsoft/auth.js";
+import { createServiceContext } from "../services/index.js";
 import { collectEverywhere, DINERO_STATUS_NAMES, formatEventStart, searchEverywhereSchema, SYSTEM_NAMES, type Results } from "../connectors/cross-system/tools.js";
 import { formatDkk, formatEconomicDate } from "../connectors/economic/customer-summary.js";
 import type { ToolContext } from "../tools/types.js";
@@ -90,17 +90,7 @@ searchRouter.post("/api/search", requireSession, async (req, res, next) => {
   try {
     const userId = res.locals.userId as string;
     // Samme kontekst som chatten: Microsoft-tokenet hentes først, når en Outlook-søgning kører.
-    let accessToken: Promise<string> | undefined;
-    const ctx: ToolContext = {
-      userId,
-      accessToken: () => {
-        accessToken ??= refreshTokenIfNeeded(userId);
-        // Fejlen når kalderen via det returnerede promise; her nulstilles kun cachen, så næste søgning prøver igen.
-        accessToken.catch(() => (accessToken = undefined));
-        return accessToken;
-      },
-      channel: "chat",
-    };
+    const ctx: ToolContext = createServiceContext(userId, "chat");
     const collected = await collectEverywhere(ctx, searchEverywhereSchema.parse(parsed.data));
     if (collected.kind === "message") return void res.json({ query: parsed.data.query, items: [], message: collected.text });
     const { status } = collected;

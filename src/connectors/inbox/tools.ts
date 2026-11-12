@@ -2,7 +2,8 @@ import * as z from "zod/v4";
 import type { ConnectorTool, ToolContext } from "../../tools/types.js";
 import { listInboxItems } from "../../db/inbox.js";
 import { getAgentOverview } from "./agent-overview.js";
-import { personalConnectorBlocked, resolveOrg } from "../../db/users.js";
+import { resolveOrg } from "../../db/users.js";
+import { connectorBlocked, withConnection } from "../../services/index.js";
 import { errorMessage, logWarning } from "../../lib/log.js";
 import { createQuoteFromLead, createQuoteFromLeadSchema, LeadError, leadPlanDetails, planQuoteFromLead } from "./quote-from-lead.js";
 import { buildQuoteEmail, QuoteEmailError, sendQuoteEmail, sendQuoteEmailSchema } from "./quote-email.js";
@@ -52,24 +53,18 @@ async function listInboxLeads(userId: string, { include_processed }: z.output<ty
   );
 }
 
-// Mail fra brugerens Outlook: Outlook skal være slået til for organisationen. OutlookNotConnectedError kastes videre med sin besked:
+// Mail fra brugerens Outlook via service layer'et (org-tjek og token). OutlookNotConnectedError kastes videre med sin besked:
 // intet er sendt.
-async function outlookToken(ctx: ToolContext): Promise<string> {
-  const blocked = await personalConnectorBlocked(ctx.userId, "outlook");
-  if (blocked) throw new Error(blocked);
-  return ctx.accessToken();
-}
-
 async function sendQuoteEmailTool(ctx: ToolContext, input: unknown): Promise<string> {
   const args = sendQuoteEmailSchema.parse(input);
   const orgId = await orgIdFor(ctx.userId);
-  return JSON.stringify(await sendQuoteEmail(orgId, await outlookToken(ctx), args), null, 2);
+  return JSON.stringify(await withConnection(ctx, "outlook", (token) => sendQuoteEmail(orgId, token, args)), null, 2);
 }
 
 async function sendQuoteFollowupTool(ctx: ToolContext, input: unknown): Promise<string> {
   const args = sendQuoteFollowupSchema.parse(input);
   const orgId = await orgIdFor(ctx.userId);
-  return JSON.stringify(await sendQuoteFollowup(orgId, await outlookToken(ctx), args), null, 2);
+  return JSON.stringify(await withConnection(ctx, "outlook", (token) => sendQuoteFollowup(orgId, token, args)), null, 2);
 }
 
 // --- Bekræftelseskort i chatten ---
@@ -97,7 +92,7 @@ export function prepareQuoteEmail(input: unknown, ctx: ToolContext): Promise<Pre
     sendQuoteEmailSchema,
     input,
     async (args) => {
-      const blocked = await personalConnectorBlocked(ctx.userId, "outlook");
+      const blocked = await connectorBlocked(ctx.userId, "outlook");
       if (blocked) throw new QuoteEmailError(blocked);
       const mail = await buildQuoteEmail(await orgIdFor(ctx.userId), args);
       return { from: "Outlook", customer: mail.customer, project: mail.project, to: mail.to, subject: mail.subject, totalExclVat: mail.totalExclVat, attachment: "Tilbud som PDF", body: mail.body };
@@ -111,7 +106,7 @@ export function prepareQuoteFollowup(input: unknown, ctx: ToolContext): Promise<
     sendQuoteFollowupSchema,
     input,
     async (args) => {
-      const blocked = await personalConnectorBlocked(ctx.userId, "outlook");
+      const blocked = await connectorBlocked(ctx.userId, "outlook");
       if (blocked) throw new FollowupError(blocked);
       const mail = await buildFollowupEmail(await orgIdFor(ctx.userId), args);
       return {

@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { requireSession } from "../auth/session.js";
 import { listAuditEntries } from "../db/audit.js";
-import { actionLabel } from "../tools/audit.js";
+import { actionLabel } from "../services/audit.js";
 
 // Den indloggede brugers egne afsluttede handlinger fra audit-loggen (Handlinger-modulet i webappen).
 

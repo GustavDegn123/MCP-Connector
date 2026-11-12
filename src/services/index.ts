@@ -1,0 +1,18 @@
+// Service layer: den ene vej til brugernes forbindelser, org-tjek, audit-log, rate limits, validering og Claude-klienten.
+// Bruges af MCP-tools (tools/registry.ts), web-chatten (api/chat-tools.ts) og agenterne (jobs/, connectors/inbox/agent-actions.ts).
+export { DEFAULT_MODEL, aiForOrg, type OrgAi } from "./ai.js";
+export { actionLabel, recordAudit } from "./audit.js";
+export {
+  assertConnectorAllowed,
+  ConnectorBlockedError,
+  connectorBlocked,
+  type ConnectorCredentials,
+  createServiceContext,
+  isConnected,
+  orgDineroClient,
+  orgEconomicClient,
+  type ServiceContext,
+  withConnection,
+} from "./connections.js";
+export { rateLimitKey, waitForRateLimitSlot } from "./rate-limit.js";
+export { defineConnectorTool, defineOpenTool, defineUserTool, runTool } from "./tools.js";

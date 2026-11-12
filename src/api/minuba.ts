@@ -3,7 +3,7 @@ import * as z from "zod/v4";
 import { requireSession } from "../auth/session.js";
 import { saveMinubaConnection, testMinubaKeys, type MinubaKeys } from "../connectors/minuba/auth.js";
 import { getMinubaConnection } from "../db/minuba-connections.js";
-import { personalConnectorBlocked } from "../db/users.js";
+import { connectorBlocked } from "../services/index.js";
 
 export const minubaRouter = Router();
 
@@ -48,7 +48,7 @@ minubaRouter.post("/api/minuba-connection", requireSession, async (req, res, nex
   const keys = keysFrom(req.body);
   if (!keys) return void res.status(400).json({ success: false, error: TOO_LONG });
   try {
-    const blocked = await personalConnectorBlocked(res.locals.userId as string, "minuba");
+    const blocked = await connectorBlocked(res.locals.userId as string, "minuba");
     if (blocked) return void res.status(403).json({ success: false, error: blocked });
     const result = await saveMinubaConnection(res.locals.userId as string, keys);
     if (!result.success) return void res.status(400).json({ ...result, error: `Kunne ikke forbinde: ${result.message}` });

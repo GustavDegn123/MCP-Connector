@@ -1,5 +1,6 @@
 import { economicError, type EconomicClient } from "../connectors/economic/auth.js";
-import { type BookedInvoice, type Customer, fetchBookedInvoice, getAllPages, getOrgEconomicClient, type Product } from "../connectors/economic/api.js";
+import { type BookedInvoice, type Customer, fetchBookedInvoice, getAllPages, type Product } from "../connectors/economic/api.js";
+import { orgEconomicClient } from "../services/index.js";
 import { getSyncedInvoices, type SyncedInvoiceData, today, upsertContacts, upsertInvoices, upsertProducts } from "../db/sync.js";
 import { type ConnectorSyncResult, emptyResult, partialError, runEntity } from "./sync-entities.js";
 
@@ -110,7 +111,7 @@ async function syncInvoices(orgId: string, client: EconomicClient): Promise<{ sy
 export async function syncEconomic(orgId: string): Promise<ConnectorSyncResult> {
   const result = emptyResult(orgId, CONNECTOR);
   // Forbindelsen findes kun via organisationens egne aktive brugere og kun med e-conomic slået til (getOrgEconomicConnection).
-  const connection = await getOrgEconomicClient(orgId);
+  const connection = await orgEconomicClient(orgId);
   if (!connection) return result;
   result.account = connection.companyName ?? "e-conomic";
   if (connection.otherAgreements > 0) {

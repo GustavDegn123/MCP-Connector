@@ -8,6 +8,7 @@ import { getSentQuotes, markQuoteLost } from "../db/quote-followups.js";
 import { getSyncedContact, getSyncedInvoices, invoiceState, today } from "../db/sync.js";
 import { DEFAULT_TIME_ZONE } from "../lib/format.js";
 import { logWarning } from "../lib/log.js";
+import { recordAudit } from "../services/index.js";
 import { quoteSender } from "../lib/quote-pdf.js";
 import { type AgentContext, askForJson, type EmailInput, isReply, withSignature } from "./agent-common.js";
 import { externalSyncText, syncProjectToExternalSystem } from "./sync-external.js";
@@ -151,7 +152,12 @@ export async function unansweredQuoteResponses(orgId: string, exclude: Set<strin
 // markeres som håndteret, og der logges en statusopdatering. Bruges af salgsagenten, når Claude er sikker nok, og når brugeren
 // godkender et svar-udkast med en afgørelse (connectors/inbox/agent-actions.ts). quoteStatus er null, hvis tilbuddet ikke
 // længere er sendt.
-export async function recordQuoteDecision(ctx: Pick<AgentContext, "orgId" | "userId">, item: InboxItem, response: QuoteResponse): Promise<ResponseOutcome> {
+// channel: "web", når en bruger har godkendt afgørelsen på Agenter-siden; ellers har agenten selv registreret den.
+export async function recordQuoteDecision(
+  ctx: Pick<AgentContext, "orgId" | "userId"> & { channel?: "agent" | "web" },
+  item: InboxItem,
+  response: QuoteResponse,
+): Promise<ResponseOutcome> {
   if (!item.quoteId) return { quoteStatus: null, action: null };
   const context = await loadQuoteMailContext(ctx.orgId, item.quoteId);
   if (!context) return { quoteStatus: null, action: null };
@@ -159,6 +165,18 @@ export async function recordQuoteDecision(ctx: Pick<AgentContext, "orgId" | "use
   const amount = `${amountFormat.format(context.total)} kr. ekskl. moms`;
   const quoteStatus = await applyQuoteResponse(ctx.orgId, item.quoteId, response);
   if (!quoteStatus) return { quoteStatus: null, action: null };
+  await recordAudit({
+    channel: ctx.channel ?? "agent",
+    org_id: ctx.orgId,
+    user_id: ctx.userId,
+    connector: "inbox",
+    action: "quote.decision",
+    tool_name: "sales_agent",
+    description: `Tilbud til ${context.customerName} registreret som ${quoteStatus} ud fra kundens svar`,
+    input: { inbox_item_id: item.id, quote_id: item.quoteId, response_type: response.response_type, confidence: response.confidence },
+    output: { quote_status: quoteStatus },
+    confirmed: ctx.channel === "web",
+  });
   await markProcessed(ctx.orgId, item.id, undefined, item.quoteId);
   // Et accepteret tilbud bliver også til en sag i brugerens sagssystem (Ordrestyring), hvis det er forbundet.
   const synced = quoteStatus === "accepteret" ? await syncProjectToExternalSystem(ctx.orgId, ctx.userId, context.project.id) : null;

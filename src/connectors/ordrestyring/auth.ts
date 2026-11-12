@@ -59,7 +59,7 @@ export async function saveOrdrestyringConnection(userId: string, apiToken: strin
 }
 
 // Kører fn med brugerens klient; kaster ORDRESTYRING_NOT_CONNECTED uden forbindelse og oversætter API-fejl.
-export async function withOrdrestyringClient(userId: string, fn: (client: OrdrestyringApi) => Promise<string>): Promise<string> {
+export async function withOrdrestyringClient<T>(userId: string, fn: (client: OrdrestyringApi) => Promise<T>): Promise<T> {
   const client = await getOrdrestyringClient(userId);
   if (!client) throw new Error(ORDRESTYRING_NOT_CONNECTED);
   try {

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { getDineroConnection, getOrgDineroConnection, upsertDineroConnection } from "../../db/supabase.js";
 import { decryptSecret, encryptSecret } from "../../lib/encryption.js";
 import { requireEnv } from "../../lib/env.js";
+import { rateLimitKey, waitForRateLimitSlot } from "../../services/rate-limit.js";
 
 // Dinero er en personlig connector: hver bruger indsætter en API-nøgle fra sin egen Dinero-organisation
 // (Integrationer → Se og opret API-nøgler). Nøglen gemmes krypteret i dinero_connections; vores client id
@@ -12,7 +13,7 @@ const API = "https://api.dinero.dk";
 const REQUEST_TIMEOUT_MS = 15_000;
 // Tokenet lever en time; det fornyes lidt før, så et kald aldrig sendes med et token, der udløber undervejs.
 const TOKEN_REFRESH_MARGIN_MS = 2 * 60 * 1000;
-// Dinero tillader 60 kald i minuttet; grænsen holdes pr. API-nøgle.
+// Dinero tillader 60 kald i minuttet; grænsen holdes pr. API-nøgle på tværs af alle maskiner (services/rate-limit.ts).
 const RATE_LIMIT = 60;
 const RATE_WINDOW_MS = 60_000;
 const MAX_RETRY_AFTER_MS = 10_000;
@@ -29,13 +30,12 @@ export class DineroApiError extends Error {
   }
 }
 
-// --- Pr. API-nøgle: access token (password grant med nøglen som brugernavn og adgangskode) og rate limit, i memory ---
+// --- Pr. API-nøgle: access token (password grant med nøglen som brugernavn og adgangskode), i memory ---
+// Hver maskine henter sit eget token; det er gyldigt i en time og deles ikke. Rate limit ligger i databasen (send nedenfor).
 
 interface KeyState {
   token: { value: string; expiresAt: number } | null;
   pendingToken: Promise<string> | null;
-  recentCalls: number[];
-  queue: Promise<void>;
 }
 
 // Nøglet på en hash af API-nøglen, så en ny nøgle (forbind igen) aldrig genbruger et gammelt token.
@@ -45,7 +45,7 @@ function keyState(apiKey: string): KeyState {
   const id = createHash("sha256").update(apiKey).digest("hex");
   let state = keyStates.get(id);
   if (!state) {
-    state = { token: null, pendingToken: null, recentCalls: [], queue: Promise.resolve() };
+    state = { token: null, pendingToken: null };
     keyStates.set(id, state);
   }
   return state;
@@ -77,24 +77,6 @@ function getAccessToken(apiKey: string, state: KeyState): Promise<string> {
   return state.pendingToken;
 }
 
-// Højst RATE_LIMIT kald pr. minut pr. nøgle fra denne proces; kald ud over det venter på en ledig plads.
-function acquireSlot(state: KeyState): Promise<void> {
-  const slot = state.queue.then(async () => {
-    for (;;) {
-      const now = Date.now();
-      while (state.recentCalls.length && state.recentCalls[0] <= now - RATE_WINDOW_MS) state.recentCalls.shift();
-      if (state.recentCalls.length < RATE_LIMIT) {
-        state.recentCalls.push(now);
-        return;
-      }
-      await new Promise((resolve) => setTimeout(resolve, state.recentCalls[0] + RATE_WINDOW_MS - now));
-    }
-  });
-  // Fejlen når kalderen via slot; køen selv skal bare fortsætte til næste kald.
-  state.queue = slot.catch(() => undefined);
-  return slot;
-}
-
 // --- API ---
 
 // Fejl kommer som { message, validationErrors: { Felt: "tekst" } } (eller med stort begyndelsesbogstav).
@@ -114,7 +96,7 @@ interface RequestInit {
 
 async function send(apiKey: string, url: URL, init: RequestInit, retried = false): Promise<Response> {
   const state = keyState(apiKey);
-  await acquireSlot(state);
+  await waitForRateLimitSlot(rateLimitKey("dinero", apiKey), RATE_LIMIT, RATE_WINDOW_MS);
   const response = await fetch(url, {
     method: init.method ?? "GET",
     headers: {
@@ -167,7 +149,7 @@ export interface DineroClient {
   post<T>(path: string, body: unknown): Promise<T>;
 }
 
-function createDineroClient(apiKey: string, organizationId: string): DineroClient {
+export function createDineroClient(apiKey: string, organizationId: string): DineroClient {
   const base = `/v1/${encodeURIComponent(organizationId)}`;
   return {
     get: (path, params) => dineroRequest(apiKey, `${base}${path}`, { params }),
@@ -222,7 +204,7 @@ export async function getOrgDineroClient(
 }
 
 // Kører fn med brugerens klient; kaster DINERO_NOT_CONNECTED uden forbindelse og oversætter API-fejl.
-export async function withDineroClient(userId: string, fn: (client: DineroClient) => Promise<string>): Promise<string> {
+export async function withDineroClient<T>(userId: string, fn: (client: DineroClient) => Promise<T>): Promise<T> {
   const client = await getDineroClient(userId);
   if (!client) throw new Error(DINERO_NOT_CONNECTED);
   try {

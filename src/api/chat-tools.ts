@@ -9,7 +9,6 @@ import {
   type StoredArtifactRef,
   type StoredMessage,
 } from "../db/conversations.js";
-import { refreshTokenIfNeeded } from "../connectors/microsoft/auth.js";
 import { createEventSchema } from "../connectors/microsoft/calendar.js";
 import { sendMessageSchema } from "../connectors/microsoft/mail.js";
 import { driveFileExists, uploadFileSchema } from "../connectors/microsoft/onedrive.js";
@@ -49,7 +48,7 @@ import { preparePaymentReminder } from "../connectors/economic/reminder.js";
 import { prepareMarkQuoteLost, prepareQuoteEmail, prepareQuoteFollowup, prepareQuoteFromLead } from "../connectors/inbox/tools.js";
 import { anthropic } from "../lib/anthropic.js";
 import { DEFAULT_TIME_ZONE } from "../lib/format.js";
-import { getAiConfig, getSystemPrompt } from "../db/organizations.js";
+import { getSystemPrompt } from "../db/organizations.js";
 import { logUsage } from "../db/usage.js";
 import type { User } from "../db/users.js";
 import { executeTool, getAnthropicToolDefinitions, hasTool, toolSource } from "../tools/registry.js";
@@ -57,19 +56,19 @@ import { mergeActions, quickActionsFor, type QuickAction } from "../tools/quick-
 import { ARTIFACT_TOOLS, artifactToolResult, savePresentationArtifact, type ArtifactSink } from "../tools/artifacts.js";
 import { type Artifact } from "../db/artifacts.js";
 import type { ToolContext } from "../tools/types.js";
-import { enabledPersonalConnectors, personalConnectorBlocked } from "../db/users.js";
+import { enabledPersonalConnectors } from "../db/users.js";
+import { aiForOrg, createServiceContext, isConnected, withConnection } from "../services/index.js";
 import { errorMessage, logWarning, warnOnFailure } from "../lib/log.js";
 
 
-const MODEL = "claude-haiku-4-5-20251001";
 // Højt nok til en hel præsentation i ét generate_presentation-kald (inputtet tæller som output-tokens).
 const MAX_TOKENS = 8192;
 const MAX_ITERATIONS = 5;
 
 // Token til opslag, der gør bekræftelsesboksen læsbar (navne i stedet for id'er); undefined hvis Outlook ikke kan bruges.
 async function lookupToken(ctx: ToolContext): Promise<string | undefined> {
-  if (await personalConnectorBlocked(ctx.userId, "outlook")) return undefined;
-  return warnOnFailure(ctx.accessToken(), "Bekræftelseskort: opslag fejlede", undefined);
+  if (!(await isConnected(ctx.userId, "outlook"))) return undefined;
+  return warnOnFailure(withConnection(ctx, "outlook", async (token) => token), "Bekræftelseskort: opslag fejlede", undefined);
 }
 
 // Resultatet af prepare: vis et kort (evt. med justeret input), eller svar AI'en direkte uden at spørge brugeren.
@@ -549,22 +548,12 @@ interface ChatSettings {
   orgId: string | null;
 }
 
-// Orgens AI-instruktioner og AI-konfiguration (sat i admin). Tomme felter og brugere uden org bruger platformens defaults.
+// Orgens AI-instruktioner og Claude-klient (nøgle og model fra AI-konfigurationen, med fallback til platformens: services/ai.ts).
+// Brugere uden org bruger platformens defaults.
 export async function chatSettings(user: User): Promise<ChatSettings> {
-  if (!user.orgId) {
-    const tools = getAnthropicToolDefinitions(enabledPersonalConnectors(user));
-    return { client: anthropic(), tools, model: MODEL, maxTokens: MAX_TOKENS, orgPrompt: "", orgId: null };
-  }
-  const [prompt, ai] = await Promise.all([getSystemPrompt(user.orgId), getAiConfig(user.orgId)]);
   const tools = getAnthropicToolDefinitions(enabledPersonalConnectors(user));
-  return {
-    client: ai.apiKey ? new Anthropic({ apiKey: ai.apiKey }) : anthropic(),
-    tools,
-    model: ai.model ?? MODEL,
-    maxTokens: ai.maxTokens ?? MAX_TOKENS,
-    orgPrompt: prompt.trim(),
-    orgId: user.orgId,
-  };
+  const [prompt, ai] = await Promise.all([user.orgId ? getSystemPrompt(user.orgId) : "", aiForOrg(user.orgId)]);
+  return { client: ai.client, tools, model: ai.model, maxTokens: ai.maxTokens ?? MAX_TOKENS, orgPrompt: prompt.trim(), orgId: user.orgId ?? null };
 }
 
 export async function runTool(ctx: ToolContext, orgId: string | null, block: { id: string; name: string; input: unknown }): Promise<Anthropic.ToolResultBlockParam> {
@@ -900,17 +889,7 @@ export async function streamTurn(
   afterDone?: (turn: TurnRecord, conversation: ConversationSummary, send: Send) => Promise<void>,
 ): Promise<void> {
   // Outlook er valgfri: tokenet hentes først, når et Outlook-tool faktisk kører, og genbruges resten af requesten.
-  let accessToken: Promise<string> | undefined;
-  const ctx: ToolContext = {
-    userId,
-    accessToken: () => {
-      accessToken ??= refreshTokenIfNeeded(userId);
-      // Fejlen når kalderen via det returnerede promise; her nulstilles kun cachen, så næste tool-kald prøver igen.
-      accessToken.catch(() => (accessToken = undefined));
-      return accessToken;
-    },
-    channel: "chat",
-  };
+  const ctx: ToolContext = createServiceContext(userId, "chat");
 
   const abort = new AbortController();
   res.on("close", () => abort.abort());

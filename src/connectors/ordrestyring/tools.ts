@@ -1,7 +1,6 @@
 import * as z from "zod/v4";
-import { personalConnectorBlocked } from "../../db/users.js";
+import { defineConnectorTool, withConnection } from "../../services/index.js";
 import type { ConnectorTool, ToolSpec } from "../../tools/types.js";
-import { getOrdrestyringClient, withOrdrestyringClient } from "./auth.js";
 import { logWarning } from "../../lib/log.js";
 import { addDays, byId, daysBetween, inPeriod, isoWeek, matches, mondayOf, paged, round2, sum, today } from "../../lib/listing.js";
 import type { OrdrestyringApi, OrdrestyringCase, OrdrestyringDebtor, OrdrestyringHours, OrdrestyringInvoice, OrdrestyringMaterial, OrdrestyringUser } from "./types.js";
@@ -518,15 +517,7 @@ async function addCaseDocument(client: OrdrestyringApi, args: z.output<typeof ad
 
 // Ordrestyring er en personlig connector: kræver at organisationen har slået den til, og at brugeren har forbundet (evt. i demo mode).
 function defineOrdrestyringTool<S extends z.ZodObject>(tool: ToolSpec<S, OrdrestyringApi>): ConnectorTool {
-  return {
-    ...tool,
-    run: async (ctx, input) => {
-      const args = tool.schema.parse(input);
-      const blocked = await personalConnectorBlocked(ctx.userId, "ordrestyring");
-      if (blocked) throw new Error(blocked);
-      return withOrdrestyringClient(ctx.userId, (client) => tool.run(client, args));
-    },
-  };
+  return defineConnectorTool("ordrestyring", tool);
 }
 
 const read = { readOnlyHint: true } as const;
@@ -728,7 +719,8 @@ const kr = (n: number) => `${new Intl.NumberFormat("da-DK", { minimumFractionDig
 const rows = (pairs: [string, unknown][]): [string, string][] => pairs.filter(([, v]) => v !== undefined && v !== null && v !== "").map(([k, v]) => [k, String(v)]);
 
 export async function ordrestyringConfirmDetails(userId: string, name: OrdrestyringConfirmTool, input: unknown): Promise<OrdrestyringConfirmDetails | unknown> {
-  const client = await getOrdrestyringClient(userId).catch(() => null);
+  // Uden forbindelse (eller med Ordrestyring slået fra) viser kortet bare id'erne.
+  const client = await withConnection({ userId }, "ordrestyring", async (c) => c).catch(() => null);
   const demo = client?.demo ?? false;
   const card = (title: string, confirmLabel: string, pairs: [string, unknown][], body: string | null = null): OrdrestyringConfirmDetails => ({ title, confirmLabel, rows: rows(pairs), body, demo });
   // Navnet på kunden eller sagen, så kortet ikke kun viser numre; et id, hvis opslaget fejler.

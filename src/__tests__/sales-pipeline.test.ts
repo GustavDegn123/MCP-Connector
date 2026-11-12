@@ -25,6 +25,13 @@ vi.mock("../db/supabase.js", async (importOriginal) => ({
   listOutlookMailboxes: async () => fake.mailboxes,
 }));
 
+// Postkasserne kommer fra listOutlookMailboxes (mocket ovenfor), der allerede kun giver organisationer med Outlook slået til;
+// service layer'ets org-tjek pr. bruger testes i services.test.ts.
+vi.mock("../db/users.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../db/users.js")>()),
+  personalConnectorBlocked: async () => null,
+}));
+
 vi.mock("../connectors/microsoft/auth.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../connectors/microsoft/auth.js")>()),
   refreshTokenIfNeeded: async (userId: string) => `token:${userId}`,

@@ -1,9 +1,9 @@
 import { Router } from "express";
 import * as z from "zod/v4";
 import { requireSession } from "../auth/session.js";
-import { eregnskabError, getEregnskabClient, saveEregnskabConnection, testEregnskabKey } from "../connectors/eregnskab/auth.js";
+import { saveEregnskabConnection, testEregnskabKey } from "../connectors/eregnskab/auth.js";
 import { getEregnskabConnection } from "../db/eregnskab-connections.js";
-import { personalConnectorBlocked } from "../db/users.js";
+import { connectorBlocked, isConnected, withConnection } from "../services/index.js";
 import { errorMessage } from "../lib/log.js";
 
 export const eregnskabRouter = Router();
@@ -46,7 +46,7 @@ eregnskabRouter.post("/api/eregnskab-connection", requireSession, async (req, re
   const apiKey = apiKeyFrom(req.body);
   if (apiKey === undefined) return void res.status(400).json({ success: false, error: "API-nøglen må højst være 512 tegn." });
   try {
-    const blocked = await personalConnectorBlocked(res.locals.userId as string, "eregnskab");
+    const blocked = await connectorBlocked(res.locals.userId as string, "eregnskab");
     if (blocked) return void res.status(403).json({ success: false, error: blocked });
     const result = await saveEregnskabConnection(res.locals.userId as string, apiKey);
     if (!result.success) return void res.status(400).json({ ...result, error: `Kunne ikke forbinde: ${result.message}` });
@@ -62,13 +62,11 @@ eregnskabRouter.get("/api/eregnskab/invoices/:id/pdf", requireSession, async (re
   if (!id.success) return void res.status(404).json({ error: "Fakturaen findes ikke." });
   try {
     const userId = res.locals.userId as string;
-    const blocked = await personalConnectorBlocked(userId, "eregnskab");
+    const blocked = await connectorBlocked(userId, "eregnskab");
     if (blocked) return void res.status(403).json({ error: blocked });
-    const client = await getEregnskabClient(userId);
-    if (!client) return void res.status(404).json({ error: "e-Regnskab er ikke forbundet." });
-    const file = await client.getFile(`/Invoice/Sales/Sent/${id.data}/PDF`).catch((err: unknown) => {
-      throw eregnskabError(err);
-    });
+    if (!(await isConnected(userId, "eregnskab"))) return void res.status(404).json({ error: "e-Regnskab er ikke forbundet." });
+    // API-fejl oversættes i service layer'et (eregnskabError).
+    const file = await withConnection({ userId, channel: "web" }, "eregnskab", (client) => client.getFile(`/Invoice/Sales/Sent/${id.data}/PDF`));
     res.set("Cache-Control", "private, no-store");
     res.type(file.contentType).set("Content-Disposition", `inline; filename="faktura-${id.data}.pdf"`).send(file.data);
   } catch (err) {

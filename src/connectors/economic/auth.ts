@@ -1,8 +1,8 @@
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { takeRateLimitSlot } from "../../db/locks.js";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { getEconomicConnection, upsertEconomicConnection } from "../../db/supabase.js";
 import { decryptSecret, encryptSecret } from "../../lib/encryption.js";
 import { requireEnv, SERVER_URL } from "../../lib/env.js";
+import { rateLimitKey, waitForRateLimitSlot } from "../../services/rate-limit.js";
 import { logWarning } from "../../lib/log.js";
 export { encryptSecret } from "../../lib/encryption.js";
 
@@ -136,40 +136,11 @@ function errorMessage(body: EconomicErrorBody, fallback: string): string {
   return details.length ? `${message} ${details.join("; ")}` : message;
 }
 
-// --- Rate limit pr. aftale, delt mellem maskiner i databasen (db/locks.ts, rate_limit_calls) ---
-
-// Nøglet på en hash af grant tokenet, så tokens aldrig gemmes i klartekst.
-function rateLimitKey(tokens: EconomicTokens): string {
-  return `economic:${createHash("sha256").update(tokens.agreementGrantToken).digest("hex")}`;
-}
-
-// Fejler databasen, sendes kaldet alligevel (429-håndteringen i send er sikkerhedsnettet); advarslen logges højst hvert minut.
-let lastRateLimitWarning = 0;
-
-// Højst RATE_LIMIT kald pr. vindue pr. aftale; kald ud over det venter på en ledig plads.
-async function acquireSlot(tokens: EconomicTokens): Promise<void> {
-  const key = rateLimitKey(tokens);
-  for (;;) {
-    let waitMs: number;
-    try {
-      waitMs = await takeRateLimitSlot(key, RATE_LIMIT, RATE_WINDOW_MS);
-    } catch (err) {
-      if (Date.now() - lastRateLimitWarning > 60_000) {
-        lastRateLimitWarning = Date.now();
-        logWarning("e-conomic rate limit kunne ikke tjekkes i databasen; kaldet sendes uden", err);
-      }
-      return;
-    }
-    if (waitMs === 0) return;
-    // Lidt spredning, så ventende kald fra flere maskiner ikke rammer databasen på samme millisekund.
-    await new Promise((resolve) => setTimeout(resolve, waitMs + Math.floor(Math.random() * 50)));
-  }
-}
-
 type EconomicRequestInit = { method?: string; body?: unknown; params?: Record<string, string | number | undefined> };
 
 async function send(tokens: EconomicTokens, url: URL, init: EconomicRequestInit, retried = false): Promise<Response> {
-  await acquireSlot(tokens);
+  // Grænsen holdes pr. aftale (grant token) på tværs af maskiner.
+  await waitForRateLimitSlot(rateLimitKey("economic", tokens.agreementGrantToken), RATE_LIMIT, RATE_WINDOW_MS);
   const response = await fetch(url, {
     method: init.method ?? "GET",
     headers: {
@@ -265,7 +236,7 @@ export async function testEconomicTokens(tokens: EconomicTokens): Promise<{ succ
 }
 
 // Kører fn med en klient for brugerens e-conomic-aftale; kaster ECONOMIC_NOT_CONNECTED hvis brugeren ikke har forbundet e-conomic.
-export async function withEconomicClient(userId: string, fn: (client: EconomicClient) => Promise<string>): Promise<string> {
+export async function withEconomicClient<T>(userId: string, fn: (client: EconomicClient) => Promise<T>): Promise<T> {
   const tokens = await getEconomicTokens(userId);
   if (!tokens) throw new Error(ECONOMIC_NOT_CONNECTED);
 

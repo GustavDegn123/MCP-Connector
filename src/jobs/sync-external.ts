@@ -1,4 +1,3 @@
-import { getOrdrestyringClient } from "../connectors/ordrestyring/auth.js";
 import { splitAddress } from "../connectors/ordrestyring/tools.js";
 import type { OrdrestyringApi, OrdrestyringDebtor, OrdrestyringQuoteLine } from "../connectors/ordrestyring/types.js";
 import { getAgentSettings, isPaused } from "../db/agent-settings.js";
@@ -6,7 +5,7 @@ import { type Customer, getCustomer } from "../db/customers.js";
 import { type ExternalRef, getProject, getProjectExternalRefs, type Project, setProjectExternalRef, updateProject } from "../db/projects.js";
 import { estimatedLineTotal } from "../db/quote-items.js";
 import { getQuotes, getQuoteWithItems, representativeQuote, type QuoteWithItems } from "../db/quotes.js";
-import { personalConnectorBlocked } from "../db/users.js";
+import { isConnected, recordAudit, withConnection } from "../services/index.js";
 import { round2 } from "../lib/listing.js";
 import { logWarning } from "../lib/log.js";
 
@@ -78,17 +77,27 @@ export async function syncProjectToExternalSystem(orgId: string, userId: string,
     if (current) return { system: current.system, ref: current.caseId, caseNumber: current.caseNumber, existing: true };
     if (isPaused(await getAgentSettings(orgId), "project")) return null;
 
-    if (await personalConnectorBlocked(userId, "ordrestyring")) return null;
-    const client = await getOrdrestyringClient(userId);
-    if (!client) return null;
+    // Via service layer'et: Ordrestyring skal være slået til for organisationen og forbundet af brugeren.
+    if (!(await isConnected(userId, "ordrestyring"))) return null;
 
     const [customer, quotes] = await Promise.all([
       project.customerId ? getCustomer(orgId, project.customerId) : Promise.resolve(null),
       getQuotes(orgId, { projectId }).then((rows) => Promise.all(rows.map((q) => getQuoteWithItems(orgId, q.id)))),
     ]);
     const quote = representativeQuote(quotes.filter((q): q is QuoteWithItems => q !== null));
-    const ref = await syncToOrdrestyring(client, project, customer, quote);
+    const ref = await withConnection({ userId, channel: "agent" }, "ordrestyring", (client) => syncToOrdrestyring(client, project, customer, quote));
     await saveRef(orgId, project, ref);
+    await recordAudit({
+      channel: "agent",
+      org_id: orgId,
+      user_id: userId,
+      connector: "ordrestyring",
+      action: "external_case.create",
+      tool_name: "project_agent",
+      description: `Sag #${ref.caseNumber ?? ref.caseId} oprettet i ${SYSTEM_NAMES[ref.system]} for ${project.title}`,
+      input: { project_id: project.id, quote_id: quote?.quote.id ?? null },
+      output: { ...ref },
+    });
     return { system: ref.system, ref: ref.caseId, caseNumber: ref.caseNumber, existing: false };
   } catch (err) {
     logWarning(`Sagen ${projectId} kunne ikke oprettes i det eksterne sagssystem`, err);

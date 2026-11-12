@@ -1,4 +1,5 @@
-import { dineroError, getOrgDineroClient, type DineroClient } from "../connectors/dinero/auth.js";
+import { dineroError, type DineroClient } from "../connectors/dinero/auth.js";
+import { orgDineroClient } from "../services/index.js";
 import {
   CONTACT_FULL_FIELDS,
   type Contact,
@@ -127,7 +128,7 @@ async function syncInvoices(orgId: string, client: DineroClient): Promise<{ sync
 export async function syncDinero(orgId: string): Promise<ConnectorSyncResult> {
   const result = emptyResult(orgId, CONNECTOR);
   // Forbindelsen findes kun via organisationens egne aktive brugere og kun med Dinero slået til (getOrgDineroConnection).
-  const connection = await getOrgDineroClient(orgId);
+  const connection = await orgDineroClient(orgId);
   if (!connection) return result;
   result.account = connection.organizationName ?? "Dinero";
   if (connection.otherDineroOrganizations > 0) {

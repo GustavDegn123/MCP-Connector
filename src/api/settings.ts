@@ -3,7 +3,7 @@ import * as z from "zod/v4";
 import { requirePlatformAdmin, requireSession } from "../auth/session.js";
 import { encryptSecret, testConnectionConfig } from "../connectors/sql/connection.js";
 import { testEconomicTokens } from "../connectors/economic/auth.js";
-import { personalConnectorBlocked } from "../db/users.js";
+import { connectorBlocked } from "../services/index.js";
 import {
   deleteEconomicConnection,
   deleteSqlConnection,
@@ -98,7 +98,7 @@ settingsRouter.post("/api/economic-connection", requireSession, async (req, res)
     return;
   }
 
-  const blocked = await personalConnectorBlocked(res.locals.userId as string, "economic");
+  const blocked = await connectorBlocked(res.locals.userId as string, "economic");
   if (blocked) {
     res.status(403).json({ success: false, error: blocked });
     return;

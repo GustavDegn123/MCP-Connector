@@ -97,7 +97,7 @@ export function createSlackClient(token: string): WebClient {
 }
 
 // Kører fn med brugerens Slack-klient; kaster SLACK_NOT_CONFIGURED hvis brugeren ikke har forbundet Slack.
-export async function withSlackClient(userId: string, fn: (client: WebClient) => Promise<string>): Promise<string> {
+export async function withSlackClient<T>(userId: string, fn: (client: WebClient) => Promise<T>): Promise<T> {
   const token = await getSlackToken(userId);
   if (!token) throw new Error(SLACK_NOT_CONFIGURED);
 

@@ -1,9 +1,8 @@
 import * as z from "zod/v4";
-import { personalConnectorBlocked } from "../../db/users.js";
+import { defineConnectorTool, withConnection } from "../../services/index.js";
 import { SERVER_URL } from "../../lib/env.js";
 import { logWarning } from "../../lib/log.js";
 import type { ConnectorTool, ToolSpec } from "../../tools/types.js";
-import { getEregnskabClient, withEregnskabClient } from "./auth.js";
 import type { EregnskabClient, Params } from "./types.js";
 
 // e-Regnskab-tools: kunder, tilbud, aftaler (sager), fakturaer, finans, tidsregistrering, lager og stamdata. Stierne er
@@ -181,15 +180,7 @@ async function invoicePdf(client: EregnskabClient, { hnInvoiceID }: z.output<typ
 
 // e-Regnskab er en personlig connector: kræver at organisationen har slået den til, og at brugeren har forbundet (evt. i demo mode).
 function defineEregnskabTool<S extends z.ZodObject>(tool: ToolSpec<S, EregnskabClient>): ConnectorTool {
-  return {
-    ...tool,
-    run: async (ctx, input) => {
-      const args = tool.schema.parse(input);
-      const blocked = await personalConnectorBlocked(ctx.userId, "eregnskab");
-      if (blocked) throw new Error(blocked);
-      return withEregnskabClient(ctx.userId, (client) => tool.run(client, args));
-    },
-  };
+  return defineConnectorTool("eregnskab", tool);
 }
 
 const read = { readOnlyHint: true } as const;
@@ -444,7 +435,8 @@ function lineText(line: LineInput & { type?: "work" | "item" }): string {
 }
 
 export async function eregnskabConfirmDetails(userId: string, name: EregnskabConfirmTool, input: unknown): Promise<EregnskabConfirmDetails | unknown> {
-  const client = await getEregnskabClient(userId).catch(() => null);
+  // Uden forbindelse (eller med e-Regnskab slået fra) viser kortet bare id'erne.
+  const client = await withConnection({ userId }, "eregnskab", async (c) => c).catch(() => null);
   const demo = client?.demo ?? false;
   const customer = (acc: string) => lookup<{ name?: string }>(client, `/Customer/${encode(acc)}`, (c) => (c.name ? `${c.name} (konto ${acc})` : undefined)).then((n) => n ?? `Konto ${acc}`);
   const offer = (hnOfferID: number) => lookup<{ offerNumber?: string; title?: string; customerName?: string }>(client, `/Offer/Standard/${hnOfferID}`, (o) => [o.offerNumber, o.title, o.customerName].filter(Boolean).join(" · ") || undefined).then((n) => n ?? `Tilbud ${hnOfferID}`);

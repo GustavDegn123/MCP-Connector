@@ -10,7 +10,6 @@ import {
   releaseAfterFailure,
   updateAgentActionDraft,
 } from "../../db/agent-actions.js";
-import { logAudit } from "../../db/audit.js";
 import { getCustomer } from "../../db/customers.js";
 import { getInboxItem, setInboxItemProcessed } from "../../db/inbox.js";
 import { getProject } from "../../db/projects.js";
@@ -20,7 +19,7 @@ import { getSyncedContact, getSyncedInvoicesByIds } from "../../db/sync.js";
 import type { User } from "../../db/users.js";
 import { danishMidnight, mondayOf, today } from "../../lib/listing.js";
 import { errorMessage, warnOnFailure } from "../../lib/log.js";
-import { refreshTokenIfNeeded } from "../microsoft/auth.js";
+import { recordAudit, withConnection } from "../../services/index.js";
 import { sendMessage, sendMessageSchema } from "../microsoft/mail.js";
 import { recordQuoteDecision } from "../../jobs/sales-pipeline.js";
 import { sendQuoteFollowup } from "./followups.js";
@@ -313,10 +312,11 @@ export async function editAgentActionDraft(orgId: string, id: string, edit: Draf
 
 export async function approveAgentAction(user: User, orgId: string, id: string) {
   const action = await pendingOrThrow(orgId, id);
-  // Tokenet hentes før låsen: uden Outlook-forbindelse forbliver handlingen ventende uden fejl.
+  // Tokenet hentes før låsen via service layer'et (org-tjek og token): uden Outlook-forbindelse, eller med Outlook slået fra,
+  // forbliver handlingen ventende uden fejl.
   let token: string;
   try {
-    token = await refreshTokenIfNeeded(user.email);
+    token = await withConnection({ userId: user.email, channel: "web" }, "outlook", async (t) => t);
   } catch (err) {
     throw new AgentActionError(errorMessage(err), 400);
   }
@@ -345,7 +345,8 @@ export async function approveAgentAction(user: User, orgId: string, id: string) 
   }
   // Et svar på en accept eller et afslag, agenten ikke selv var sikker nok på: godkendelsen registrerer også afgørelsen.
   if (action.actionType === "reply_to_question" && action.draft.decision) result = { ...result, ...(await registerDecision(user, orgId, action)) };
-  await logAudit({
+  await recordAudit({
+    channel: "web",
     org_id: orgId,
     user_id: user.email,
     connector: "outlook",
@@ -366,7 +367,7 @@ async function registerDecision(user: User, orgId: string, action: AgentAction):
   const decision = action.draft.decision!;
   const recorded = item
     ? await warnOnFailure(
-        recordQuoteDecision({ orgId, userId: user.email }, item, { response_type: decision, confidence: 1, summary: "", lost_reason: null }),
+        recordQuoteDecision({ orgId, userId: user.email, channel: "web" }, item, { response_type: decision, confidence: 1, summary: "", lost_reason: null }),
         `Afgørelsen på kundesvar ${item.id} kunne ikke registreres`,
         null,
       )
@@ -383,7 +384,8 @@ export async function rejectAgentActionById(user: User, orgId: string, id: strin
   if (action.actionType === "reply_to_question" && action.inboxItemId) {
     await warnOnFailure(setInboxItemProcessed(orgId, action.inboxItemId, true), `Kundesvar ${action.inboxItemId} kunne ikke markeres som håndteret`, null);
   }
-  await logAudit({
+  await recordAudit({
+    channel: "web",
     org_id: orgId,
     user_id: user.email,
     connector: "inbox",

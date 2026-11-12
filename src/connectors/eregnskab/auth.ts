@@ -127,7 +127,7 @@ export async function saveEregnskabConnection(userId: string, apiKey: string | n
 }
 
 // Kører fn med brugerens klient; kaster EREGNSKAB_NOT_CONNECTED uden forbindelse og oversætter API-fejl.
-export async function withEregnskabClient(userId: string, fn: (client: EregnskabClient) => Promise<string>): Promise<string> {
+export async function withEregnskabClient<T>(userId: string, fn: (client: EregnskabClient) => Promise<T>): Promise<T> {
   const client = await getEregnskabClient(userId);
   if (!client) throw new Error(EREGNSKAB_NOT_CONNECTED);
   try {

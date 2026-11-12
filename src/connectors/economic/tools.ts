@@ -1,7 +1,7 @@
 import * as z from "zod/v4";
 import type { ConnectorTool, ToolSpec } from "../../tools/types.js";
 import { DEFAULT_TIME_ZONE } from "../../lib/format.js";
-import { personalConnectorBlocked } from "../../db/users.js";
+import { defineUserTool, isConnected, withConnection } from "../../services/index.js";
 import { customerSummary, customerSummarySchema } from "./customer-summary.js";
 import { sendPaymentReminder, sendPaymentReminderSchema } from "./reminder.js";
 import {
@@ -9,8 +9,6 @@ import {
   type EconomicClient,
   type EconomicPage,
   escapeFilterValue,
-  getEconomicTokens,
-  createEconomicClient,
   MAX_PAGE_SIZE,
   withEconomicClient,
 } from "./auth.js";
@@ -359,10 +357,8 @@ export async function bookInvoice(userId: string, { draftInvoiceNumber }: z.outp
 
 export async function economicCustomerName(userId: string, customerNumber: number): Promise<string | undefined> {
   try {
-    if (await personalConnectorBlocked(userId, "economic")) return undefined;
-    const tokens = await getEconomicTokens(userId);
-    if (!tokens) return undefined;
-    return (await createEconomicClient(tokens).get<Customer>(`/customers/${customerNumber}`)).name;
+    if (!(await isConnected(userId, "economic"))) return undefined;
+    return await withConnection({ userId }, "economic", async (client) => (await client.get<Customer>(`/customers/${customerNumber}`)).name);
   } catch (err) {
     logWarning("e-conomic: kundenavn til bekræftelseskortet kunne ikke hentes", err);
     return undefined;
@@ -374,10 +370,8 @@ export async function economicDraftSummary(
   draftInvoiceNumber: number,
 ): Promise<{ customer?: string; date: string; currency: string; grossAmount: number } | undefined> {
   try {
-    if (await personalConnectorBlocked(userId, "economic")) return undefined;
-    const tokens = await getEconomicTokens(userId);
-    if (!tokens) return undefined;
-    const draft = await createEconomicClient(tokens).get<DraftInvoice>(`/invoices/drafts/${draftInvoiceNumber}`);
+    if (!(await isConnected(userId, "economic"))) return undefined;
+    const draft = await withConnection({ userId }, "economic", (client) => client.get<DraftInvoice>(`/invoices/drafts/${draftInvoiceNumber}`));
     return { customer: draft.recipient?.name, date: draft.date, currency: draft.currency, grossAmount: draft.grossAmount };
   } catch (err) {
     logWarning("e-conomic: fakturakladde til bekræftelseskortet kunne ikke hentes", err);
@@ -387,15 +381,7 @@ export async function economicDraftSummary(
 
 // e-conomic er en personlig connector: kræver at brugerens organisation har slået den til.
 function defineEconomicTool<S extends z.ZodObject>(tool: ToolSpec<S, string>): ConnectorTool {
-  return {
-    ...tool,
-    run: async (ctx, input) => {
-      const args = tool.schema.parse(input);
-      const blocked = await personalConnectorBlocked(ctx.userId, "economic");
-      if (blocked) throw new Error(blocked);
-      return tool.run(ctx.userId, args);
-    },
-  };
+  return defineUserTool(tool, "economic");
 }
 
 export const economicTools: ConnectorTool[] = [

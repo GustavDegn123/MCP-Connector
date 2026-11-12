@@ -1,12 +1,10 @@
 import * as z from "zod/v4";
 import type { ToolContext } from "../../tools/types.js";
 import { DEFAULT_TIME_ZONE } from "../../lib/format.js";
-import { getTokens } from "../../db/supabase.js";
-import { personalConnectorBlocked } from "../../db/users.js";
+import { isConnected, withConnection } from "../../services/index.js";
 import { sendMessage, sendMessageSchema } from "../microsoft/mail.js";
 import { sendGmail, sendGmailSchema } from "../google/gmail.js";
-import { getGoogleTokens, withGoogleClient } from "../google/auth.js";
-import { createEconomicClient, ECONOMIC_NOT_CONNECTED, type EconomicClient, economicError, getEconomicTokens, MAX_PAGE_SIZE } from "./auth.js";
+import { type EconomicClient, economicError, MAX_PAGE_SIZE } from "./auth.js";
 import { daysOverdue } from "./overview.js";
 import { logWarning, warnOnFailure } from "../../lib/log.js";
 
@@ -228,8 +226,8 @@ export const SENDER_NAMES: Record<ReminderSender, string> = { outlook: "Outlook"
 
 // Outlook foretrækkes; Gmail hvis Outlook ikke er forbundet eller slået fra. null hvis ingen af dem kan bruges.
 export async function reminderSender(userId: string): Promise<ReminderSender | null> {
-  if (!(await personalConnectorBlocked(userId, "outlook")) && (await getTokens(userId, "outlook"))) return "outlook";
-  if (!(await personalConnectorBlocked(userId, "google")) && (await getGoogleTokens(userId))) return "gmail";
+  if (await isConnected(userId, "outlook")) return "outlook";
+  if (await isConnected(userId, "google")) return "gmail";
   return null;
 }
 
@@ -239,16 +237,14 @@ export function reminderAsText(reminder: PaymentReminder): string {
 
 async function sendReminder(ctx: ToolContext, sender: ReminderSender, reminder: PaymentReminder): Promise<string> {
   const mail = { to: reminder.to, subject: reminder.subject, body: reminder.body };
-  if (sender === "gmail") return withGoogleClient(ctx.userId, (auth) => sendGmail(auth, sendGmailSchema.parse(mail)));
+  if (sender === "gmail") return withConnection(ctx, "google", (auth) => sendGmail(auth, sendGmailSchema.parse(mail)));
   // OutlookNotConnectedError kastes videre: mailen er ikke sendt.
-  return sendMessage(await ctx.accessToken(), sendMessageSchema.parse(mail));
+  return withConnection(ctx, "outlook", (token) => sendMessage(token, sendMessageSchema.parse(mail)));
 }
 
+// e-conomic-klienten via service layer'et; en tekst (org-tjek eller ingen forbindelse) i stedet for en klient, hvis den ikke kan bruges.
 async function economicClient(userId: string): Promise<EconomicClient | string> {
-  const blocked = await personalConnectorBlocked(userId, "economic");
-  if (blocked) return blocked;
-  const tokens = await getEconomicTokens(userId);
-  return tokens ? createEconomicClient(tokens) : ECONOMIC_NOT_CONNECTED;
+  return withConnection({ userId }, "economic", async (client) => client).catch((err: unknown) => (err instanceof Error ? err.message : String(err)));
 }
 
 // Selve tool'et: bygger mailen og sender den. I chatten kører det først, når brugeren har godkendt preview'et.

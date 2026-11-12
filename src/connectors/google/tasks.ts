@@ -1,10 +1,10 @@
 import * as z from "zod/v4";
 import { google } from "googleapis";
 import type { ConnectorTool } from "../../tools/types.js";
-import { type GoogleAuth, createGoogleClient, refreshGoogleTokenIfNeeded } from "./auth.js";
+import type { GoogleAuth } from "./auth.js";
 import { defineGoogleTool } from "./define.js";
 import { formatGraphTime } from "../../lib/format.js";
-import { personalConnectorBlocked } from "../../db/users.js";
+import { isConnected, withConnection } from "../../services/index.js";
 import { preview } from "./calendar.js";
 import { logWarning } from "../../lib/log.js";
 
@@ -65,9 +65,8 @@ export async function createGoogleTask(auth: GoogleAuth, args: z.output<typeof c
 // Til bekræftelsesboksen; undefined hvis Google ikke er forbundet eller opslaget fejler.
 export async function googleTaskListTitle(userId: string, taskListId: string): Promise<string | undefined> {
   try {
-    if (await personalConnectorBlocked(userId, "google")) return undefined;
-    const auth = createGoogleClient(await refreshGoogleTokenIfNeeded(userId));
-    const { data } = await google.tasks({ version: "v1", auth }).tasklists.get({ tasklist: taskListId });
+    if (!(await isConnected(userId, "google"))) return undefined;
+    const { data } = await withConnection({ userId }, "google", (auth) => google.tasks({ version: "v1", auth }).tasklists.get({ tasklist: taskListId }));
     return data.title ?? undefined;
   } catch (err) {
     logWarning("Google Tasks: listenavn til bekræftelseskortet kunne ikke hentes", err);

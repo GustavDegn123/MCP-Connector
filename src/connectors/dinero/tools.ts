@@ -1,8 +1,8 @@
 import * as z from "zod/v4";
 import type { ConnectorTool, ToolSpec } from "../../tools/types.js";
 import { DEFAULT_TIME_ZONE } from "../../lib/format.js";
-import { personalConnectorBlocked } from "../../db/users.js";
-import { DEFAULT_PAGE_SIZE, type DineroClient, type DineroPage, getDineroClient, MAX_PAGE_SIZE, withDineroClient } from "./auth.js";
+import { defineConnectorTool, isConnected, withConnection } from "../../services/index.js";
+import { DEFAULT_PAGE_SIZE, type DineroClient, type DineroPage, MAX_PAGE_SIZE } from "./auth.js";
 import {
   type Contact,
   CONTACT_LIST_FIELDS,
@@ -406,9 +406,8 @@ export async function getAccountBalance(client: DineroClient, { year, includeZer
 
 export async function dineroContactName(userId: string, contactGuid: string): Promise<string | undefined> {
   try {
-    if (await personalConnectorBlocked(userId, "dinero")) return undefined;
-    const client = await getDineroClient(userId);
-    return client ? (await fetchContact(client, contactGuid)).Name : undefined;
+    if (!(await isConnected(userId, "dinero"))) return undefined;
+    return await withConnection({ userId }, "dinero", async (client) => (await fetchContact(client, contactGuid)).Name);
   } catch (err) {
     logWarning("Dinero: kontaktnavn til bekræftelseskortet kunne ikke hentes", err);
     return undefined;
@@ -417,15 +416,7 @@ export async function dineroContactName(userId: string, contactGuid: string): Pr
 
 // Dinero er en personlig connector: kræver at organisationen har slået den til, og at brugeren har forbundet sin konto.
 function defineDineroTool<S extends z.ZodObject>(tool: ToolSpec<S, DineroClient>): ConnectorTool {
-  return {
-    ...tool,
-    run: async (ctx, input) => {
-      const args = tool.schema.parse(input);
-      const blocked = await personalConnectorBlocked(ctx.userId, "dinero");
-      if (blocked) throw new Error(blocked);
-      return withDineroClient(ctx.userId, (client) => tool.run(client, args));
-    },
-  };
+  return defineConnectorTool("dinero", tool);
 }
 
 export const dineroTools: ConnectorTool[] = [

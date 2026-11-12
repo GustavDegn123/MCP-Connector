@@ -1,13 +1,11 @@
 import type { ToolAnnotations } from "@modelcontextprotocol/server";
-import * as z from "zod/v4";
+import type * as z from "zod/v4";
+import type { ServiceContext } from "../services/connections.js";
 
-export interface ToolContext {
-  userId: string;
+// Tool-kald har altid en request-kontekst (services/connections.ts: createServiceContext), så Outlook-tokenet genbruges.
+export interface ToolContext extends ServiceContext {
   // Hentes først når et Graph-tool kører, så SQL-tools ikke kræver Microsoft-tokens.
   accessToken: () => Promise<string>;
-  // Til audit-loggen: hvor kaldet kom fra, og om brugeren eksplicit godkendte handlingen (chat-bekræftelse).
-  channel?: "chat" | "mcp";
-  confirmed?: boolean;
 }
 
 export interface ConnectorTool {
@@ -21,7 +19,7 @@ export interface ConnectorTool {
   connector?: string;
   // Kun i chat-API'et (fx uploadede filer, som MCP-klienter ikke har); registreres ikke som MCP-tool.
   chatOnly?: boolean;
-  // Validerer og udfylder defaults via schema, så MCP og chat-API opfører sig ens.
+  // Validerer og udfylder defaults via schema, så MCP og chat-API opfører sig ens (også når et tool kalder et andet direkte).
   run: (ctx: ToolContext, input: unknown) => Promise<string>;
 }
 
@@ -34,12 +32,5 @@ export interface ToolSpec<S extends z.ZodObject, A> {
   run: (auth: A, args: z.output<S>) => Promise<string>;
 }
 
-// Tools der selv slår brugerens forbindelse op (SQL Server, Slack) ud fra userId.
-export function defineUserTool<S extends z.ZodObject>(tool: ToolSpec<S, string>): ConnectorTool {
-  return { ...tool, run: (ctx, input) => tool.run(ctx.userId, tool.schema.parse(input)) };
-}
-
-// Kræver ingen forbindelse eller token – tilgængelig for alle brugere.
-export function defineOpenTool<S extends z.ZodObject>(tool: ToolSpec<S, string>): ConnectorTool {
-  return { ...tool, run: (ctx, input) => tool.run(ctx.userId, tool.schema.parse(input)) };
-}
+// Definitionerne ligger i service layer'et (org-tjek og credentials ét sted); eksporteres også herfra for eksisterende imports.
+export { defineOpenTool, defineUserTool } from "../services/tools.js";

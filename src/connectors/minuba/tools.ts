@@ -1,8 +1,7 @@
 import * as z from "zod/v4";
-import { personalConnectorBlocked } from "../../db/users.js";
+import { defineConnectorTool } from "../../services/index.js";
 import { addDays, byId, daysBetween, inPeriod, isoWeek, matches, mondayOf, paged, round2, sum, today } from "../../lib/listing.js";
 import type { ConnectorTool, ToolSpec } from "../../tools/types.js";
-import { withMinubaApi } from "./auth.js";
 import {
   MINUBA_ORDER_STATES,
   type MinubaActivity,
@@ -579,15 +578,7 @@ async function businessOverview(client: MinubaApi): Promise<string> {
 
 // Minuba er en personlig connector: kræver at organisationen har slået den til, og at brugeren har forbundet (evt. i demo mode).
 function defineMinubaTool<S extends z.ZodObject>(tool: ToolSpec<S, MinubaApi>): ConnectorTool {
-  return {
-    ...tool,
-    run: async (ctx, input) => {
-      const args = tool.schema.parse(input);
-      const blocked = await personalConnectorBlocked(ctx.userId, "minuba");
-      if (blocked) throw new Error(blocked);
-      return withMinubaApi(ctx.userId, (client) => tool.run(client, args));
-    },
-  };
+  return defineConnectorTool("minuba", tool);
 }
 
 const read = { readOnlyHint: true } as const;

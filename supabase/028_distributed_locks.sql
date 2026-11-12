@@ -1,5 +1,5 @@
 -- 028: Distribuerede locks og rate limits, så flere Fly-maskiner ikke kører de samme jobs samtidig
--- (src/db/locks.ts, src/jobs/sync-all.ts, src/jobs/inbox-scan.ts) og deler e-conomics grænse (src/connectors/economic/auth.ts).
+-- (src/db/locks.ts, src/jobs/sync-all.ts, src/jobs/inbox-scan.ts) og deler e-conomics og Dineros grænser (src/services/rate-limit.ts).
 -- Serveren kalder kun funktionerne nedenfor via RPC med service-nøglen; RLS er slået til uden policies, og funktionerne kan
 -- ikke kaldes med anon-/authenticated-nøglen.
 

@@ -1,7 +1,10 @@
-import { logAudit, sanitizeForAudit } from "../db/audit.js";
+import { type AuditEntry, logAudit, sanitizeForAudit } from "../db/audit.js";
 import { getUserByEmail } from "../db/users.js";
-import type { ConnectorTool, ToolContext } from "./types.js";
+import type { ConnectorTool } from "../tools/types.js";
 import { warnOnFailure } from "../lib/log.js";
+import type { ServiceContext } from "./connections.js";
+
+// Audit-loggen for både tools (runTool i services/tools.ts) og agenter (recordAudit). Kaster aldrig: handlingen er udført.
 
 const MAX_OUTPUT_CHARS = 10 * 1024;
 
@@ -65,6 +68,8 @@ export const ACTION_LABELS: Record<string, string> = {
   "project_invoice.link": "Koblede faktura til sag",
   "project_invoice.autolink": "Koblede fakturaer til sager automatisk",
   "document.create": "Dokument tilknyttet",
+  "quote.decision": "Kundens svar på tilbud registreret",
+  "external_case.create": "Sag oprettet i eksternt sagssystem",
 };
 
 export const actionLabel = (action: string) => ACTION_LABELS[action] ?? action;
@@ -95,7 +100,7 @@ function describe(action: string, input: Record<string, unknown>): string {
 }
 
 // Kaldes efter en gennemført handling. Kaster aldrig: audit-fejl må ikke ramme brugeren.
-export async function auditToolCall(tool: ConnectorTool, ctx: ToolContext, input: unknown, output: string): Promise<void> {
+export async function auditToolCall(tool: ConnectorTool, ctx: ServiceContext, input: unknown, output: string): Promise<void> {
   try {
     const action = tool.auditAction ?? tool.name;
     const sanitizedInput = input && typeof input === "object" && !Array.isArray(input) ? sanitizeForAudit(input as Record<string, unknown>) : { value: sanitizeForAudit(input) };
@@ -115,4 +120,11 @@ export async function auditToolCall(tool: ConnectorTool, ctx: ToolContext, input
   } catch (err) {
     console.error("Audit log fejl:", err);
   }
+}
+
+// Handlinger uden for tool-kald: agentens egne skrivninger og brugerens godkendelser på Agenter-siden. Input renses for
+// hemmeligheder som ved tools, og kanalen gemmes i metadata.
+export async function recordAudit(entry: Omit<AuditEntry, "metadata"> & { channel: NonNullable<ServiceContext["channel"]> }): Promise<void> {
+  const { channel, input, ...rest } = entry;
+  await logAudit({ ...rest, input: input ? sanitizeForAudit(input) : undefined, metadata: { channel } });
 }

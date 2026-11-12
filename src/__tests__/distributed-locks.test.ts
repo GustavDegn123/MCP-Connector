@@ -19,7 +19,6 @@ vi.mock("../db/supabase.js", async (importOriginal) => ({
 const { acquireLock, activeLocks, takeRateLimitSlot, withLock } = await import("../db/locks.js");
 const { isSyncRunning, syncAllOrganizations, syncOrganizationNow } = await import("../jobs/sync-all.js");
 const { scanAllInboxes, scanOrganizationNow } = await import("../jobs/inbox-scan.js");
-const { agentModel, DEFAULT_MODEL } = await import("../jobs/agent-common.js");
 
 // En lock holdt af en anden maskine.
 function seedForeignLock(key: string, scope: string | null = null, expiresInMs = 60_000) {
@@ -143,23 +142,5 @@ describe("salgsagent-locks (jobs/inbox-scan.ts)", () => {
   it("frigiver locken efter kørslen", async () => {
     expect(await scanAllInboxes()).toMatchObject({ orgs: 0 });
     expect(await activeLocks("sales-agent:")).toHaveLength(0);
-  });
-});
-
-describe("agentModel (jobs/agent-common.ts)", () => {
-  it("bruger organisationens model fra AI-konfigurationen", async () => {
-    fake.db.seed("organizations", [{ id: "org-sonnet", ai_config: { model: "claude-sonnet-5" } }]);
-    expect(await agentModel("org-sonnet")).toBe("claude-sonnet-5");
-  });
-
-  it("falder tilbage til standardmodellen uden model, ved ukendt model og uden organisation", async () => {
-    fake.db.seed("organizations", [
-      { id: "org-tom", ai_config: { maxTokens: 2048 } },
-      { id: "org-ukendt", ai_config: { model: "gpt-4" } },
-    ]);
-    expect(DEFAULT_MODEL).toBe("claude-haiku-4-5-20251001");
-    expect(await agentModel("org-tom")).toBe(DEFAULT_MODEL);
-    expect(await agentModel("org-ukendt")).toBe(DEFAULT_MODEL);
-    expect(await agentModel("org-findes-ikke")).toBe(DEFAULT_MODEL);
   });
 });

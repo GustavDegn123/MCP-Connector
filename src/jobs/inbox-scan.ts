@@ -1,5 +1,5 @@
 import * as z from "zod/v4";
-import { OutlookNotConnectedError, refreshTokenIfNeeded } from "../connectors/microsoft/auth.js";
+import { OutlookNotConnectedError } from "../connectors/microsoft/auth.js";
 import { listMessagesSince, type ReceivedMessage } from "../connectors/microsoft/mail.js";
 import { findQuoteForResponse, type QuoteResponse, quoteResponseSchema } from "../connectors/inbox/followups.js";
 import { amountFormat, type QuoteMailContext } from "../connectors/inbox/quote-email.js";
@@ -9,6 +9,7 @@ import { getKnownMessageIds, reclassifyInboxItem, INBOX_CLASSIFICATIONS, type In
 import { listOutlookMailboxes } from "../db/supabase.js";
 import { createSyncJob, getLatestSyncJob, updateSyncJob } from "../db/sync.js";
 import { errorMessage, logWarning } from "../lib/log.js";
+import { ConnectorBlockedError, withConnection } from "../services/index.js";
 import { type AgentContext, askForJson, type EmailInput, isReply } from "./agent-common.js";
 import {
   assessThreadReply,
@@ -344,10 +345,10 @@ export async function scanOrganization(orgId: string, userIds: string[], { full 
       const ctx = { orgId, userId, signature };
       let messages: ReceivedMessage[];
       try {
-        messages = await listMessagesSince(await refreshTokenIfNeeded(userId), since, MAX_MESSAGES);
+        messages = await withConnection({ userId, channel: "agent" }, "outlook", (token) => listMessagesSince(token, since, MAX_MESSAGES));
       } catch (err) {
-        // Forbindelsen er fjernet siden opslaget; ikke en fejl ved scanningen.
-        if (err instanceof OutlookNotConnectedError) continue;
+        // Forbindelsen er fjernet, eller Outlook er slået fra, siden opslaget; ikke en fejl ved scanningen.
+        if (err instanceof OutlookNotConnectedError || err instanceof ConnectorBlockedError) continue;
         errors.push(`${userId}: ${errorMessage(err)}`);
         continue;
       }

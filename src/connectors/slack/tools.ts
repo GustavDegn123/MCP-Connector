@@ -2,7 +2,7 @@ import * as z from "zod/v4";
 import { WebAPIPlatformError, type WebClient } from "@slack/web-api";
 import type { ConnectorTool, ToolSpec } from "../../tools/types.js";
 import { DEFAULT_TIME_ZONE } from "../../lib/format.js";
-import { personalConnectorBlocked } from "../../db/users.js";
+import { defineUserTool } from "../../services/index.js";
 import { withSlackClient } from "./auth.js";
 import { logWarning, warnOnFailure } from "../../lib/log.js";
 
@@ -163,15 +163,7 @@ export async function postSlackMessage(userId: string, { channel, text }: z.outp
 
 // Slack er en personlig connector: kræver at brugerens organisation har slået den til.
 function defineSlackTool<S extends z.ZodObject>(tool: ToolSpec<S, string>): ConnectorTool {
-  return {
-    ...tool,
-    run: async (ctx, input) => {
-      const args = tool.schema.parse(input);
-      const blocked = await personalConnectorBlocked(ctx.userId, "slack");
-      if (blocked) throw new Error(blocked);
-      return tool.run(ctx.userId, args);
-    },
-  };
+  return defineUserTool(tool, "slack");
 }
 
 export const slackTools: ConnectorTool[] = [

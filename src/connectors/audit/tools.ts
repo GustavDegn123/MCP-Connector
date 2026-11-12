@@ -1,7 +1,7 @@
 import * as z from "zod/v4";
 import { type ConnectorTool, defineOpenTool } from "../../tools/types.js";
 import { listAuditEntries } from "../../db/audit.js";
-import { actionLabel } from "../../tools/audit.js";
+import { actionLabel } from "../../services/audit.js";
 import { DEFAULT_TIME_ZONE } from "../../lib/format.js";
 
 export const viewAuditLogSchema = z.object({
