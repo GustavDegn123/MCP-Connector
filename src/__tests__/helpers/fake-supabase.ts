@@ -33,8 +33,53 @@ export class FakeDatabase {
     return {
       from: (table: string) => new FakeQuery(this, `${schema}.${table}`),
       schema: (name: string) => this.client(name),
+      rpc: async (fn: string, args: Record<string, unknown>): Promise<Result> => {
+        const handler = this.rpcHandlers[fn];
+        if (!handler) return { data: null, error: { message: `FakeDatabase: ukendt funktion ${fn}` } };
+        return { data: handler(args), error: null };
+      },
     };
   }
+
+  // SQL-funktionerne fra supabase/028_distributed_locks.sql med samme semantik, på distributed_locks og rate_limit_calls.
+  rpcHandlers: Record<string, (args: Record<string, any>) => unknown> = {
+    try_acquire_lock: ({ p_key, p_holder, p_ttl_seconds, p_scope }) => {
+      const locks = this.rows("distributed_locks");
+      const now = Date.now();
+      const existing = locks.find((l) => l.key === p_key);
+      if (existing && Date.parse(existing.expires_at as string) > now) return null;
+      const row = { key: p_key, holder: p_holder, scope: p_scope ?? null, acquired_at: new Date(now).toISOString(), expires_at: new Date(now + p_ttl_seconds * 1000).toISOString() };
+      if (existing) Object.assign(existing, row);
+      else locks.push(row);
+      return true;
+    },
+    renew_lock: ({ p_key, p_holder, p_ttl_seconds }) => {
+      const lock = this.rows("distributed_locks").find((l) => l.key === p_key && l.holder === p_holder && Date.parse(l.expires_at as string) > Date.now());
+      if (lock) lock.expires_at = new Date(Date.now() + p_ttl_seconds * 1000).toISOString();
+      return Boolean(lock);
+    },
+    release_lock: ({ p_key, p_holder }) => {
+      const locks = this.rows("distributed_locks");
+      const index = locks.findIndex((l) => l.key === p_key && l.holder === p_holder);
+      if (index >= 0) locks.splice(index, 1);
+      return null;
+    },
+    active_locks: ({ p_prefix }) =>
+      this.rows("distributed_locks")
+        .filter((l) => (l.key as string).startsWith(p_prefix) && Date.parse(l.expires_at as string) > Date.now())
+        .map((l) => ({ key: l.key, scope: l.scope ?? null })),
+    take_rate_limit_slot: ({ p_key, p_limit, p_window_ms }) => {
+      const calls = this.rows("rate_limit_calls");
+      const now = Date.now();
+      for (const call of calls.filter((c) => c.key === p_key && (c.called_at as number) <= now - p_window_ms)) calls.splice(calls.indexOf(call), 1);
+      const recent = calls.filter((c) => c.key === p_key).map((c) => c.called_at as number);
+      if (recent.length < p_limit) {
+        calls.push({ key: p_key, called_at: now });
+        return 0;
+      }
+      return Math.max(1, Math.min(...recent) + p_window_ms - now);
+    },
+  };
 }
 
 type Filter = (row: Row) => boolean;

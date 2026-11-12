@@ -8,9 +8,13 @@
 // Den gamle nøgle kan også gives som --old-key <nøgle>, men så havner den i shell-historikken.
 //
 // Værdier, der allerede kan dekrypteres med den nye nøgle, springes over, så scriptet kan køres flere gange.
+//
+// OAuth-tokens (oauth_tokens, google_tokens, slack_tokens) fra før de blev krypteret ligger i klartekst; de krypteres med
+// den nye nøgle. Kun det kan gøres uden en gammel nøgle:
+//   SQL_ENCRYPTION_KEY=<nøgle> npx tsx scripts/re-encrypt-config.ts --tokens-only [--write]
 // SQL_ENCRYPTION_KEY sat i shellen vinder over .env (process.loadEnvFile overskriver ikke eksisterende variabler).
 
-import { decryptSecret, encryptSecret } from "../src/lib/encryption.js";
+import { decryptSecret, encryptSecret, isEncryptedSecret } from "../src/lib/encryption.js";
 import { requireEnv } from "../src/lib/env.js";
 import { supabase } from "../src/db/supabase.js";
 
@@ -22,18 +26,19 @@ function argValue(name: string): string | undefined {
 const newKey = requireEnv("SQL_ENCRYPTION_KEY");
 const oldKey = process.env.OLD_ENCRYPTION_KEY || argValue("--old-key");
 const write = process.argv.includes("--write");
+const tokensOnly = process.argv.includes("--tokens-only");
 
-if (!oldKey) {
+if (!oldKey && !tokensOnly) {
   console.error("Angiv den gamle nøgle med OLD_ENCRYPTION_KEY=... eller --old-key <nøgle>.");
   process.exit(1);
 }
-if (oldKey === newKey) {
+if (oldKey && oldKey === newKey) {
   console.error("Den gamle og den nye nøgle er ens – der er intet at re-kryptere.");
   process.exit(1);
 }
 
-type Outcome = "ok" | "reencrypted" | "failed";
-const counts: Record<Outcome, number> = { ok: 0, reencrypted: 0, failed: 0 };
+type Outcome = "ok" | "reencrypted" | "encrypted" | "failed";
+const counts: Record<Outcome, number> = { ok: 0, reencrypted: 0, encrypted: 0, failed: 0 };
 
 function canDecrypt(value: string, key: string): boolean {
   try {
@@ -51,7 +56,7 @@ function reencrypt(label: string, value: unknown): string | null {
     counts.ok++;
     return null;
   }
-  if (!canDecrypt(value, oldKey!)) {
+  if (!oldKey || !canDecrypt(value, oldKey)) {
     counts.failed++;
     console.warn(`  ✗ ${label}: kan hverken dekrypteres med den nye eller den gamle nøgle – skal sættes igen manuelt.`);
     return null;
@@ -59,6 +64,43 @@ function reencrypt(label: string, value: unknown): string | null {
   counts.reencrypted++;
   console.log(`  ↻ ${label}: re-krypteres`);
   return encryptSecret(decryptSecret(value, oldKey), newKey);
+}
+
+// OAuth-tokens: klartekst krypteres; krypterede værdier behandles som de øvrige hemmeligheder.
+function encryptToken(label: string, value: unknown): string | null {
+  if (typeof value !== "string" || !value) return null;
+  if (isEncryptedSecret(value)) return reencrypt(label, value);
+  counts.encrypted++;
+  console.log(`  🔒 ${label}: klartekst krypteres`);
+  return encryptSecret(value, newKey);
+}
+
+// Opdaterer kun, hvis tokens stadig er de læste (en samtidig fornyelse i den kørende server vinder).
+async function updateTokens(table: string, match: Record<string, string>, read: Record<string, string>, values: Record<string, string>): Promise<void> {
+  if (!write || !Object.keys(values).length) return;
+  let query = supabase().from(table).update(values);
+  for (const [column, value] of Object.entries({ ...match, ...read })) query = query.eq(column, value);
+  const { error } = await query;
+  if (error) throw new Error(`Kunne ikke opdatere ${table} ${JSON.stringify(match)}: ${error.message}`);
+}
+
+async function encryptTokenTable(table: string, keyColumns: string[]): Promise<void> {
+  console.log(`${table} tokens`);
+  const tokenColumns = table === "slack_tokens" ? ["access_token"] : ["access_token", "refresh_token"];
+  for (const row of await rows(table, [...keyColumns, ...tokenColumns].join(", "))) {
+    const match = Object.fromEntries(keyColumns.map((column) => [column, row[column] as string]));
+    const label = Object.values(match).join(" / ");
+    const read: Record<string, string> = {};
+    const values: Record<string, string> = {};
+    for (const column of tokenColumns) {
+      const next = encryptToken(`${label} ${column}`, row[column]);
+      if (next) {
+        read[column] = row[column];
+        values[column] = next;
+      }
+    }
+    await updateTokens(table, match, read, values);
+  }
 }
 
 async function update(table: string, idColumn: string, id: string, values: Record<string, unknown>): Promise<void> {
@@ -79,6 +121,11 @@ async function rows(table: string, columns: string): Promise<Record<string, any>
 
 async function main(): Promise<void> {
   console.log(write ? "Skriver ændringer til databasen.\n" : "Tør-kørsel – intet ændres. Tilføj --write for at gemme.\n");
+
+  await encryptTokenTable("oauth_tokens", ["user_id", "provider"]);
+  await encryptTokenTable("google_tokens", ["user_id"]);
+  await encryptTokenTable("slack_tokens", ["user_id", "team_id"]);
+  if (tokensOnly) return summary();
 
   console.log("organizations.ai_config.apiKey");
   for (const org of await rows("organizations", "id, name, ai_config")) {
@@ -112,8 +159,13 @@ async function main(): Promise<void> {
     if (Object.keys(values).length) await update("economic_connections", "user_id", row.user_id, values);
   }
 
+  summary();
+}
+
+function summary(): void {
+  const verb = write ? "" : "Ville blive ";
   console.log(
-    `\nAllerede OK: ${counts.ok} · ${write ? "Re-krypteret" : "Ville blive re-krypteret"}: ${counts.reencrypted} · Kunne ikke dekrypteres: ${counts.failed}`,
+    `\nAllerede OK: ${counts.ok} · ${verb}${write ? "Re-krypteret" : "re-krypteret"}: ${counts.reencrypted} · ${verb}${write ? "Krypteret" : "krypteret"} (klartekst): ${counts.encrypted} · Kunne ikke dekrypteres: ${counts.failed}`,
   );
   if (counts.failed) process.exitCode = 1;
 }

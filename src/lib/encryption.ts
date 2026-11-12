@@ -20,3 +20,24 @@ export function decryptSecret(stored: string, secret?: string): string {
   decipher.setAuthTag(Buffer.from(tag, "base64url"));
   return Buffer.concat([decipher.update(Buffer.from(data, "base64url")), decipher.final()]).toString("utf8");
 }
+
+// --- OAuth-tokens (Microsoft, Google, Slack) ---
+// Tokens fra før krypteringen ligger i klartekst. De genkendes på formatet (ingen af udbydernes tokens begynder med "v1:"),
+// bruges som de er og krypteres ved næste skrivning (se db/supabase.ts og connectors/google/auth.ts).
+// En værdi i krypteret format, der ikke kan dekrypteres (forkert nøgle), giver en fejl i stedet for at blive sendt videre som token.
+
+export function isEncryptedSecret(stored: string): boolean {
+  const parts = stored.split(":");
+  return parts.length === 4 && parts[0] === "v1" && parts.slice(1).every((part) => /^[\w-]+$/.test(part));
+}
+
+export interface StoredToken {
+  value: string;
+  // true: værdien lå i klartekst og bør krypteres.
+  plaintext: boolean;
+}
+
+export function readStoredToken(stored: string): StoredToken {
+  if (!isEncryptedSecret(stored)) return { value: stored, plaintext: true };
+  return { value: decryptSecret(stored), plaintext: false };
+}

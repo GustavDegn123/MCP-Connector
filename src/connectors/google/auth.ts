@@ -1,7 +1,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { google } from "googleapis";
 import { requireEnv, SERVER_URL } from "../../lib/env.js";
-import { supabase } from "../../db/supabase.js";
+import { readTokenColumns, supabase } from "../../db/supabase.js";
+import { encryptSecret } from "../../lib/encryption.js";
 import { logWarning } from "../../lib/log.js";
 
 export const GOOGLE_SCOPES = [
@@ -99,13 +100,13 @@ export async function exchangeGoogleCode(code: string, redirectUri?: string): Pr
   };
 }
 
-// --- Tokens (google_tokens) ---
+// --- Tokens (google_tokens). Krypteres ved skrivning; klartekst fra før krypteringen læses og krypteres i baggrunden ---
 
 export async function saveGoogleTokens(userId: string, accessToken: string, refreshToken: string, expiresAt: Date): Promise<void> {
   const { error } = await supabase()
     .from("google_tokens")
     .upsert(
-      { user_id: userId, access_token: accessToken, refresh_token: refreshToken, expires_at: expiresAt.toISOString() },
+      { user_id: userId, access_token: encryptSecret(accessToken), refresh_token: encryptSecret(refreshToken), expires_at: expiresAt.toISOString() },
       { onConflict: "user_id" },
     );
   if (error) throw new Error(`Kunne ikke gemme Google-tokens: ${error.message}`);
@@ -119,7 +120,12 @@ export async function getGoogleTokens(userId: string): Promise<GoogleTokens | nu
     .maybeSingle();
   if (error) throw new Error(`Kunne ikke hente Google-tokens: ${error.message}`);
   if (!data) return null;
-  return { accessToken: data.access_token, refreshToken: data.refresh_token, expiresAt: new Date(data.expires_at) };
+  const tokens = readTokenColumns(
+    "google_tokens",
+    { user_id: userId },
+    { access_token: data.access_token as string, refresh_token: data.refresh_token as string },
+  );
+  return { accessToken: tokens.access_token, refreshToken: tokens.refresh_token, expiresAt: new Date(data.expires_at) };
 }
 
 export class GoogleNotConnectedError extends Error {

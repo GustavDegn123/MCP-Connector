@@ -4,6 +4,7 @@ import { listMessagesSince, type ReceivedMessage } from "../connectors/microsoft
 import { findQuoteForResponse, type QuoteResponse, quoteResponseSchema } from "../connectors/inbox/followups.js";
 import { amountFormat, type QuoteMailContext } from "../connectors/inbox/quote-email.js";
 import { AgentPausedError, type AgentSchedule, type AgentSettings, DEFAULT_AGENT_SETTINGS, effectiveTasks, getAgentSettings, isPaused } from "../db/agent-settings.js";
+import { acquireLock, activeLocks } from "../db/locks.js";
 import { getKnownMessageIds, reclassifyInboxItem, INBOX_CLASSIFICATIONS, type InboxClassification, type InboxItem, insertInboxItem, leadSchema, type ParsedLead } from "../db/inbox.js";
 import { listOutlookMailboxes } from "../db/supabase.js";
 import { createSyncJob, getLatestSyncJob, updateSyncJob } from "../db/sync.js";
@@ -446,9 +447,11 @@ export async function scanOrganization(orgId: string, userIds: string[], { full 
   return result;
 }
 
-let running: Promise<InboxScanSummary> | null = null;
-// Organisationer, der scannes manuelt lige nu (agent-sidens "Kør nu").
-const scanningOrgs = new Set<string>();
+// Locks på tværs af maskiner (distributed_locks): én for kørslen af alle organisationer og én pr. organisation for "Kør nu".
+// Manuelle kørsler for forskellige organisationer må køre samtidig, men ikke sammen med en kørsel af alle. Begge veje tager
+// først deres egen lock og tjekker derefter den andens, så to samtidige starter aldrig begge kører (højst springes begge over).
+const SCAN_ALL_LOCK = "sales-agent:all";
+const SCAN_ORG_LOCK_PREFIX = "sales-agent:org:";
 
 export class NoMailboxError extends Error {}
 
@@ -456,9 +459,11 @@ export class NoMailboxError extends Error {}
 // Kaster NoMailboxError, hvis ingen i organisationen har forbundet Outlook (eller Outlook ikke er slået til), og AgentPausedError,
 // hvis salgsagenten er pauset.
 export async function scanOrganizationNow(orgId: string): Promise<OrgScanResult | null> {
-  if (running || scanningOrgs.has(orgId)) return null;
-  scanningOrgs.add(orgId);
+  if ((await activeLocks(SCAN_ALL_LOCK)).length) return null;
+  const lock = await acquireLock(`${SCAN_ORG_LOCK_PREFIX}${orgId}`, { scope: orgId });
+  if (!lock) return null;
   try {
+    if ((await activeLocks(SCAN_ALL_LOCK)).length) return null;
     const settings = await settingsOrDefault(orgId);
     if (isPaused(settings, "sales")) throw new AgentPausedError("Salgsagenten er pauset. Genoptag den for at køre den.");
     const userIds = (await listOutlookMailboxes()).filter((m) => m.orgId === orgId).map((m) => m.userId);
@@ -467,15 +472,17 @@ export async function scanOrganizationNow(orgId: string): Promise<OrgScanResult 
     log(`Manuel kørsel af org ${orgId}: ${result.scanned} nye mails, ${result.pending_actions} handlinger til godkendelse, ${result.failed} fejl`);
     return result;
   } finally {
-    scanningOrgs.delete(orgId);
+    await lock.release();
   }
 }
 
 // Alle postkasser, én organisation ad gangen. null, hvis en scanning allerede kører. full: også trin 4 og 5. scheduled: organisationer,
 // hvis kørselsplan ikke omfatter denne kørsel, springes over.
 export async function scanAllInboxes(options: ScanOptions = {}): Promise<InboxScanSummary | null> {
-  if (running || scanningOrgs.size) return null;
-  running = (async () => {
+  const lock = await acquireLock(SCAN_ALL_LOCK);
+  if (!lock) return null;
+  try {
+    if ((await activeLocks(SCAN_ORG_LOCK_PREFIX)).length) return null;
     const mailboxes = await listOutlookMailboxes();
     const byOrg = new Map<string, string[]>();
     for (const { orgId, userId } of mailboxes) byOrg.set(orgId, [...(byOrg.get(orgId) ?? []), userId]);
@@ -490,10 +497,7 @@ export async function scanAllInboxes(options: ScanOptions = {}): Promise<InboxSc
     }
     log(`${options.full ? "Fuld kørsel" : "Kørsel"} af ${summary.orgs} organisationer: ${summary.scanned} nye mails, ${summary.leads} leads, ${summary.pending_actions} handlinger til godkendelse, ${summary.failed} fejl`);
     return summary;
-  })();
-  try {
-    return await running;
   } finally {
-    running = null;
+    await lock.release();
   }
 }

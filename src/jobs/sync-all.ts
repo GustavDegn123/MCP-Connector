@@ -1,4 +1,5 @@
 import { AgentPausedError, type AgentSettings, DEFAULT_AGENT_SETTINGS, getAgentSettings, isPaused, type SyncInterval } from "../db/agent-settings.js";
+import { acquireLock, activeLocks } from "../db/locks.js";
 import { getOrganization } from "../db/organizations.js";
 import { autoLinkInvoices } from "../db/project-invoices.js";
 import { listOrgIdsWithConnection } from "../db/supabase.js";
@@ -10,7 +11,7 @@ import { logWarning, warnOnFailure } from "../lib/log.js";
 
 // Sync af alle organisationers regnskabssystemer. Primær trigger er POST /api/sync/trigger (api/sync.ts); scheduleren
 // (jobs/scheduler.ts) er fallback. Organisationerne synkroniseres én ad gangen, så kaldene holder sig under API'ernes rate limits,
-// og der kører højst én sync ad gangen i processen, uanset hvem der starter den.
+// og der kører højst én sync ad gangen på tværs af alle maskiner, uanset hvem der starter den (lock i distributed_locks).
 
 export interface OrgSyncResult {
   orgId: string;
@@ -98,12 +99,13 @@ export async function syncOrganization(orgId: string, connectors: { dinero: bool
   return result;
 }
 
-let running: Promise<OrgSyncResult[]> | null = null;
-// Organisationer, der synkroniseres manuelt lige nu ("Kør nu" på Agenter-siden).
-const manualOrgs = new Set<string>();
+// Én lock for alle syncs (planlagte og manuelle). scope er organisationen ved "Kør nu" og tom ved en kørsel af alle organisationer.
+const SYNC_LOCK = "accounting-sync";
 
-export function isSyncRunning(orgId?: string): boolean {
-  return running !== null || (orgId ? manualOrgs.has(orgId) : manualOrgs.size > 0);
+// Kører en sync, der omfatter organisationen (uden orgId: en hvilken som helst sync)?
+export async function isSyncRunning(orgId?: string): Promise<boolean> {
+  const locks = (await activeLocks(SYNC_LOCK)).filter((lock) => lock.key === SYNC_LOCK);
+  return locks.some((lock) => !orgId || lock.scope === null || lock.scope === orgId);
 }
 
 // Fejler opslaget, bruges standarden, så en fejl i indstillingerne aldrig stopper synken.
@@ -117,11 +119,12 @@ function settingsOrDefault(orgId: string): Promise<AgentSettings> {
 // Organisationer med en aktiv Dinero- eller e-conomic-forbindelse, hvis interval passer med triggeren, én ad gangen.
 // null, hvis en sync allerede kører.
 export async function syncAllOrganizations(trigger: SyncTrigger, now = new Date()): Promise<OrgSyncResult[] | null> {
-  if (isSyncRunning()) {
+  const lock = await acquireLock(SYNC_LOCK);
+  if (!lock) {
     log(`Sync already running; ${trigger} trigger skipped`);
     return null;
   }
-  running = (async () => {
+  try {
     const [dineroOrgs, economicOrgs] = await Promise.all([listOrgIdsWithConnection("dinero"), listOrgIdsWithConnection("economic")]);
     const due: string[] = [];
     for (const orgId of new Set([...dineroOrgs, ...economicOrgs])) {
@@ -135,11 +138,8 @@ export async function syncAllOrganizations(trigger: SyncTrigger, now = new Date(
       results.push(await syncOrganization(orgId, { dinero: dineroOrgs.includes(orgId), economic: economicOrgs.includes(orgId) }));
     }
     return results;
-  })();
-  try {
-    return await running;
   } finally {
-    running = null;
+    await lock.release();
   }
 }
 
@@ -150,8 +150,8 @@ export class NoAccountingConnectionError extends Error {}
 // Dinero eller e-conomic forbundet.
 // only: kun det ene system ("Synkronisér nu" på et kort på Integrationssiden).
 export async function syncOrganizationNow(orgId: string, only?: "dinero" | "economic"): Promise<OrgSyncResult | null> {
-  if (isSyncRunning()) return null;
-  manualOrgs.add(orgId);
+  const lock = await acquireLock(SYNC_LOCK, { scope: orgId });
+  if (!lock) return null;
   try {
     if (isPaused(await settingsOrDefault(orgId), "sync")) throw new AgentPausedError("Datasynkroniseringen er pauset. Genoptag den for at køre den.");
     const [dineroOrgs, economicOrgs] = await Promise.all([listOrgIdsWithConnection("dinero"), listOrgIdsWithConnection("economic")]);
@@ -162,6 +162,6 @@ export async function syncOrganizationNow(orgId: string, only?: "dinero" | "econ
     }
     return await syncOrganization(orgId, connectors);
   } finally {
-    manualOrgs.delete(orgId);
+    await lock.release();
   }
 }

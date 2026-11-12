@@ -322,7 +322,7 @@ export async function getAgentsOverview(user: User, orgId: string) {
 
 async function lastSyncView(orgId: string) {
   const last = await lastAccountingSync(orgId);
-  return { at: last?.at ?? null, status: last?.status ?? null, running: isSyncRunning(orgId) };
+  return { at: last?.at ?? null, status: last?.status ?? null, running: await isSyncRunning(orgId) };
 }
 
 function settingsView(def: AgentDefinition, settings: AgentSettings) {

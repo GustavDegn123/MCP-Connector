@@ -1,5 +1,7 @@
 import { createClient as createSupabaseClient, type SupabaseClient } from "@supabase/supabase-js";
+import { encryptSecret, readStoredToken } from "../lib/encryption.js";
 import { requireEnv } from "../lib/env.js";
+import { logWarning } from "../lib/log.js";
 
 export type Provider = "outlook";
 
@@ -52,6 +54,35 @@ export function supabase(): SupabaseClient {
 export const constructionDb = () => supabase().schema("construction");
 export const syncDb = () => supabase().schema("sync");
 
+// --- OAuth-tokens: krypteres ved skrivning (lib/encryption.ts) ---
+
+// Tokens fra før krypteringen læses som klartekst og krypteres i baggrunden. Opdateringen sker kun, hvis rækken stadig har
+// de samme klartekst-værdier, så en samtidig token-fornyelse ikke overskrives. Slack-tokens fornyes aldrig, så uden dette
+// ville de blive liggende i klartekst.
+export function encryptPlaintextTokens(table: string, match: Record<string, string>, plaintext: Record<string, string>): void {
+  if (!Object.keys(plaintext).length) return;
+  const values = Object.fromEntries(Object.entries(plaintext).map(([column, value]) => [column, encryptSecret(value)]));
+  let query = supabase().from(table).update(values);
+  for (const [column, value] of Object.entries({ ...match, ...plaintext })) query = query.eq(column, value);
+  void Promise.resolve(query).then(
+    ({ error }) => error && logWarning(`Klartekst-tokens i ${table} kunne ikke krypteres`, new Error(error.message)),
+    (err: unknown) => logWarning(`Klartekst-tokens i ${table} kunne ikke krypteres`, err),
+  );
+}
+
+// Læser de krypterede kolonner; klartekst-værdier krypteres i baggrunden.
+export function readTokenColumns<K extends string>(table: string, match: Record<string, string>, row: Record<K, string>): Record<K, string> {
+  const values = {} as Record<K, string>;
+  const plaintext: Record<string, string> = {};
+  for (const [column, stored] of Object.entries(row) as [K, string][]) {
+    const token = readStoredToken(stored);
+    values[column] = token.value;
+    if (token.plaintext) plaintext[column] = stored;
+  }
+  encryptPlaintextTokens(table, match, plaintext);
+  return values;
+}
+
 // --- Microsoft-tokens (oauth_tokens) ---
 
 export async function getTokens(userId: string, provider: string): Promise<OAuthTokens | null> {
@@ -65,11 +96,16 @@ export async function getTokens(userId: string, provider: string): Promise<OAuth
   if (error) throw new Error(`Kunne ikke hente tokens: ${error.message}`);
   if (!data) return null;
 
+  const tokens = readTokenColumns(
+    "oauth_tokens",
+    { user_id: data.user_id, provider: data.provider },
+    { access_token: data.access_token as string, refresh_token: data.refresh_token as string },
+  );
   return {
     userId: data.user_id,
     provider: data.provider,
-    accessToken: data.access_token,
-    refreshToken: data.refresh_token,
+    accessToken: tokens.access_token,
+    refreshToken: tokens.refresh_token,
     expiresAt: new Date(data.expires_at),
   };
 }
@@ -87,8 +123,8 @@ export async function upsertTokens(
       {
         user_id: userId,
         provider,
-        access_token: accessToken,
-        refresh_token: refreshToken,
+        access_token: encryptSecret(accessToken),
+        refresh_token: encryptSecret(refreshToken),
         expires_at: expiresAt.toISOString(),
       },
       { onConflict: "user_id,provider" },
@@ -559,6 +595,7 @@ export async function getOrgEconomicConnection(orgId: string): Promise<(Economic
 
 // --- Slack user tokens (slack_tokens) ---
 
+// accessToken er i klartekst her; krypteringen sker i upsert/get.
 export interface SlackTokenRow {
   userId: string;
   teamId: string;
@@ -579,7 +616,12 @@ export async function getLatestSlackToken(userId: string): Promise<SlackTokenRow
   if (error) throw new Error(`Kunne ikke hente Slack-token: ${error.message}`);
   if (!data) return null;
 
-  return { userId: data.user_id, teamId: data.team_id, teamName: data.team_name, accessToken: data.access_token };
+  const { access_token } = readTokenColumns(
+    "slack_tokens",
+    { user_id: data.user_id, team_id: data.team_id },
+    { access_token: data.access_token as string },
+  );
+  return { userId: data.user_id, teamId: data.team_id, teamName: data.team_name, accessToken: access_token };
 }
 
 export async function upsertSlackToken(row: SlackTokenRow): Promise<void> {
@@ -590,7 +632,7 @@ export async function upsertSlackToken(row: SlackTokenRow): Promise<void> {
         user_id: row.userId,
         team_id: row.teamId,
         team_name: row.teamName,
-        access_token: row.accessToken,
+        access_token: encryptSecret(row.accessToken),
         updated_at: new Date().toISOString(),
       },
       { onConflict: "user_id,team_id" },
