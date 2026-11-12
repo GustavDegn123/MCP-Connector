@@ -175,6 +175,21 @@ pagesRouter.get(["/onboarding", "/onboarding.html"], async (req, res, next) => {
   }
 });
 
+// Profilen: den indloggede brugers egne oplysninger og præferencer (profile.js, /api/profile).
+pagesRouter.get(["/profile", "/profile.html"], async (req, res, next) => {
+  try {
+    const user = await getSessionUser(req);
+    if (!user) {
+      res.redirect("/login");
+      return;
+    }
+    res.set("Cache-Control", "no-store");
+    res.type("html").send(await userPage("profile.html", user));
+  } catch (err) {
+    next(err);
+  }
+});
+
 // Indstillinger for alle indloggede brugere; sektionerne vises efter rolle (og API'et tjekker rollen igen).
 pagesRouter.get(["/settings", "/settings.html"], async (req, res, next) => {
   try {

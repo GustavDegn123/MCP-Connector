@@ -711,10 +711,6 @@ fetch("/api/me")
     initUserMenu(data);
     // Brugerens avatar ved egne beskeder (chat.css, .message.user::after).
     messagesEl.style.setProperty("--user-initial", JSON.stringify(userInitials(data).charAt(0) || "?"));
-    const isAdmin = ["platform_admin", "org_admin"].includes(data.role);
-    $("admin-link").hidden = !isAdmin;
-    $("admin-link").href = data.role === "platform_admin" ? "/settings#all-orgs" : "/settings#users";
-    $("admin-label").textContent = data.role === "org_admin" ? "Brugere" : "Administration";
 
     const orgName = data.organization?.name?.trim();
     $("user-org").textContent = orgName || "";

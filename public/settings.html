@@ -17,9 +17,6 @@
 <body>
   <div class="settings-app" id="app">
     <header class="topbar">
-      <button type="button" class="icon-button menu-button" id="menu" aria-label="Vis menu" aria-controls="nav" aria-expanded="false">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
-      </button>
       <a class="logo" href="/chat" id="brand-link"><span id="brand-name">NAVAI</span></a>
       <span class="topbar-title">Indstillinger</span>
       <span class="topbar-spacer"></span>
@@ -28,91 +25,157 @@
         <span>Til chatten</span>
       </a>
       <div class="user-menu" id="user-menu" hidden>
-        <button type="button" class="user-menu-button" aria-haspopup="true" aria-expanded="false" aria-controls="user-menu-list">
+        <a class="user-menu-button" href="/profile" title="Din profil">
           <span class="avatar" aria-hidden="true"></span>
           <span class="user-menu-label"></span>
-        </button>
-        <div class="user-menu-list" id="user-menu-list" hidden>
-          <div class="user-menu-head"><span class="user-menu-name"></span><span class="user-menu-email"></span></div>
-          <a href="/settings">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
-            Indstillinger
-          </a>
-          <a href="/auth/logout">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg>
-            Log ud
-          </a>
-        </div>
+        </a>
       </div>
     </header>
 
     <div class="settings-body">
-      <nav class="settings-nav" id="nav" aria-label="Indstillinger">
-        <div class="nav-group">
-          <h2>Konto</h2>
-          <a href="#profile" data-section="profile">Profil</a>
-          <a href="#connections" data-section="connections">Forbindelser</a>
-          <a href="#appearance" data-section="appearance">Udseende</a>
-          <a href="#subscription" data-section="subscription">Abonnement</a>
-          <a href="#support" data-section="support">Support &amp; feedback</a>
-        </div>
-
-        <div class="nav-group" data-role="admin" hidden>
-          <h2>Organisation</h2>
-          <label class="org-context" id="org-context" hidden>
-            <span>Org-kontekst</span>
-            <select id="org-context-select" aria-label="Vælg organisation">
-              <option value="">Vælg organisation…</option>
-            </select>
-          </label>
-          <a href="#organization" data-section="organization">Organisation</a>
-          <a href="#users" data-section="users">Brugere</a>
-          <a href="#api" data-section="api">API &amp; integrationer</a>
-          <a href="#usage" data-section="usage">Forbrug</a>
-        </div>
-
-        <div class="nav-group" data-role="platform" hidden>
-          <h2>Platform</h2>
-          <a href="#all-orgs" data-section="all-orgs">Alle organisationer</a>
-          <a href="#all-users" data-section="all-users">Alle brugere</a>
-          <a href="#platform-stats" data-section="platform-stats">Platform-statistik</a>
-        </div>
-      </nav>
-
-      <div class="backdrop" id="backdrop"></div>
-
       <main class="settings-main" id="main" tabindex="-1">
+        <!-- Sidehoved og faner som på de andre sider (Godkendelser); settings-main.js viser fanens sektioner. -->
+        <div class="settings-band">
+          <div class="settings-band-inner">
+            <div class="settings-head">
+              <div>
+                <h1 class="settings-title">Indstillinger</h1>
+                <p class="settings-subtitle">Indstillinger for virksomheden</p>
+              </div>
+              <label class="org-context" id="org-context" hidden>
+                <span>Organisation</span>
+                <select id="org-context-select" aria-label="Vælg organisation">
+                  <option value="">Vælg organisation…</option>
+                </select>
+              </label>
+            </div>
+            <div class="settings-tabs" id="settings-tabs" role="tablist" aria-label="Indstillinger"></div>
+          </div>
+        </div>
+        <div class="settings-content">
         <p class="notice" id="notice" role="alert" hidden></p>
 
-        <!-- ===== Profil ===== -->
-        <section class="section" id="section-profile" aria-labelledby="profile-title" hidden>
+        <!-- ===== Virksomhed ===== -->
+        <section class="section" id="section-company" aria-labelledby="company-title" hidden>
           <header class="section-head">
-            <h1 id="profile-title">Profil</h1>
-            <p>Dine oplysninger, som de vises for din organisation.</p>
+            <h1 id="company-title">Virksomhed</h1>
+            <p>Stamdata, der bruges på tilbud, fakturaer og i mails til kunderne.</p>
           </header>
-          <div class="card">
-            <div class="profile-row">
-              <span class="avatar large" id="profile-avatar" aria-hidden="true"></span>
+          <form class="card form-stack" id="company-form" novalidate>
+            <label class="field">Virksomhedsnavn<input name="name" maxlength="120" required autocomplete="organization"></label>
+            <div class="form-grid">
+              <label class="field">CVR<input name="cvr" maxlength="20" inputmode="numeric" autocomplete="off"></label>
+              <label class="field">Adresse<input name="address" maxlength="300" autocomplete="street-address"></label>
+            </div>
+            <label class="field">Afdelinger<input name="departments" maxlength="600" placeholder="Renovering, Nybyg, Service"><small class="muted">Adskil afdelingerne med komma.</small></label>
+            <div class="logo-row company-logo-row">
+              <span class="company-logo" id="company-logo" aria-hidden="true"></span>
               <div class="profile-avatar-actions">
-                <strong>Profilbillede</strong>
-                <small class="muted">PNG, JPG, SVG eller WebP, max 2 MB.</small>
-                <div class="button-row">
-                  <button type="button" class="secondary small" id="avatar-upload">Upload billede</button>
-                  <button type="button" class="danger small" id="avatar-remove" hidden>Fjern</button>
-                </div>
-                <input type="file" id="avatar-file" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden>
+                <strong>Logo og dokumentlayout</strong>
+                <small class="muted">Vises på tilbud og i sidebaren. PNG, JPG, SVG eller WebP, max 2 MB.</small>
+                <div class="button-row"><button type="button" class="secondary small" id="company-logo-upload" data-edit>Upload logo</button></div>
+                <input type="file" id="company-logo-file" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden>
               </div>
             </div>
-          </div>
-          <form class="card form-stack" id="profile-form" novalidate>
-            <label class="field">Navn<input name="displayName" maxlength="200" autocomplete="name" placeholder="Dit navn"></label>
-            <label class="field">Email<input name="email" type="email" readonly aria-readonly="true"></label>
-            <div class="meta-row">
-              <span>Rolle: <strong id="profile-role"></strong></span>
-              <span id="profile-org-wrap">Organisation: <strong id="profile-org"></strong></span>
-            </div>
-            <div class="actions"><button type="submit">Gem</button></div>
+            <p class="hint readonly-note" hidden>Kun administratorer kan ændre virksomhedens oplysninger.</p>
+            <div class="actions" data-edit><button type="submit">Gem</button></div>
           </form>
+        </section>
+
+        <!-- ===== Brugere og roller ===== -->
+        <section class="section" id="section-members" aria-labelledby="members-title" hidden>
+          <header class="section-head">
+            <h1 id="members-title">Brugere</h1>
+            <p>Alle med adgang til NAVAI i jeres virksomhed.</p>
+          </header>
+          <div class="card flush">
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th scope="col">Navn</th><th scope="col">Rolle</th><th scope="col">Status</th><th scope="col">Sidst aktiv</th></tr></thead>
+                <tbody id="members-body"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="actions"><button type="button" class="secondary" id="invite-info">Invitér bruger</button></div>
+        </section>
+
+
+        <!-- ===== Sprog og region ===== -->
+        <section class="section" id="section-language" aria-labelledby="language-title" hidden>
+          <header class="section-head">
+            <h1 id="language-title">Sprog i brugerfladen</h1>
+            <p>Vælg det sprog, der bruges i menuer, labels og agentbeskeder.</p>
+          </header>
+          <form class="card form-stack" id="language-form" novalidate>
+            <fieldset class="choice-group language-choices">
+              <legend class="visually-hidden">Sprog</legend>
+              <label class="choice"><input type="radio" name="language" value="en"><span class="choice-icon" aria-hidden="true">🌐</span><span><strong>English</strong><small>Engelsk</small></span></label>
+              <label class="choice"><input type="radio" name="language" value="da"><span class="choice-icon" aria-hidden="true">🇩🇰</span><span><strong>Dansk</strong><small>Standard</small></span></label>
+            </fieldset>
+            <p class="hint">Brugerfladen er på dansk indtil videre; valget gemmes, så det gælder, når engelsk er klar.</p>
+            <p class="hint readonly-note" hidden>Kun administratorer kan ændre virksomhedens sprog.</p>
+            <div class="actions" data-edit><button type="submit">Gem</button></div>
+          </form>
+        </section>
+
+        <!-- ===== Agenter ===== -->
+        <section class="section" id="section-agent-limits" aria-labelledby="agent-limits-title" hidden>
+          <header class="section-head">
+            <h1 id="agent-limits-title">Globale agentgrænser</h1>
+            <p>Fælles rammer for hele virksomheden. Den enkelte agent kan være strengere, aldrig lempeligere.</p>
+          </header>
+          <form class="card form-stack" id="agent-limits-form" novalidate>
+            <label class="field">Kræv altid godkendelse over <strong class="range-value" id="approval-limit-value"></strong>
+              <input type="range" name="approvalLimit" min="0" max="500000" step="5000">
+            </label>
+            <div class="form-grid">
+              <label class="field">Maksimal autonomi
+                <select name="autonomy">
+                  <option value="approval">Handler med godkendelse</option>
+                  <option value="autonomous">Handler selvstændigt</option>
+                  <option value="suggest">Kun forslag</option>
+                </select>
+              </label>
+              <label class="field">Standardgodkender<select name="defaultApproverId"></select></label>
+            </div>
+            <p class="hint">Rammerne gemmes, men håndhæves ikke endnu: i dag kræver alt, agenterne sender til kunder, altid godkendelse.</p>
+            <p class="hint readonly-note" hidden>Kun administratorer kan ændre agentgrænserne.</p>
+            <div class="actions" data-edit><button type="submit">Gem</button></div>
+          </form>
+        </section>
+
+        <!-- ===== Projektskabeloner ===== -->
+        <section class="section" id="section-templates" aria-labelledby="templates-title" hidden>
+          <header class="section-head">
+            <h1 id="templates-title">Projektskabeloner</h1>
+            <p>Mappestrukturen oprettes automatisk, når et tilbud vindes.</p>
+          </header>
+          <p class="empty-state folder-empty">Ingen projektskabeloner oprettet endnu. Opret din første skabelon for at automatisere mappestrukturen. Indtil da bruger projekterne standardmapperne 00–13.</p>
+        </section>
+
+        <!-- ===== Sikkerhed ===== -->
+        <section class="section" id="section-security" aria-labelledby="security-title" hidden>
+          <header class="section-head">
+            <h1 id="security-title">Sikkerhed</h1>
+            <p>Valgene gemmes, men håndhæves ikke endnu.</p>
+          </header>
+          <form class="card form-stack" id="security-form" novalidate>
+            <div class="switch-list">
+              <label class="switch-row"><span><strong>Kræv multifaktor-godkendelse</strong><small>Inkluderet i alle abonnementer</small></span><input type="checkbox" name="mfa" role="switch"></label>
+              <label class="switch-row"><span><strong>Microsoft / Google-login</strong><small>Single sign-on for alle brugere</small></span><input type="checkbox" name="sso" role="switch"></label>
+              <label class="switch-row"><span><strong>Slet dokumenter efter 10 år</strong><small>Regel for opbevaring af data</small></span><input type="checkbox" name="retention10y" role="switch"></label>
+            </div>
+            <p class="hint readonly-note" hidden>Kun administratorer kan ændre sikkerhedsindstillingerne.</p>
+            <div class="actions spread">
+              <button type="button" class="secondary" disabled title="Kommer snart">Eksportér auditlog</button>
+              <button type="submit" data-edit>Gem</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- ===== Abonnement: håndtering ===== -->
+        <section class="section" id="section-plan" aria-labelledby="plan-title" hidden>
+          <p class="empty-state plan-empty" id="plan-title">Abonnementshåndtering kommer snart. Kontakt os for at ændre dit abonnement: skriv under Support &amp; feedback nedenfor.</p>
         </section>
 
         <!-- ===== Forbindelser ===== -->
@@ -133,7 +196,7 @@
         <!-- ===== Udseende ===== -->
         <section class="section" id="section-appearance" aria-labelledby="appearance-title" hidden>
           <header class="section-head">
-            <h1 id="appearance-title">Udseende</h1>
+            <h1 id="appearance-title">Tema</h1>
             <p>Gælder i denne browser.</p>
           </header>
           <div class="card form-stack">
@@ -142,12 +205,6 @@
               <label class="choice"><input type="radio" name="scheme" value="light"><span><strong>Lyst</strong><small>Standard</small></span></label>
               <label class="choice"><input type="radio" name="scheme" value="dark"><span><strong>Mørkt</strong><small>Skånsomt om aftenen</small></span></label>
             </fieldset>
-            <label class="field">Sprog
-              <select id="language">
-                <option value="da" selected>Dansk</option>
-                <option value="en" disabled>English (kommer snart)</option>
-              </select>
-            </label>
           </div>
         </section>
 
@@ -193,7 +250,7 @@
             <h1 id="organization-title">Organisation</h1>
             <p id="org-meta"></p>
           </header>
-          <p class="empty-state" data-needs-org>Vælg en organisation i menuen til venstre.</p>
+          <p class="empty-state" data-needs-org>Vælg en organisation øverst til højre.</p>
           <div data-org-content>
             <form class="card" id="org-settings" novalidate data-platform-only hidden>
               <h2>Stamdata</h2>
@@ -297,7 +354,7 @@
             <h1 id="users-title">Brugere</h1>
             <p id="org-users-summary"></p>
           </header>
-          <p class="empty-state" data-needs-org>Vælg en organisation i menuen til venstre.</p>
+          <p class="empty-state" data-needs-org>Vælg en organisation øverst til højre.</p>
           <div data-org-content>
             <section class="card" aria-labelledby="invite-title" data-platform-only>
               <h2 id="invite-title">Invitér bruger</h2>
@@ -341,13 +398,21 @@
           </div>
         </section>
 
+        <section class="section" id="section-roles" aria-labelledby="roles-title" hidden>
+          <header class="section-head">
+            <h1 id="roles-title">Roller</h1>
+            <p>Hvem kan se hvad. Rollerne beskriver adgangen; i dag findes adgangsniveauerne Administrator og Bruger, og den finere opdeling kommer senere.</p>
+          </header>
+          <div class="card flush"><ul class="role-list" id="role-list"></ul></div>
+        </section>
+
         <!-- ===== API & integrationer (org admin+) ===== -->
         <section class="section" id="section-api" aria-labelledby="api-title" hidden>
           <header class="section-head">
             <h1 id="api-title">API &amp; integrationer</h1>
             <p>AI-model, Anthropic API-nøgle, forbindelsen til Claude og hvilke connectors brugerne må bruge.</p>
           </header>
-          <p class="empty-state" data-needs-org>Vælg en organisation i menuen til venstre.</p>
+          <p class="empty-state" data-needs-org>Vælg en organisation øverst til højre.</p>
           <div data-org-content>
             <section class="card" aria-labelledby="mcp-title">
               <h2 id="mcp-title">MCP endpoint</h2>
@@ -417,7 +482,7 @@
             <h1 id="usage-title">Forbrug</h1>
             <p id="usage-hint">Henter…</p>
           </header>
-          <p class="empty-state" data-needs-org>Vælg en organisation i menuen til venstre.</p>
+          <p class="empty-state" data-needs-org>Vælg en organisation øverst til højre.</p>
           <div data-org-content>
             <section class="card" aria-labelledby="usage-month-title">
               <h2 id="usage-month-title">Denne måned</h2>
@@ -558,6 +623,7 @@
             </div>
           </section>
         </section>
+        </div>
       </main>
     </div>
   </div>

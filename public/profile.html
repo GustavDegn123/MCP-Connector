@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="da" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Profil · NAVAI</title>
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2327282C'/%3E%3Cpath d='M10 23V9l12 14V9' stroke='white' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <script src="/js/theme-init.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/common.css">
+  <link rel="stylesheet" href="/css/settings.css">
+  <link rel="stylesheet" href="/css/profile.css">
+</head>
+<body>
+  <div class="settings-app" id="app">
+    <header class="topbar">
+      <a class="logo" href="/chat" id="brand-link"><span id="brand-name">NAVAI</span></a>
+      <span class="topbar-title">Profil</span>
+      <span class="topbar-spacer"></span>
+      <a class="back-link" href="/chat">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+        <span>Til chatten</span>
+      </a>
+      <a class="icon-button" href="/settings" aria-label="Indstillinger" title="Indstillinger">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      </a>
+    </header>
+
+    <div class="settings-body">
+      <main class="settings-main" id="main" tabindex="-1">
+        <!-- Sidehoved som på de andre sider; "Gem ændringer" er aktiv, når noget er ændret (profile.js). -->
+        <div class="settings-band profile-band">
+          <div class="settings-band-inner">
+            <div class="settings-head">
+              <div>
+                <h1 class="settings-title">Profil</h1>
+                <p class="settings-subtitle">Personlige indstillinger</p>
+              </div>
+              <button type="submit" form="profile-form" id="profile-save" disabled>Gem ændringer</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-content">
+          <p class="notice" id="notice" role="alert" hidden></p>
+          <form class="profile-form" id="profile-form" novalidate aria-busy="true">
+            <!-- 1. Om dig -->
+            <section class="card profile-card" aria-labelledby="about-title">
+              <header class="profile-card-head"><h2 id="about-title">Om dig</h2><p>Sådan vises du for kolleger, kunder og agenter.</p></header>
+              <div class="profile-identity">
+                <div class="profile-photo">
+                  <span class="avatar large" id="profile-avatar" aria-hidden="true"></span>
+                  <button type="button" class="secondary small" id="avatar-upload">Skift foto</button>
+                  <button type="button" class="link-button small" id="avatar-remove" hidden>Fjern</button>
+                  <input type="file" id="avatar-file" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden>
+                </div>
+                <div class="form-grid profile-fields">
+                  <label class="field">Fulde navn<input name="fullName" maxlength="120" autocomplete="name"></label>
+                  <label class="field">Titel / rolle<input name="title" maxlength="120" placeholder="Fx Projektleder eller Kalkulatør"></label>
+                  <label class="field span-2">Email<input name="email" type="email" readonly aria-readonly="true"></label>
+                </div>
+              </div>
+              <label class="field">Signatur til mails og tilbud
+                <textarea name="signature" maxlength="2000" rows="4" placeholder="Med venlig hilsen&#10;Dit navn&#10;Titel · telefon"></textarea>
+              </label>
+            </section>
+
+            <!-- 2. Sprog -->
+            <section class="card profile-card" aria-labelledby="language-title">
+              <header class="profile-card-head"><h2 id="language-title">Sprog</h2><p>Sproget i din brugerflade.</p></header>
+              <label class="field language-field">Sprog i brugerfladen
+                <span class="language-select"><span class="language-flag" id="language-flag" aria-hidden="true">🇩🇰</span>
+                  <select name="language">
+                    <option value="da">Dansk</option>
+                    <option value="en">English</option>
+                  </select>
+                </span>
+              </label>
+              <p class="hint">Brugerfladen er på dansk indtil videre; valget gemmes, så det gælder, når engelsk er klar.</p>
+            </section>
+
+            <!-- 3. Notifikationer -->
+            <section class="card profile-card" aria-labelledby="notifications-title">
+              <header class="profile-card-head"><h2 id="notifications-title">Notifikationer</h2><p>Hvor du får besked, når agenterne har noget til dig.</p></header>
+              <div class="switch-list">
+                <label class="switch-row"><span><strong>I appen</strong><small>Notifikationer i NAVAI</small></span><input type="checkbox" name="inApp" role="switch"></label>
+                <label class="switch-row"><span><strong>Email</strong><small>Besked på mail</small></span><input type="checkbox" name="email_notifications" role="switch"></label>
+                <label class="switch-row disabled"><span><strong>Push på mobil <em class="soon">Kommer snart</em></strong><small>Notifikationer på telefonen</small></span><input type="checkbox" name="push" role="switch" disabled></label>
+                <label class="switch-row disabled"><span><strong>Microsoft Teams <em class="soon">Kommer snart</em></strong><small>Beskeder i Teams</small></span><input type="checkbox" name="teams" role="switch" disabled></label>
+              </div>
+            </section>
+
+            <!-- 4. Agentstatus-frekvens -->
+            <section class="card profile-card" aria-labelledby="frequency-title">
+              <header class="profile-card-head"><h2 id="frequency-title">Agentstatus</h2><p>Hvor ofte skal agenterne give dig status?</p></header>
+              <div class="pill-group" role="radiogroup" aria-labelledby="frequency-title">
+                <label class="pill-choice"><input type="radio" name="agentStatusFrequency" value="realtime"><span><strong>Løbende</strong><small>Besked med det samme</small></span></label>
+                <label class="pill-choice"><input type="radio" name="agentStatusFrequency" value="daily"><span><strong>Daglig oversigt</strong><small>Samlet én gang dagligt</small></span></label>
+                <label class="pill-choice"><input type="radio" name="agentStatusFrequency" value="approvals_only"><span><strong>Kun godkendelser</strong><small>Når noget skal godkendes</small></span></label>
+              </div>
+            </section>
+
+            <!-- 5. Agenter i min chat -->
+            <section class="card profile-card" aria-labelledby="agents-title">
+              <header class="profile-card-head"><h2 id="agents-title">Agenter i min chat</h2><p>Vælg hvilke agenter der giver dig statusopdateringer.</p></header>
+              <div class="switch-list" id="agent-list"></div>
+            </section>
+
+            <!-- 6. Fravær og stedfortræder -->
+            <section class="card profile-card" aria-labelledby="away-title">
+              <header class="profile-card-head"><h2 id="away-title">Fravær og stedfortræder</h2><p>Når du er væk, godkender din stedfortræder for dig.</p></header>
+              <div class="switch-list">
+                <label class="switch-row"><span><strong>Jeg er væk</strong><small>Godkendelser delegeres til stedfortræderen</small></span><input type="checkbox" name="awayMode" role="switch"></label>
+              </div>
+              <label class="field">Hvem godkender for mig?<select name="awayDelegateUserId"></select></label>
+              <p class="hint" id="away-hint">Valget gemmes; delegeringen af godkendelser er ikke bygget endnu.</p>
+            </section>
+          </form>
+
+          <!-- 7. Enheder -->
+          <section class="card profile-card" aria-labelledby="devices-title">
+            <header class="profile-card-head"><h2 id="devices-title">Enheder</h2><p>Hvor du er logget ind.</p></header>
+            <p class="empty-state devices-empty">Enhedsregistrering kommer snart. Her kan du se og logge ud af de enheder, du bruger NAVAI på.</p>
+            <div class="actions spread">
+              <button type="button" class="secondary" disabled title="Kommer snart">Log ud af alle enheder</button>
+              <a class="button danger" href="/auth/logout">Log ud</a>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="/js/common.js"></script>
+  <script type="module" src="/js/profile.js"></script>
+</body>
+</html>

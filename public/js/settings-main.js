@@ -1,79 +1,128 @@
-// Indstillingernes indgang (settings.html): sektioner efter rolle, navigation via URL-hash, org-kontekst for platform admin og opstart.
+// Indstillingernes indgang (settings.html): faner med sektioner efter rolle, navigation via URL-hash, org-kontekst for platform admin og opstart.
 
-import { loadAppearance, loadProfile, loadSubscription } from "./settings-profile.js";
+import { loadAppearance, loadSubscription } from "./settings-profile.js";
+import { loadAgentLimits, loadCompany, loadLanguage, loadMembers, loadRoles, loadSecurity, showMembers } from "./settings-org.js";
 import { loadApi, loadOrganization } from "./settings-branding.js";
 import { loadPlatformStats, loadUsage } from "./settings-usage.js";
 import { loadAllUsers, loadOrganizations, loadOrgUsers } from "./settings-users.js";
 import { $, api, el, isAdmin, isPlatformAdmin, notify, state } from "./settings-common.js";
 import { connectionResult, loadConnections, refreshMe } from "./settings-connections.js";
 // =====================================================================
-// Navigation: sektioner efter rolle, valgt via URL-hash (ingen page reload)
+// Faner: hver fane viser en eller flere sektioner efter rolle, valgt via URL-hash (ingen page reload).
+// Profilen har sin egen side (/profile).
 // =====================================================================
 
 const SECTIONS = {
-  profile: { role: "user", title: "Profil", load: loadProfile },
-  connections: { role: "user", title: "Forbindelser", load: loadConnections },
-  appearance: { role: "user", title: "Udseende", load: loadAppearance },
-  subscription: { role: "user", title: "Abonnement", load: loadSubscription },
-  support: { role: "user", title: "Support & feedback", load: async () => {} },
+  company: { role: "user", load: loadCompany },
   // Branding og AI-instruktioner styres kun af platform admin (API'et tjekker det også).
-  organization: { role: "platform", org: true, title: "Organisation", load: loadOrganization },
-  users: { role: "admin", org: true, title: "Brugere", load: loadOrgUsers },
+  organization: { role: "platform", org: true, load: loadOrganization },
+  users: { role: "admin", org: true, load: loadOrgUsers },
+  // Brugere uden administratoradgang ser en enkel liste; administratorer har den fulde brugeradministration ovenfor.
+  members: { role: "user", when: showMembers, load: loadMembers },
+  roles: { role: "user", load: loadRoles },
+  language: { role: "user", load: loadLanguage },
+  appearance: { role: "user", load: loadAppearance },
+  "agent-limits": { role: "user", load: loadAgentLimits },
+  templates: { role: "user", load: async () => {} },
+  security: { role: "user", load: loadSecurity },
+  plan: { role: "user", load: async () => {} },
+  subscription: { role: "user", load: loadSubscription },
+  usage: { role: "admin", org: true, load: loadUsage },
+  support: { role: "user", load: async () => {} },
+  connections: { role: "user", load: loadConnections },
   // Org admins ser brugere (read-only) og forbrug; connectors, MCP og AI-konfiguration styres af platform admin.
-  api: { role: "platform", org: true, title: "API & integrationer", load: loadApi },
-  usage: { role: "admin", org: true, title: "Forbrug", load: loadUsage },
-  "all-orgs": { role: "platform", title: "Alle organisationer", load: loadOrganizations },
-  "all-users": { role: "platform", title: "Alle brugere", load: loadAllUsers },
-  "platform-stats": { role: "platform", title: "Platform-statistik", load: loadPlatformStats },
+  api: { role: "platform", org: true, load: loadApi },
+  "all-orgs": { role: "platform", load: loadOrganizations },
+  "all-users": { role: "platform", load: loadAllUsers },
+  "platform-stats": { role: "platform", load: loadPlatformStats },
+};
+
+const TABS = [
+  { key: "virksomhed", label: "Virksomhed", sections: ["company", "organization"] },
+  { key: "brugere", label: "Brugere og roller", sections: ["users", "members", "roles"] },
+  { key: "sprog", label: "Sprog og region", sections: ["language", "appearance"] },
+  { key: "agenter", label: "Agenter", sections: ["agent-limits"] },
+  { key: "skabeloner", label: "Projektskabeloner", sections: ["templates"] },
+  { key: "sikkerhed", label: "Sikkerhed", sections: ["security"] },
+  { key: "abonnement", label: "Abonnement", sections: ["plan", "subscription", "usage", "support"] },
+  { key: "forbindelser", label: "Forbindelser og AI", sections: ["connections", "api"] },
+  { key: "platform", label: "Platform", sections: ["all-orgs", "all-users", "platform-stats"] },
+];
+// Gamle adresser (fra den tidligere venstremenu) peger på deres fane.
+const ALIASES = {
+  organization: "virksomhed",
+  users: "brugere",
+  appearance: "sprog",
+  subscription: "abonnement",
+  support: "abonnement",
+  usage: "abonnement",
+  connections: "forbindelser",
+  api: "forbindelser",
+  "all-orgs": "platform",
+  "all-users": "platform",
+  "platform-stats": "platform",
 };
 
 function allowed(key) {
   const section = SECTIONS[key];
   if (!section) return false;
+  if (section.when && !section.when()) return false;
   if (section.role === "platform") return isPlatformAdmin();
   if (section.role === "admin") return isAdmin();
   return true;
 }
 
-function showSection(key) {
-  if (!allowed(key)) key = "profile";
-  const changed = key !== state.currentSection;
-  state.currentSection = key;
-  for (const name of Object.keys(SECTIONS)) $(`section-${name}`).hidden = name !== key;
-  for (const link of document.querySelectorAll(".settings-nav a[data-section]")) {
-    if (link.dataset.section === key) link.setAttribute("aria-current", "page");
-    else link.removeAttribute("aria-current");
-  }
-  document.title = `${SECTIONS[key].title} · ${APP_NAME}`;
-  if (changed) notify("");
-  setNavOpen(false);
+const tabAllowed = (tab) => tab.sections.some(allowed);
 
-  const section = SECTIONS[key];
-  const root = $(`section-${key}`);
-  if (section.org) {
-    const hasOrg = Boolean(state.contextOrgId);
-    root.querySelectorAll("[data-needs-org]").forEach((n) => (n.hidden = hasOrg));
-    root.querySelectorAll("[data-org-content]").forEach((n) => (n.hidden = !hasOrg));
-    if (!hasOrg) return;
+function renderTabs() {
+  $("settings-tabs").replaceChildren(
+    ...TABS.filter(tabAllowed).map((tab) => {
+      const link = el("a", { className: "settings-tab", href: `#${tab.key}`, textContent: tab.label, id: `settings-tab-${tab.key}` });
+      link.setAttribute("role", "tab");
+      link.setAttribute("aria-selected", String(tab.key === state.currentSection));
+      return link;
+    }),
+  );
+}
+
+function showTab(key) {
+  let tab = TABS.find((t) => t.key === key);
+  if (!tab || !tabAllowed(tab)) tab = TABS[0];
+  const changed = tab.key !== state.currentSection;
+  state.currentSection = tab.key;
+  renderTabs();
+  document.title = `${tab.label} · Indstillinger · ${APP_NAME}`;
+  if (changed) notify("");
+
+  const hasOrg = Boolean(state.contextOrgId);
+  for (const [name, section] of Object.entries(SECTIONS)) {
+    const root = $(`section-${name}`);
+    const visible = tab.sections.includes(name) && allowed(name);
+    root.hidden = !visible;
+    if (!visible) continue;
+    if (section.org) {
+      root.querySelectorAll("[data-needs-org]").forEach((n) => (n.hidden = hasOrg));
+      root.querySelectorAll("[data-org-content]").forEach((n) => (n.hidden = !hasOrg));
+      if (!hasOrg) continue;
+    }
+    section.load().catch((err) => notify(err.message));
   }
-  section.load().catch((err) => notify(err.message));
   if (changed) $("main").scrollTo({ top: 0 });
 }
 
-function sectionFromHash() {
-  return decodeURIComponent(window.location.hash.slice(1)) || "profile";
+function tabFromHash() {
+  const raw = decodeURIComponent(window.location.hash.slice(1));
+  // Profilen er flyttet til sin egen side.
+  if (raw === "profile") {
+    window.location.replace("/profile");
+    return null;
+  }
+  return ALIASES[raw] ?? (raw || TABS[0].key);
 }
 
-window.addEventListener("hashchange", () => showSection(sectionFromHash()));
-
-function setNavOpen(open) {
-  $("app").classList.toggle("nav-open", open);
-  $("menu").setAttribute("aria-expanded", String(open));
-}
-$("menu").addEventListener("click", () => setNavOpen(!$("app").classList.contains("nav-open")));
-$("backdrop").addEventListener("click", () => setNavOpen(false));
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && $("app").classList.contains("nav-open")) setNavOpen(false);
+window.addEventListener("hashchange", () => {
+  const key = tabFromHash();
+  if (key) showTab(key);
 });
 
 // --- Org-kontekst (platform admin vælger en organisation) ---
@@ -103,13 +152,13 @@ function setContextOrg(id) {
 // Skifter til en organisation og åbner dens org-side.
 export function openOrgContext(id) {
   setContextOrg(id);
-  if (window.location.hash === "#organization") showSection("organization");
-  else window.location.hash = "organization";
+  if (window.location.hash === "#virksomhed") showTab("virksomhed");
+  else window.location.hash = "virksomhed";
 }
 
 $("org-context-select").addEventListener("change", (event) => {
   setContextOrg(event.target.value);
-  if (SECTIONS[state.currentSection]?.org) showSection(state.currentSection);
+  showTab(state.currentSection);
 });
 
 // =====================================================================
@@ -132,9 +181,6 @@ $("org-context-select").addEventListener("change", (event) => {
   if (state.me.theme?.logoUrl?.trim()) $("brand-link").prepend(el("img", { src: state.me.theme.logoUrl.trim(), alt: "" }));
   initUserMenu(state.me);
 
-  document.querySelector('[data-role="admin"]').hidden = !isAdmin();
-  document.querySelector('[data-role="platform"]').hidden = !isPlatformAdmin();
-  for (const link of document.querySelectorAll(".settings-nav a[data-section]")) link.hidden = !allowed(link.dataset.section);
   // Kun platform admin redigerer stamdata, AI-konfiguration og delte connectors; API'et tjekker det også.
   for (const node of document.querySelectorAll("[data-platform-only]")) node.hidden = !isPlatformAdmin();
   if (!isPlatformAdmin()) {
@@ -159,6 +205,7 @@ $("org-context-select").addEventListener("change", (event) => {
   }
 
   const result = connectionResult();
-  showSection(sectionFromHash());
+  const tab = tabFromHash();
+  if (tab) showTab(tab);
   if (result) notify(result[1], result[0]);
 })();

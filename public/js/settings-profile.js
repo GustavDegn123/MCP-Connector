@@ -1,62 +1,6 @@
-// Profil, udseende, abonnement og support & feedback.
+// Udseende (tema), abonnement og support & feedback. Profilen har sin egen side (profile.js).
 
-import { $, api, isPlatformAdmin, notify, PLAN_NAMES, ROLE_NAMES, run, shortDateFormat, state, validImage } from "./settings-common.js";
-// =====================================================================
-// Profil
-// =====================================================================
-
-function renderProfileAvatar() {
-  renderAvatar($("profile-avatar"), state.me);
-  $("avatar-remove").hidden = !state.me.avatarUrl;
-  initUserMenu(state.me);
-}
-
-export async function loadProfile() {
-  const f = $("profile-form").elements;
-  f.displayName.value = state.me.displayName || "";
-  f.email.value = state.me.email;
-  $("profile-role").textContent = ROLE_NAMES[state.me.role] || state.me.role;
-  $("profile-org").textContent = state.me.organization?.name || "";
-  $("profile-org-wrap").hidden = !state.me.organization;
-  renderProfileAvatar();
-}
-
-$("profile-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  const displayName = event.target.elements.displayName.value.trim();
-  run(event.submitter, async () => {
-    const data = await api("/api/me", { method: "PATCH", body: JSON.stringify({ displayName }) });
-    state.me.displayName = data.displayName;
-    renderProfileAvatar();
-    notify("Profilen er gemt.", "success");
-  });
-});
-
-$("avatar-upload").addEventListener("click", () => $("avatar-file").click());
-$("avatar-file").addEventListener("change", (event) => {
-  const [file] = event.target.files;
-  event.target.value = "";
-  if (!file || !validImage(file)) return;
-  run($("avatar-upload"), async () => {
-    const body = new FormData();
-    body.append("avatar", file);
-    const data = await api("/api/me/avatar", { method: "POST", body });
-    state.me.avatarUrl = data.avatarUrl;
-    renderProfileAvatar();
-    notify("Profilbilledet er opdateret.", "success");
-  });
-});
-
-$("avatar-remove").addEventListener("click", (event) => {
-  if (!confirm("Fjern dit profilbillede?")) return;
-  run(event.currentTarget, async () => {
-    await api("/api/me/avatar", { method: "DELETE" });
-    state.me.avatarUrl = null;
-    renderProfileAvatar();
-    notify("Profilbilledet er fjernet.", "success");
-  });
-});
-
+import { $, api, isPlatformAdmin, notify, PLAN_NAMES, run, shortDateFormat, state } from "./settings-common.js";
 // =====================================================================
 // Udseende, abonnement, support
 // =====================================================================

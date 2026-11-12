@@ -70,7 +70,8 @@ function renderAvatar(element, user) {
   }
 }
 
-// Brugermenu i headeren (#user-menu): navn/initialer med dropdown til indstillinger og log ud.
+// Brugeren i sidebaren og topbaren (#user-menu): navn og initialer, der linker til profilen (/profile). Har siden stadig en
+// dropdown (.user-menu-list), åbnes den ved klik.
 function initUserMenu(user) {
   const root = document.getElementById("user-menu");
   if (!root) return;
@@ -78,12 +79,14 @@ function initUserMenu(user) {
   const menu = root.querySelector(".user-menu-list");
   renderAvatar(root.querySelector(".avatar"), user);
   root.querySelector(".user-menu-label").textContent = userDisplayName(user);
-  root.querySelector(".user-menu-name").textContent = userDisplayName(user);
-  root.querySelector(".user-menu-email").textContent = user.email || "";
-  button.setAttribute("aria-label", `Brugermenu for ${userDisplayName(user)}`);
+  const name = root.querySelector(".user-menu-name");
+  if (name) name.textContent = userDisplayName(user);
+  const email = root.querySelector(".user-menu-email");
+  if (email) email.textContent = user.email || "";
+  button.setAttribute("aria-label", menu ? `Brugermenu for ${userDisplayName(user)}` : `Din profil (${userDisplayName(user)})`);
   root.hidden = false;
 
-  if (root.dataset.ready) return;
+  if (!menu || root.dataset.ready) return;
   root.dataset.ready = "true";
   const setOpen = (open) => {
     menu.hidden = !open;

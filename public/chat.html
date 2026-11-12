@@ -77,17 +77,12 @@
       </div>
 
       <div class="nav-foot">
+        <!-- Klik på navn/avatar åbner profilen; tandhjulet åbner virksomhedens indstillinger. Log ud ligger under Profil → Enheder. -->
         <div class="user-menu" id="user-menu" hidden>
-          <button type="button" class="user-menu-button" aria-haspopup="true" aria-expanded="false" aria-controls="user-menu-list">
+          <a class="user-menu-button" href="/profile" title="Din profil">
             <span class="avatar" aria-hidden="true"></span>
             <span class="user-menu-text"><span class="user-menu-label"></span><small class="user-menu-org" id="user-org" hidden></small></span>
-          </button>
-          <div class="user-menu-list" id="user-menu-list" hidden>
-            <div class="user-menu-head"><span class="user-menu-name"></span><span class="user-menu-email"></span></div>
-            <a href="/settings"><i data-lucide="settings" aria-hidden="true"></i>Indstillinger</a>
-            <a id="admin-link" href="/settings" hidden><i data-lucide="users" aria-hidden="true"></i><span id="admin-label">Administration</span></a>
-            <a href="/auth/logout"><i data-lucide="log-out" aria-hidden="true"></i>Log ud</a>
-          </div>
+          </a>
         </div>
         <a class="nav-icon-button settings-link" href="/settings" aria-label="Indstillinger" title="Indstillinger"><i data-lucide="settings" aria-hidden="true"></i></a>
       </div>
