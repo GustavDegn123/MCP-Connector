@@ -1,8 +1,8 @@
-// Chattens startskærm (kontrolcentret): hilsen med status og "Kræver opmærksomhed" grupperet efter type (Kundesvar,
-// Henvendelser, Økonomi, Projekter, Tilbud) ud fra GET /api/agents/overview, og en kort række forslag. Vises kun i en tom
-// samtale. Siden viser, hvad der venter; man handler på de rigtige sider, så hvert punkt linker dertil (Godkendelser for mails
-// og tilbud, Overblik for økonomi, projektet for projekter). Mails fra kunder er upålidelig tekst: den bygges som DOM-tekst,
-// aldrig som HTML, og det, der kommer med i en besked, er én kort linje.
+// Chattens startskærm (kontrolcentret): hilsen med status, én boks med det, agenterne venter med (faner Mail, Tilbud og
+// Fakturering med antal; ét punkt ad gangen med forrige/næste, så man kan sende, rette eller vente) og en kort række forslag.
+// Vises kun i en tom samtale. Boksen bruger Godkendelsers data og handlinger (GET /api/agent-actions/approvals, POST
+// …/:id/approve og PUT …/:id/draft); hilsenens status og forslagene kommer fra GET /api/agents/overview. Mails og navne fra
+// kunder er upålidelig tekst: de bygges som DOM-tekst, aldrig som HTML.
 
 import { send } from "./chat-core.js";
 import { $, messagesEl, state } from "./chat-state.js";
@@ -12,20 +12,17 @@ const REFRESH_INTERVAL_MS = 30_000;
 const MAX_SUGGESTIONS = 4;
 const MIN_SUGGESTIONS = 3;
 const NAME_MAX_LENGTH = 80;
-const PREVIEW_MAX_LENGTH = 160;
 
-const RESPONSE_LABELS = { accepted: "Accept", rejected: "Afslag", question: "Spørgsmål", negotiation: "Forhandling", unclear: "Uklart svar" };
-const PHASE_NAMES = { ordre: "Ordre", udforelse: "Udførelse", aflevering: "Aflevering", garantiperiode: "Garantiperiode" };
-
-// Hvor man handler på punkterne.
-const LINKS = {
-  mail: "#approvals/mail",
-  quotes: "#approvals/quote",
-  economy: "#overview",
-  salesSettings: "#agents/sales/settings",
-  projects: "#projects",
-  project: (id) => `#projects/${encodeURIComponent(id)}`,
-};
+// Fanerne i boksen: Godkendelsers kategorier (APPROVAL_CATEGORIES i src/connectors/inbox/agent-actions.ts).
+const INBOX_TABS = [
+  { key: "mail", label: "Mail", empty: "Ingen svar eller opklarende mails venter på dig." },
+  { key: "quote", label: "Tilbud", empty: "Ingen tilbud eller opfølgninger venter på dig." },
+  { key: "billing", label: "Fakturering", empty: "Ingen betalingspåmindelser venter på dig." },
+];
+// Godkend-knappens tekst pr. handlingstype; "Bekræft alle" bruger fanens ord.
+const APPROVE_LABELS = { reply_draft: "Send svar", reply_to_question: "Send svar", quote_send: "Send tilbud", followup: "Send opfølgning", payment_reminder: "Send påmindelse" };
+const TYPE_LABELS = { reply_draft: "Svar på henvendelse", reply_to_question: "Svar til kunde", quote_send: "Tilbud", followup: "Opfølgning", payment_reminder: "Betalingspåmindelse" };
+const ALL_WORDS = { mail: ["mail", "mails"], quote: ["tilbudsmail", "tilbudsmails"], billing: ["påmindelse", "påmindelser"] };
 
 // Seneste oversigt huskes i fanen pr. bruger, så startskærmen er klar med det samme og bare opdateres i baggrunden.
 const CACHE_KEY = document.documentElement.dataset.themeKey ? `agent-overview:${document.documentElement.dataset.themeKey}` : null;
@@ -50,16 +47,17 @@ function writeCache(data) {
 let overview = readCache();
 // true, når hentningen fejlede og der ikke er en tidligere oversigt at vise.
 let failed = false;
+// Godkendelsers kø ({ counts, actions }); null, før den er hentet. queueFailed: hentningen fejlede.
+let queue = null;
+let queueFailed = false;
+// Den valgte fane og punktet i hver fane; busy: en afsendelse er i gang (boksen tegnes ikke om imens).
+const inbox = { tab: null, index: { mail: 0, quote: 0, billing: 0 }, busy: false, notice: null, editing: null };
 let loadedAt = 0;
 let controller = null;
 
 const amountFormat = new Intl.NumberFormat("da-DK", { maximumFractionDigits: 0 });
 const kroner = (amount) => `${amountFormat.format(amount)} kr.`;
-const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 const oneLine = (text, max = NAME_MAX_LENGTH) => String(text ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
-const capitalize = (text) => (text ? text.charAt(0).toUpperCase() + text.slice(1) : text);
-const dateFormat = new Intl.DateTimeFormat("da-DK", { day: "numeric", month: "short" });
-const shortDate = (value) => dateFormat.format(new Date(`${value.slice(0, 10)}T12:00:00`)).replace(".", "");
 
 export function greeting(hour = new Date().getHours()) {
   if (hour >= 5 && hour < 12) return "God morgen";
@@ -88,157 +86,319 @@ function icon(name) {
   return node;
 }
 
-function link(label, href, className = "attention-cta") {
+function link(label, href, className = "attention-more") {
   const node = el("a", className, label);
   node.href = href;
   return node;
 }
 
-// Afviser en mail fra indbakken (spam, et lead der ikke skal være en sag, et besvaret kundesvar): den markeres som håndteret
-// (PATCH /api/inbox/:id) og forsvinder fra oversigten. Rækken fjernes med det samme; tallene hentes igen bagefter.
-function dismissButton(id, what) {
-  const button = el("button", "overview-dismiss", icon("x"));
-  button.type = "button";
-  button.title = `Afvis ${what}`;
-  button.setAttribute("aria-label", `Afvis ${what}`);
-  button.addEventListener("click", async () => {
-    button.disabled = true;
-    try {
-      const res = await fetch(`/api/inbox/${encodeURIComponent(id)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ processed: true }),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      button.closest(".attention-row")?.remove();
-    } catch (err) {
-      console.warn("Mailen kunne ikke afvises:", err);
-      button.disabled = false;
-      return;
+// ---------- Kræver opmærksomhed: én boks med faner ----------
+
+const relativeTime = (iso) => {
+  const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
+  if (minutes < 60) return minutes <= 1 ? "lige nu" : `${minutes} min siden`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} ${hours === 1 ? "time" : "timer"} siden`;
+  const days = Math.round(hours / 24);
+  return days === 1 ? "i går" : `${days} dage siden`;
+};
+
+const tabActions = (key) => (queue?.actions ?? []).filter((a) => a.category === key);
+
+// Den valgte fane: brugerens valg, ellers den første med noget i.
+function activeTab() {
+  if (inbox.tab) return inbox.tab;
+  return (INBOX_TABS.find((t) => tabActions(t.key).length) ?? INBOX_TABS[0]).key;
+}
+
+function button(label, className, iconName) {
+  const node = el("button", className, iconName ? icon(iconName) : null, label);
+  node.type = "button";
+  return node;
+}
+
+// Punktets indhold: hvem og hvad, agentens resumé, konteksten (tilbud, faktura, henvendelse), kundens mail og agentens mail.
+function itemContent(action) {
+  const amount = AgentActionUi.amountOf(action);
+  const head = el(
+    "header",
+    "agent-inbox-item-head",
+    el("div", "agent-inbox-item-title", el("span", "attention-tag", TYPE_LABELS[action.type] ?? "Mail"), el("strong", null, oneLine(action.customer) || "Ukendt kunde")),
+    el("span", "agent-inbox-item-meta", [typeof amount === "number" ? kroner(amount) : null, relativeTime(action.createdAt)].filter(Boolean).join(" · ")),
+  );
+  const parts = [head, el("p", "agent-inbox-summary", action.summary)];
+  const context = AgentActionUi.contextLine(action);
+  if (context) parts.push(context);
+
+  // Kundens egen mail (henvendelsen eller svaret), som agentens udkast svarer på.
+  if (action.lead && (action.type === "reply_draft" || action.type === "reply_to_question") && (action.lead.subject || action.lead.preview)) {
+    parts.push(
+      el(
+        "div",
+        "agent-inbox-original",
+        el("span", "agent-inbox-label", `Fra ${oneLine(action.lead.fromName || action.lead.fromEmail) || "kunden"}`),
+        action.lead.subject ? el("strong", null, oneLine(action.lead.subject, 200)) : null,
+        action.lead.preview ? el("p", null, oneLine(action.lead.preview, 400)) : null,
+      ),
+    );
+  }
+
+  // Tilbuddets linjer.
+  const items = action.quote?.items ?? [];
+  if (action.category === "quote" && items.length) {
+    const lines = el("dl", "agents-lines");
+    for (const item of items) lines.append(el("dt", null, item.description), el("dd", null, kroner(item.amount ?? 0)));
+    lines.append(el("dt", "agents-lines-total", "I alt ekskl. moms"), el("dd", "agents-lines-total", kroner(action.quote.totalExclVat)));
+    parts.push(lines);
+  }
+
+  // Agentens mail, som den sendes; i "Ret" bliver teksten (og et tilbuds pris) til felter.
+  const mail = el("div", "agent-inbox-mail");
+  mail.append(
+    el("span", "agent-inbox-label", "Agentens mail"),
+    el("dl", "agents-mail-fields", el("dt", null, "Til"), el("dd", null, action.mail.to), el("dt", null, "Emne"), el("dd", null, action.mail.subject)),
+  );
+  if (inbox.editing === action.id) {
+    const canPrice = action.type === "quote_send" && Boolean(action.quote);
+    if (canPrice) {
+      const price = el("input", "agent-inbox-price");
+      price.type = "number";
+      price.min = "1";
+      price.step = "1";
+      price.inputMode = "numeric";
+      price.value = String(Math.round(action.mail.totalExclVat ?? action.quote.totalExclVat));
+      price.setAttribute("aria-label", "Pris ekskl. moms");
+      mail.append(el("label", "agents-price", el("span", "agents-price-label", "Pris ekskl. moms"), price, el("span", "agents-price-unit", "kr.")));
     }
-    refreshOverview();
-  });
-  return button;
+    const editor = el("textarea", "agents-mail-editor agent-inbox-editor");
+    editor.maxLength = 5000;
+    editor.value = action.mail.body;
+    editor.setAttribute("aria-label", "Mailens tekst");
+    mail.append(editor);
+  } else {
+    mail.append(el("p", "agents-mail-body agent-inbox-body", action.mail.body));
+  }
+  parts.push(mail);
+  if (action.error) parts.push(el("p", "agent-inbox-status error", `Seneste forsøg fejlede: ${action.error}`));
+  return parts;
 }
 
-// ---------- Kræver opmærksomhed ----------
-
-// Én række: titel (fed), beskrivelse, evt. et uddrag, beløb, en CTA til siden, hvor man handler, og evt. afvis.
-function row({ title, meta, preview, tag, amount, cta, dismiss, tone }) {
-  const text = el("div", "attention-row-text", el("div", "attention-row-title", el("strong", null, title), tag ? el("span", "attention-tag", tag) : null), meta ? el("span", "attention-row-meta", meta) : null, preview ? el("span", "attention-row-preview", preview) : null);
-  return el("li", `attention-row${tone ? ` tone-${tone}` : ""}`, text, typeof amount === "number" ? el("span", "attention-amount", kroner(amount)) : null, cta, dismiss);
+async function approve(action) {
+  await AgentActionUi.request(`/api/agent-actions/${encodeURIComponent(action.id)}/approve`, { method: "POST", body: {} });
+  queue.actions = queue.actions.filter((a) => a.id !== action.id);
+  queue.counts[action.category] = Math.max(0, (queue.counts[action.category] ?? 1) - 1);
 }
 
-// Et gruppekort: ikon, titel og antal i hovedet; rækkerne under; "Se alle" til siden, når der er flere end vist.
-function groupCard(kind, iconName, title, count, rows, more) {
-  const head = el("header", "attention-group-head", el("span", "attention-group-icon", icon(iconName)), el("h3", null, title), el("span", "attention-count", String(count)));
-  const hidden = count - rows.length;
-  if (hidden > 0 && more) head.append(link(`Se alle ${count}`, more, "attention-more"));
-  return el("section", `attention-group ${kind}`, head, el("ul", "attention-rows", ...rows));
+// Efter afsendelser: sidebarens badge og hilsenens status følger med.
+function afterDecisions() {
+  if (typeof refreshAgentBadge === "function") refreshAgentBadge();
+  refreshOverview({ queue: false });
 }
 
-// Kundesvar: salgsagenten skriver et svar-udkast til hvert svar, den ikke selv afgør. Ligger udkastet klar, fører "Se svar" til
-// Godkendelser; ellers kommer det ved næste kørsel, medmindre svar på kundesvar er slået fra i agentens indstillinger.
-function responseCta(r, repliesEnabled) {
-  if (r.has_draft) return link("Se svar", LINKS.mail);
-  if (repliesEnabled === false) return link("Indstillinger", LINKS.salesSettings);
-  return null;
+function showNotice(text, error = false) {
+  inbox.notice = text ? { text, error } : null;
 }
 
-function responseNote(r, repliesEnabled) {
-  if (r.has_draft) return null;
-  return repliesEnabled === false ? "Agenten svarer ikke: svar på kundesvar er slået fra" : "Agenten skriver et svar ved næste kørsel";
-}
+// Knapperne under punktet: send, ret (eller gem/annullér) og beslut senere.
+function itemActions(action, list, index) {
+  const bar = el("div", "agent-inbox-actions");
+  const go = (delta) => {
+    inbox.editing = null;
+    inbox.index[action.category] = (index + delta + list.length) % list.length;
+    renderInbox(delta > 0 ? "next" : "prev");
+  };
 
-function responsesGroup({ customer_responses: responses }) {
-  if (!responses.count) return null;
-  const rows = responses.items.map((r) => {
-    const name = oneLine(r.from_name) || "Ukendt afsender";
-    const note = responseNote(r, responses.replies_enabled);
-    return row({
-      title: name,
-      tag: RESPONSE_LABELS[r.response_type],
-      meta: [oneLine(r.subject), note].filter(Boolean).join(" · "),
-      preview: r.preview ? oneLine(r.preview, PREVIEW_MAX_LENGTH) : null,
-      cta: responseCta(r, responses.replies_enabled),
-      dismiss: dismissButton(r.id, `kundesvaret fra ${name}`),
+  if (inbox.editing === action.id) {
+    const save = button("Gem ændringer", "button small", "check");
+    const cancel = button("Annullér", "button secondary small");
+    cancel.addEventListener("click", () => {
+      inbox.editing = null;
+      renderInbox();
     });
-  });
-  return groupCard("kind-responses", "message-circle", "Kundesvar", responses.count, rows, LINKS.mail);
-}
-
-function inquiriesGroup({ inquiries }) {
-  if (!inquiries.count) return null;
-  const rows = inquiries.items.map((i) => {
-    const name = oneLine(i.from_name) || "Ukendt afsender";
-    return row({
-      title: name,
-      meta: [capitalize(oneLine(i.project_type)), oneLine(i.subject)].filter(Boolean).join(" · "),
-      cta: link("Se i Godkendelser", LINKS.mail),
-      dismiss: dismissButton(i.id, `henvendelsen fra ${name}`),
+    save.addEventListener("click", async () => {
+      const box = save.closest(".agent-inbox-card");
+      const text = box.querySelector(".agent-inbox-editor").value.trim();
+      const priceInput = box.querySelector(".agent-inbox-price");
+      const price = priceInput ? Number(priceInput.value) : undefined;
+      if (!text) return void (showNotice("Mailen skal have en tekst.", true), renderInbox());
+      if (priceInput && !(price > 0)) return void (showNotice("Skriv en pris over 0 kr.", true), renderInbox());
+      save.disabled = cancel.disabled = true;
+      try {
+        const data = await AgentActionUi.request(`/api/agent-actions/${encodeURIComponent(action.id)}/draft`, { method: "PUT", body: { body: text, ...(priceInput ? { totalExclVat: price } : {}) } });
+        Object.assign(action, data.action, { category: action.category, summary: action.summary });
+        inbox.editing = null;
+        showNotice("Ændringerne er gemt.");
+      } catch (err) {
+        showNotice(err.message, true);
+      }
+      renderInbox();
     });
+    bar.append(save, cancel);
+    return bar;
+  }
+
+  const send = button(APPROVE_LABELS[action.type] ?? "Godkend og send", "button small", "send");
+  send.addEventListener("click", async () => {
+    inbox.busy = true;
+    send.disabled = true;
+    try {
+      await approve(action);
+      showNotice(`${APPROVE_LABELS[action.type]?.replace(/^Send /, "") ?? "Mailen"} sendt til ${action.mail.to}.`.replace(/^./, (c) => c.toUpperCase()));
+      inbox.index[action.category] = Math.min(index, Math.max(0, list.length - 2));
+      afterDecisions();
+    } catch (err) {
+      action.error = err.message;
+      showNotice(err.message, true);
+    }
+    inbox.busy = false;
+    renderInbox("next");
   });
-  return groupCard("kind-inquiries", "mail", "Henvendelser", inquiries.count, rows, LINKS.mail);
+  const edit = button("Ret", "button secondary small", "pencil");
+  edit.addEventListener("click", () => {
+    inbox.editing = action.id;
+    showNotice(null);
+    renderInbox();
+    document.querySelector(".agent-inbox-editor")?.focus();
+  });
+  const later = button("Beslut senere", "button ghost small", "clock");
+  later.disabled = list.length < 2;
+  later.title = list.length < 2 ? "Det er det eneste punkt i fanen" : "Gå videre til næste; punktet venter, til du kommer tilbage";
+  later.addEventListener("click", () => {
+    showNotice(null);
+    go(1);
+  });
+  bar.append(send, edit, later);
+  return bar;
 }
 
-// Økonomi som advarselskort med farvet venstrekant og ikon.
-function warningCard(tone, iconName, title, amount, note) {
-  return el(
-    "li",
-    `attention-warning tone-${tone}`,
-    el("span", "attention-warning-icon", icon(iconName)),
-    el("div", "attention-row-text", el("strong", null, title), note ? el("span", "attention-row-meta", note) : null),
-    amount > 0 ? el("span", "attention-amount", kroner(amount)) : null,
-    link("Se detaljer", LINKS.economy),
-  );
+// "Bekræft alle": sender alt i fanen efter en bekræftelse. Det, der fejler, bliver stående med fejlen.
+function approveAllButton(key, list) {
+  const [one, many] = ALL_WORDS[key];
+  const all = button(`Bekræft alle ${list.length}`, "button secondary small agent-inbox-all", "check-check");
+  all.disabled = !list.length || inbox.editing !== null;
+  all.addEventListener("click", async () => {
+    const what = `${list.length} ${list.length === 1 ? one : many}`;
+    if (!window.confirm(`Send ${what} til kunderne nu? Det kan ikke fortrydes.`)) return;
+    inbox.busy = true;
+    const failures = [];
+    for (const [i, action] of [...list].entries()) {
+      showNotice(`Sender ${i + 1} af ${list.length}…`);
+      renderInbox();
+      try {
+        await approve(action);
+      } catch (err) {
+        action.error = err.message;
+        failures.push(action);
+      }
+    }
+    inbox.busy = false;
+    inbox.index[key] = 0;
+    const sent = list.length - failures.length;
+    showNotice(failures.length ? `${sent} sendt. ${failures.length} kunne ikke sendes; de står stadig her med fejlen.` : `Alle ${what} er sendt.`, failures.length > 0);
+    afterDecisions();
+    renderInbox();
+  });
+  return all;
 }
 
-function economyGroup({ overdue_invoices: overdue, unbilled_work: unbilled }) {
-  const cards = [];
-  if (overdue.count) cards.push(warningCard("danger", "triangle-alert", plural(overdue.count, "forfalden faktura", "forfaldne fakturaer"), overdue.total_amount, "Inkl. moms"));
-  if (unbilled.count) cards.push(warningCard("warning", "receipt", plural(unbilled.count, "projekt med ufaktureret arbejde", "projekter med ufaktureret arbejde"), unbilled.total_amount, "Tilbudsbeløb ekskl. moms"));
-  if (!cards.length) return null;
-  return el("section", "attention-group attention-economy", el("header", "attention-group-head plain", el("h3", null, "Økonomi")), el("ul", "attention-warnings", ...cards));
+function tabBar(current) {
+  const tabs = el("div", "agent-inbox-tabs");
+  tabs.setAttribute("role", "tablist");
+  tabs.setAttribute("aria-label", "Venter på dig");
+  for (const tab of INBOX_TABS) {
+    const count = queue.counts[tab.key] ?? 0;
+    const node = el("button", "agent-inbox-tab", tab.label, el("span", "agent-inbox-count", String(count)));
+    node.type = "button";
+    node.id = `agent-inbox-tab-${tab.key}`;
+    node.setAttribute("role", "tab");
+    node.setAttribute("aria-selected", String(tab.key === current));
+    node.setAttribute("aria-controls", "agent-inbox-panel");
+    node.tabIndex = tab.key === current ? 0 : -1;
+    node.addEventListener("click", () => {
+      if (inbox.tab === tab.key && tab.key === current) return;
+      inbox.tab = tab.key;
+      inbox.editing = null;
+      showNotice(null);
+      renderInbox("tab");
+    });
+    // Piletaster flytter mellem fanerne (som på Godkendelser).
+    node.addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+      const i = INBOX_TABS.findIndex((t) => t.key === tab.key);
+      const next = INBOX_TABS[(i + (event.key === "ArrowRight" ? 1 : -1) + INBOX_TABS.length) % INBOX_TABS.length];
+      inbox.tab = next.key;
+      inbox.editing = null;
+      showNotice(null);
+      renderInbox("tab");
+      document.getElementById(`agent-inbox-tab-${next.key}`)?.focus();
+    });
+    tabs.append(node);
+  }
+  return tabs;
 }
 
-function issueText(issue) {
-  if (issue.kind === "budget") return `Budget overskredet med ${kroner(issue.amount)}`;
-  if (issue.kind === "deadline") return `Deadline ${shortDate(issue.date)} er overskredet med ${plural(issue.days, "dag", "dage")}`;
-  return "Ingen dokumenter på projektet";
+// Hele boksen. transition: "next", "prev" eller "tab" giver punktet en kort animation (CSS, slås fra ved reduceret bevægelse).
+function inboxBox(transition) {
+  const current = activeTab();
+  const list = tabActions(current);
+  const index = Math.min(inbox.index[current] ?? 0, Math.max(0, list.length - 1));
+  inbox.index[current] = index;
+
+  const head = el("div", "agent-inbox-head", tabBar(current), approveAllButton(current, list));
+  const panel = el("div", "agent-inbox-panel");
+  panel.id = "agent-inbox-panel";
+  panel.setAttribute("role", "tabpanel");
+  panel.setAttribute("aria-labelledby", `agent-inbox-tab-${current}`);
+
+  if (!list.length) {
+    panel.append(el("div", `agent-inbox-empty${transition ? ` enter-${transition}` : ""}`, el("span", "attention-group-icon", icon("circle-check")), el("p", null, INBOX_TABS.find((t) => t.key === current).empty)));
+  } else {
+    const action = list[index];
+    const nav = el("div", "agent-inbox-nav");
+    const prev = button("", "icon-button agent-inbox-step", "chevron-left");
+    prev.setAttribute("aria-label", "Forrige");
+    const next = button("", "icon-button agent-inbox-step", "chevron-right");
+    next.setAttribute("aria-label", "Næste");
+    prev.disabled = next.disabled = list.length < 2;
+    const step = (delta) => {
+      inbox.editing = null;
+      showNotice(null);
+      inbox.index[current] = (index + delta + list.length) % list.length;
+      renderInbox(delta > 0 ? "next" : "prev");
+    };
+    prev.addEventListener("click", () => step(-1));
+    next.addEventListener("click", () => step(1));
+    const position = el("span", "agent-inbox-position", `${index + 1} af ${list.length}`);
+    position.setAttribute("aria-live", "polite");
+    nav.append(prev, position, next);
+
+    const card = el("article", `agent-inbox-card${transition ? ` enter-${transition}` : ""}`, ...itemContent(action));
+    card.setAttribute("aria-label", `${TYPE_LABELS[action.type] ?? "Mail"} til ${oneLine(action.customer)}`);
+    const foot = el("div", "agent-inbox-foot", itemActions(action, list, index), nav);
+    card.append(foot);
+    panel.append(card);
+  }
+
+  const notice = el("p", `agent-inbox-notice${inbox.notice?.error ? " error" : ""}`, inbox.notice?.text ?? "");
+  notice.setAttribute("role", "status");
+  notice.hidden = !inbox.notice;
+  const more = link("Åbn Godkendelser", `#approvals/${current}`, "attention-more");
+  return el("section", "attention", el("div", "attention-heading", el("h2", "welcome-label", "Kræver opmærksomhed"), more), el("div", "agent-inbox", head, notice, panel));
 }
 
-function projectsGroup({ projects_attention: projects }) {
-  if (!projects?.count) return null;
-  const rows = projects.items.map((p) =>
-    row({
-      title: oneLine(p.title) || "Uden titel",
-      tag: PHASE_NAMES[p.phase],
-      meta: [oneLine(p.customer_name), p.issues.map(issueText).join(" · ")].filter(Boolean).join(" · "),
-      tone: p.severity,
-      cta: link("Åbn projekt", LINKS.project(p.id)),
-    }),
-  );
-  return groupCard("kind-projects", "clipboard-list", "Projekter", projects.count, rows, LINKS.projects);
+// Tegner kun boksen om (fx efter en afsendelse), uden at røre hilsenen og forslagene.
+function renderInbox(transition) {
+  const current = document.querySelector("#agent-overview .attention");
+  if (!current || !queue) return renderOverview();
+  current.replaceWith(inboxBox(transition));
+  renderIcons();
 }
 
-function quotesGroup({ quotes_draft: drafts, followups_needed: followups }) {
-  const count = drafts.count + followups.count;
-  if (!count) return null;
-  const rows = [
-    ...drafts.items.map((q) =>
-      row({ title: oneLine(q.customer_name) || "Ukendt kunde", tag: "Venter på godkendelse", meta: capitalize(oneLine(q.project_type)), amount: q.total, cta: link("Se tilbud", LINKS.quotes) }),
-    ),
-    ...followups.items.map((q) =>
-      row({
-        title: oneLine(q.customer_name) || "Ukendt kunde",
-        tag: "Mangler svar",
-        meta: [capitalize(oneLine(q.project_type)), q.days_since_sent === null ? "" : `Sendt for ${plural(q.days_since_sent, "dag", "dage")} siden`, q.followup_count ? plural(q.followup_count, "opfølgning", "opfølgninger") : ""].filter(Boolean).join(" · "),
-        amount: q.total,
-        cta: link("Se opfølgning", LINKS.quotes),
-      }),
-    ),
-  ];
-  return groupCard("kind-quotes", "file-text", "Tilbud", count, rows, LINKS.quotes);
+function attentionBlock() {
+  if (queueFailed && !queue) {
+    return el("section", "attention", el("h2", "welcome-label", "Kræver opmærksomhed"), el("div", "attention-clear", el("span", "attention-group-icon", icon("triangle-alert")), el("div", "attention-row-text", el("strong", null, "Godkendelserne kunne ikke hentes"), el("span", "attention-row-meta", "Prøv at genindlæse siden, eller åbn Godkendelser."))));
+  }
+  return inboxBox();
 }
 
 // Antal ting, der venter: mails, tilbud, projekter og økonomiposter.
@@ -253,14 +413,6 @@ export function pendingCount(data = overview) {
     data.overdue_invoices.count +
     data.unbilled_work.count
   );
-}
-
-function attentionBlock(data) {
-  const groups = [responsesGroup(data), inquiriesGroup(data), economyGroup(data), projectsGroup(data), quotesGroup(data)].filter(Boolean);
-  const body = groups.length
-    ? groups
-    : [el("div", "attention-clear", el("span", "attention-group-icon", icon("circle-check")), el("div", "attention-row-text", el("strong", null, "Intet kræver din opmærksomhed lige nu"), el("span", "attention-row-meta", "Agenterne holder øje med indbakken, tilbuddene og økonomien.")))];
-  return el("section", "attention", el("h2", "welcome-label", "Kræver opmærksomhed"), ...body);
 }
 
 // ---------- Forslag ----------
@@ -296,8 +448,8 @@ function suggestionsBlock(data) {
 
 // Pladsholdere, mens oversigten hentes første gang; layoutet er det samme som bagefter.
 function skeletonBlock() {
-  const card = () => el("div", "attention-group", el("span", "skeleton skeleton-line short"), el("span", "skeleton skeleton-line"), el("span", "skeleton skeleton-line"));
-  return el("section", "attention", el("h2", "welcome-label", "Kræver opmærksomhed"), card(), card());
+  const box = el("div", "agent-inbox", el("span", "skeleton skeleton-line short"), el("span", "skeleton skeleton-line"), el("span", "skeleton skeleton-line"), el("span", "skeleton skeleton-line"));
+  return el("section", "attention", el("h2", "welcome-label", "Kræver opmærksomhed"), box);
 }
 
 // ---------- Hilsen og status ----------
@@ -307,8 +459,9 @@ export const DEFAULT_WELCOME = "Hvad kan jeg hjælpe med?";
 const OLD_DEFAULTS = new Set(["Hvad kan jeg hjælpe med?", "Jeg har adgang til dine projekter, økonomi, mails og dokumenter"]);
 // Statuslinjen under hilsenen: hvor meget der venter; uden data orgens egen velkomst eller standardteksten.
 export function welcomeText(theme) {
-  if (overview) {
-    const pending = pendingCount();
+  // Samme tal som boksens faner, når køen er hentet; ellers oversigtens tal.
+  if (queue || overview) {
+    const pending = queue ? queue.actions.length : pendingCount();
     return pending ? `${pending} ting afventer din gennemgang.` : "Intet afventer din gennemgang lige nu.";
   }
   const custom = theme?.welcomeMessage?.trim();
@@ -322,22 +475,40 @@ export function renderOverview() {
   $("welcome-message").textContent = welcomeText(state.me?.theme ?? window.__ORG_THEME__);
 
   const root = $("agent-overview");
-  root.hidden = failed && !overview;
+  root.hidden = failed && !overview && queueFailed && !queue;
   if (root.hidden) return root.replaceChildren();
-  if (!overview) {
+  // Mens et punkt sendes eller rettes, tegnes boksen ikke om (fx når hilsenens tal kommer tilbage).
+  if (inbox.busy || inbox.editing) return;
+  if (!queue && !queueFailed) {
     root.setAttribute("aria-busy", "true");
-    return root.replaceChildren(skeletonBlock());
+    return root.replaceChildren(skeletonBlock(), ...(overview ? [suggestionsBlock(overview)] : []));
   }
   root.removeAttribute("aria-busy");
-  root.replaceChildren(attentionBlock(overview), suggestionsBlock(overview));
+  root.replaceChildren(attentionBlock(), ...(overview ? [suggestionsBlock(overview)] : []));
   renderIcons();
 }
 
-export async function refreshOverview() {
+async function fetchQueue(signal) {
+  try {
+    const res = await fetch("/api/agent-actions/approvals", { cache: "no-store", signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (!Array.isArray(data.actions) || typeof data.counts !== "object") throw new Error("Uventet svar");
+    return data;
+  } catch (err) {
+    if (err.name === "AbortError") throw err;
+    console.warn("Godkendelserne kunne ikke hentes til startskærmen:", err);
+    return null;
+  }
+}
+
+// queue: false henter kun hilsenens tal (efter en afsendelse, hvor køen allerede er opdateret i browseren).
+export async function refreshOverview({ queue: withQueue = true } = {}) {
   controller?.abort();
   const current = new AbortController();
   controller = current;
   loadedAt = Date.now();
+  const queueRequest = withQueue ? fetchQueue(current.signal) : Promise.resolve(undefined);
   try {
     const res = await fetch("/api/agents/overview", { cache: "no-store", signal: current.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -352,6 +523,18 @@ export async function refreshOverview() {
     console.warn("Agent-oversigten kunne ikke hentes:", err);
     // En tidligere oversigt bliver stående; uden en skjules området.
     failed = true;
+  }
+  try {
+    const fresh = await queueRequest;
+    if (controller !== current) return;
+    if (fresh) {
+      queue = fresh;
+      queueFailed = false;
+    } else if (fresh === null) {
+      queueFailed = true;
+    }
+  } catch (err) {
+    if (err.name === "AbortError" || controller !== current) return;
   }
   renderOverview();
 }

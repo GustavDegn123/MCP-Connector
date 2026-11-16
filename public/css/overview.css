@@ -59,7 +59,8 @@
 .overview-insight-ask svg { width: 14px; height: 14px; }
 
 /* ---------- Nøgletal: 2 × 2 ---------- */
-.overview-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+/* Fire nøgletal på én række; to og to på smallere skærme (se media queries nederst). */
+.overview-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .overview-kpi { display: grid; gap: 4px; align-content: start; min-width: 0; padding: 16px; border: 0.5px solid var(--hairline); border-radius: 12px; background: var(--card); }
 .overview-kpi.skeleton-card { gap: 10px; }
 .overview-kpi-label { margin: 0; color: var(--muted); font-size: 12.5px; font-weight: 500; }
@@ -69,6 +70,11 @@
 .overview-kpi-detail { margin: 0; color: var(--muted); font-size: 12.5px; }
 .overview-kpi-note { margin: 2px 0 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
 .overview-kpi-source { margin: 4px 0 0; color: var(--faint); font-size: 11.5px; }
+/* Sparkline under hovedtallet (overview.js, sparkline()); en tom plads af samme højde, når der ikke er en månedsserie. */
+.overview-spark { display: block; width: 100%; height: 32px; margin-top: 6px; overflow: visible; }
+.overview-spark-line { fill: none; stroke: var(--accent); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.overview-spark-area { fill: color-mix(in srgb, var(--accent) 10%, transparent); stroke: none; }
+.overview-spark-dot { fill: var(--accent); }
 .overview-trend { display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px; border-radius: 999px; font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .overview-trend svg { width: 13px; height: 13px; }
 .overview-trend.good { background: var(--success-soft); color: var(--success); }
@@ -81,6 +87,8 @@
 .overview-bar { width: 100%; max-width: 36px; border-radius: 6px 6px 2px 2px; background: var(--accent); transition: height 0.3s ease; }
 .overview-bar-value { color: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .overview-bar-label { color: var(--faint); font-size: 11px; white-space: nowrap; }
+/* Graferne i et 2×2-grid; kortene i samme række får samme højde. */
+.overview-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .overview-chart-note { margin: 0; color: var(--faint); font-size: 12px; line-height: 1.45; }
 .overview-hbars { display: grid; gap: 10px; }
 .overview-hbar-row { display: grid; grid-template-columns: minmax(70px, 110px) minmax(0, 1fr) 56px; gap: 10px; align-items: center; font-size: 13px; }
@@ -88,7 +96,11 @@
 .overview-hbar-track { height: 10px; border-radius: 999px; background: var(--hover); overflow: hidden; }
 .overview-hbar { height: 100%; border-radius: 999px; background: var(--success); }
 .overview-hbar.negative { background: var(--danger); }
+.overview-hbar.current { background: var(--accent); }
+.overview-hbar.previous { background: var(--hairline-strong); }
 .overview-hbar-value { color: var(--text); font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
+.overview-hbar-row.wide-value { grid-template-columns: minmax(70px, 110px) minmax(0, 1fr) auto; }
+.overview-hbar-row.wide-value .overview-hbar-value { white-space: nowrap; }
 
 /* ---------- Tabeller ---------- */
 .overview-table-wrap { overflow-x: auto; }
@@ -108,14 +120,45 @@
 .overview-filter svg { width: 14px; height: 14px; }
 .overview-filter[aria-pressed="true"] { border-color: transparent; background: var(--accent-soft); color: var(--accent-text); }
 
-.overview-board { display: grid; grid-auto-columns: minmax(230px, 1fr); grid-auto-flow: column; gap: 12px; overflow-x: auto; padding-bottom: 6px; overscroll-behavior-x: contain; scrollbar-width: thin; }
+/* Tavlen har en fast højde (vinduet minus sidehoved, faner og værktøjslinje), og hver kolonne scroller for sig med
+   overskriften fastgjort øverst. Kolonnerne er lige brede og deler bredden; er der ikke plads, scroller tavlen vandret.
+   100dvh uden division med zoom (common.css): Chrome skalerer vh med desktop-zoomen, Safari gør ikke, så tavlen er lidt
+   lavere i Chrome end i Safari, men aldrig højere end vinduet. */
+.overview-board {
+  --board-offset: 190px;
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  height: calc(100dvh - var(--board-offset));
+  min-height: 360px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 6px;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
 .overview-board:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 8px; }
-.overview-column { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 10px; border-radius: 12px; background: var(--bg); }
-.overview-column-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.overview-column {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 200px;
+  min-height: 0;
+  padding: 0 10px 10px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  border-radius: 12px;
+  background: var(--bg);
+}
+/* Fastgjort overskrift: samme baggrund som kolonnen, så kortene glider ind under den. Padding i stedet for kolonnens
+   top-padding, så den sidder helt øverst. */
+.overview-column-head { position: sticky; top: 0; z-index: 1; display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; margin: 0 -10px; padding: 10px 10px 6px; background: var(--bg); }
 .overview-column-head h3 { margin: 0; color: var(--approvals-ink); font-size: 13px; font-weight: 600; }
 .overview-column-count { display: grid; place-items: center; min-width: 22px; height: 20px; padding: 0 7px; border-radius: 999px; background: var(--approvals-badge); color: var(--approvals-badge-text); font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .overview-column-sum { margin: -4px 0 0; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.overview-column-cards { display: grid; gap: 8px; }
+.overview-column-cards { display: grid; flex: none; gap: 8px; }
 .overview-column-empty { margin: 0; padding: 14px 8px; border: 0.5px dashed var(--hairline-strong); border-radius: 10px; color: var(--faint); font-size: 12px; text-align: center; }
 .phase-won .overview-column-head h3 { color: var(--success); }
 .phase-lost .overview-column-head h3 { color: var(--faint); }
@@ -148,13 +191,21 @@
   .overview-bar, .overview-quote, .overview-filter, .overview-select-button, .overview-select-chevron { transition: none; }
   .overview-menu { animation: none; }
 }
+@media (max-width: 1023px) {
+  .overview-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 767px) {
-  .overview-kpis, .overview-two { grid-template-columns: minmax(0, 1fr); }
+  /* Nøgletallene to og to (2×2); graferne og tabellerne i én kolonne. */
+  .overview-two, .overview-charts { grid-template-columns: minmax(0, 1fr); }
+  .overview-kpi { padding: 12px; }
+  .overview-kpi-value { font-size: 20px; }
   /* Teksten får hele bredden ved siden af ikonet; "Spørg i chat" går ned på næste linje. */
   .overview-insight { flex-wrap: wrap; }
   .overview-insight-text { flex-basis: calc(100% - 42px); }
   .overview-insight-ask { margin-left: 42px; }
-  .overview-board { grid-auto-columns: minmax(220px, 80vw); }
+  /* Mobil: en kolonne fylder det meste af skærmen, og tavlen scroller vandret. Sidehovedet er højere her (menulinjen). */
+  .overview-board { --board-offset: 150px; }
+  .overview-column { flex: 0 0 min(80vw, 300px); min-width: 220px; }
   .overview-spacer { display: none; }
   .overview-toolbar .projects-search { flex: 1 1 100%; }
   .overview-bars { gap: 3px; }

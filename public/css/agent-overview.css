@@ -1,7 +1,7 @@
 /* Chattens startskærm (kontrolcentret; chat.html #welcome og chat-overview.js). Sidehovedet er Godkendelsers hvide bånd
    (approvals.css: .approvals-band, .approvals-title, .approvals-body), så CHAT står som overskrifterne på de andre sider og
-   indholdet har samme bredde. Under det: hilsen og status, "Kræver opmærksomhed" grupperet efter type og en kort række
-   forslag. Fladt som Projekter og Overblik: 0.5px kanter, 12px radius, ingen skygger. Indlæses efter chat.css. */
+   indholdet har samme bredde. Under det: hilsen og status, "Kræver opmærksomhed" som én boks med faner (Mail, Tilbud,
+   Fakturering) og ét punkt ad gangen, og en kort række forslag. Fladt som Projekter og Overblik: 0.5px kanter, 12px radius, ingen skygger. Indlæses efter chat.css. */
 
 .welcome.has-overview {
   display: block;
@@ -30,80 +30,80 @@
 
 /* Små sektionslabels i caps (Kræver opmærksomhed, Forslag). */
 .welcome-label { margin: 0; color: var(--muted); font-size: 11.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
-.agent-overview { display: grid; gap: 28px; margin: 0; }
+.agent-overview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; min-width: 0; margin: 0; }
 
-.kind-responses { --kind: var(--accent-blue); }
-.kind-inquiries { --kind: #5b51c2; }
-.kind-projects { --kind: var(--warning); }
-.kind-quotes { --kind: var(--success); }
-:root[data-theme="dark"] .kind-inquiries { --kind: #aaa3f2; }
-
-/* ---------- Kræver opmærksomhed ---------- */
-.attention { display: grid; gap: 12px; }
-.attention-group { display: grid; gap: 6px; padding: 14px 18px 6px; border: 0.5px solid var(--hairline); border-radius: 12px; background: var(--card); animation: view-in 0.2s ease; }
-.attention-group.attention-economy { gap: 8px; padding: 0; border: 0; background: none; }
-.attention-group-head { display: flex; align-items: center; gap: 10px; }
-.attention-group-head h3 { margin: 0; color: var(--text); font-size: 14px; font-weight: 600; }
-.attention-group-head.plain h3 { color: var(--muted); font-size: 12.5px; font-weight: 600; }
-.attention-group-icon { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: color-mix(in srgb, var(--kind, var(--success)) 12%, transparent); color: var(--kind, var(--success)); }
+/* ---------- Kræver opmærksomhed: én boks med faner (chat-overview.js) ---------- */
+/* minmax(0, 1fr) og min-width: 0 hele vejen ned: ellers vokser boksen til sit indholds bredde (lange emner, fanerne) og
+   går ud over skærmen på mobil. */
+.attention { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
+.attention-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.attention-more { color: var(--link); font-size: 12.5px; font-weight: 500; text-decoration: none; }
+.attention-more:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.attention-group-icon { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: color-mix(in srgb, var(--success) 12%, transparent); color: var(--success); }
 .attention-group-icon svg { width: 15px; height: 15px; }
-.attention-count { display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px; background: var(--hover); color: var(--muted); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.attention-more { margin-left: auto; color: var(--link); font-size: 12.5px; font-weight: 500; text-decoration: none; }
-
-.attention-rows { margin: 0; padding: 0; list-style: none; }
-.attention-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; }
-.attention-row + .attention-row { border-top: 0.5px solid var(--hairline); }
+.attention-tag { flex: none; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); font-size: 11px; font-weight: 500; }
 .attention-row-text { flex: 1; display: grid; gap: 2px; min-width: 0; }
-.attention-row-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
-.attention-row-title strong, .attention-row-text > strong { overflow: hidden; color: var(--text); font-size: 13.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.attention-row-meta { overflow: hidden; color: var(--muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
-.attention-row-preview { display: -webkit-box; overflow: hidden; color: var(--faint); font-size: 12.5px; line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 1; }
-.attention-tag { flex: none; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--kind, var(--muted)) 12%, transparent); color: color-mix(in srgb, var(--kind, var(--muted)) 80%, var(--text)); font-size: 11px; font-weight: 500; }
-/* Projekter: en farvet prik foran titlen viser alvoren. */
-.attention-row.tone-danger .attention-row-title::before, .attention-row.tone-warning .attention-row-title::before { content: ""; width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--warning); }
-.attention-row.tone-danger .attention-row-title::before { background: var(--danger); }
-.attention-amount { flex: none; color: var(--text); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.attention-cta {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  min-height: 32px;
-  padding: 0 14px;
-  border: 0.5px solid var(--hairline-strong);
-  border-radius: 999px;
-  background: var(--card);
-  color: var(--text);
-  font-size: 12.5px;
-  font-weight: 500;
-  text-decoration: none;
-  white-space: nowrap;
-  transition: background 0.15s, border-color 0.15s;
-}
-.attention-cta:focus-visible, .attention-more:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-/* Afvis en henvendelse eller et kundesvar: diskret, ved siden af handlingen. */
-.overview-dismiss { display: grid; flex: none; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--faint); cursor: pointer; transition: background 0.15s, color 0.15s; }
-.overview-dismiss svg { width: 15px; height: 15px; }
-.overview-dismiss:disabled { opacity: 0.4; cursor: default; }
-
-/* Økonomi: advarselskort med farvet venstrekant og ikon. */
-.attention-warnings { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.attention-warning {
-  --tone: var(--warning);
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  border: 0.5px solid color-mix(in srgb, var(--tone) 35%, var(--hairline));
-  border-left: 3px solid var(--tone);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--tone) 6%, var(--card));
-}
-.attention-warning.tone-danger { --tone: var(--danger); }
-.attention-warning-icon { display: grid; flex: none; place-items: center; color: var(--tone); }
-.attention-warning-icon svg { width: 18px; height: 18px; }
-
-/* Intet venter: et roligt info-kort. */
+.attention-row-text > strong { color: var(--text); font-size: 13.5px; font-weight: 600; }
+.attention-row-meta { color: var(--muted); font-size: 13px; }
 .attention-clear { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border: 0.5px solid var(--hairline); border-radius: 12px; background: var(--card); }
+
+.agent-inbox { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; min-width: 0; overflow: hidden; border: 0.5px solid var(--hairline); border-radius: 12px; background: var(--card); }
+.agent-inbox > .skeleton { margin: 14px 18px 0; }
+.agent-inbox > .skeleton:last-child { margin-bottom: 18px; }
+
+/* Fanerne med antal; den aktive har mørk tekst, en streg under og et mørkt badge (som Godkendelser). */
+.agent-inbox-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 0 18px; border-bottom: 0.5px solid var(--hairline); }
+.agent-inbox-tabs { display: flex; flex: 1 1 auto; gap: 22px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.agent-inbox-tabs::-webkit-scrollbar { display: none; }
+.agent-inbox-tab { position: relative; display: inline-flex; flex: none; align-items: center; gap: 8px; min-height: 48px; padding: 0; border: 0; background: none; color: var(--approvals-muted, var(--muted)); font: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer; transition: color 0.2s ease; }
+.agent-inbox-tab::after { content: ""; position: absolute; right: 0; bottom: -0.5px; left: 0; height: 2px; border-radius: 2px; background: var(--approvals-ink, var(--text)); transform: scaleX(0); transition: transform 0.2s ease; }
+.agent-inbox-tab[aria-selected="true"] { color: var(--approvals-ink, var(--text)); }
+.agent-inbox-tab[aria-selected="true"]::after { transform: scaleX(1); }
+.agent-inbox-tab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
+.agent-inbox-count { display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px; background: var(--approvals-badge, var(--hover)); color: var(--approvals-badge-text, var(--muted)); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; transition: background 0.2s ease, color 0.2s ease; }
+.agent-inbox-tab[aria-selected="true"] .agent-inbox-count { background: var(--approvals-ink, var(--text)); color: var(--approvals-ink-contrast, var(--card)); }
+.agent-inbox-all { display: inline-flex; align-items: center; gap: 6px; }
+.agent-inbox-all svg, .agent-inbox-actions svg { width: 15px; height: 15px; }
+
+.agent-inbox-notice { margin: 12px 18px 0; padding: 10px 12px; border-radius: 8px; background: var(--success-soft, var(--hover)); color: var(--success, var(--text)); font-size: 12.5px; }
+.agent-inbox-notice.error { background: var(--danger-soft); color: var(--danger-text); }
+.agent-inbox-notice[hidden] { display: none; }
+.agent-inbox-panel { padding: 16px 18px 18px; }
+
+/* Ét punkt: hvem og hvad, resumé, kontekst, kundens mail, agentens mail og knapperne. */
+.agent-inbox-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
+.agent-inbox-card .agents-task-context { overflow-wrap: anywhere; white-space: normal; }
+.agent-inbox-item-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.agent-inbox-item-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
+.agent-inbox-item-title strong { color: var(--text); font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.agent-inbox-item-meta { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.welcome.has-overview .agent-inbox-summary { color: var(--text); font-size: 13.5px; line-height: 1.5; }
+.agent-inbox-label { color: var(--faint); font-size: 11.5px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.agent-inbox-original, .agent-inbox-mail { display: grid; gap: 6px; padding: 12px 14px; border: 0.5px solid var(--hairline); border-radius: 10px; }
+.agent-inbox-original { background: var(--bg); }
+.agent-inbox-original strong { color: var(--text); font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.welcome.has-overview .agent-inbox-original p { color: var(--muted); font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.welcome.has-overview .agent-inbox-body { max-height: 220px; overflow: auto; white-space: pre-wrap; }
+.agent-inbox-editor { min-height: 180px; }
+.welcome.has-overview .agent-inbox-status.error { color: var(--danger-text); font-size: 12.5px; }
+
+.agent-inbox-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding-top: 12px; border-top: 0.5px solid var(--hairline); }
+.agent-inbox-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.agent-inbox-actions .button { display: inline-flex; align-items: center; gap: 6px; }
+.agent-inbox-nav { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+.agent-inbox-position { min-width: 52px; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; text-align: center; }
+.agent-inbox-step { width: 32px; height: 32px; }
+.agent-inbox-step:disabled { opacity: 0.35; cursor: default; }
+.agent-inbox-empty { display: flex; align-items: center; gap: 12px; }
+.welcome.has-overview .agent-inbox-empty p { color: var(--muted); font-size: 13px; }
+
+/* Overgange: næste/forrige glider ind fra siden, et fanebyt toner ind. */
+@keyframes agent-inbox-next { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+@keyframes agent-inbox-prev { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: none; } }
+@keyframes agent-inbox-tab { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.enter-next { animation: agent-inbox-next 0.22s ease-out; }
+.enter-prev { animation: agent-inbox-prev 0.22s ease-out; }
+.enter-tab { animation: agent-inbox-tab 0.2s ease-out; }
 
 /* ---------- Forslag: én række kompakte chips ---------- */
 .overview-suggestions { display: grid; gap: 10px; }
@@ -119,9 +119,8 @@
 }
 
 @media (hover: hover) {
-  .attention-cta:hover { border-color: var(--text); background: var(--hover); }
   .attention-more:hover { text-decoration: underline; text-underline-offset: 2px; }
-  .overview-dismiss:hover { background: var(--hover); color: var(--text); }
+  .agent-inbox-tab:not([aria-selected="true"]):hover { color: var(--approvals-ink, var(--text)); }
   .overview-chips .suggestion-chip:hover { border-color: var(--text); background: var(--hover); }
 }
 
@@ -131,16 +130,17 @@
   .welcome.has-overview .approvals-title { font-size: 22px; }
   .welcome.has-overview .approvals-subtitle { font-size: 13px; }
   .welcome.has-overview .welcome-greeting { font-size: 19px; }
-  .attention-group { padding: 12px 14px 4px; }
-  .attention-row, .attention-warning { flex-wrap: wrap; }
-  .attention-row-text { flex-basis: 100%; }
-  .attention-row-title strong, .attention-row-meta { white-space: normal; overflow-wrap: anywhere; }
-  .attention-row .attention-cta { margin-left: auto; min-height: 40px; }
-  .attention-warning .attention-row-text { flex-basis: calc(100% - 40px); }
-  .attention-warning .attention-cta { margin-left: auto; }
-  .overview-dismiss { width: 40px; height: 40px; }
+  .agent-inbox-head, .agent-inbox-panel { padding-left: 14px; padding-right: 14px; }
+  .agent-inbox-notice { margin-left: 14px; margin-right: 14px; }
+  .agent-inbox-head { padding-bottom: 10px; }
+  .agent-inbox-all { margin-left: auto; }
+  /* Knapperne i fuld bredde over pilene; touch-mål på mindst 40px. */
+  .agent-inbox-actions { flex-basis: 100%; }
+  .agent-inbox-actions .button { min-height: 40px; }
+  .agent-inbox-step { width: 40px; height: 40px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .attention-group { animation: none; }
+  .enter-next, .enter-prev, .enter-tab { animation: none; }
+  .agent-inbox-tab, .agent-inbox-tab::after, .agent-inbox-count { transition: none; }
 }

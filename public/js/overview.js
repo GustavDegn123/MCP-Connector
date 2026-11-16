@@ -371,13 +371,19 @@ function initOverview(section) {
     return node;
   }
 
-  function kpiCard({ label, value, trendNode, detail, source, note }) {
+  // spark: en sparkline (sparkline()), eller true for en tom plads af samme højde, så nøgletallene står på linje.
+  function kpiCard({ label, value, trendNode, detail, source, note, spark }) {
     const card = el("article", "overview-kpi");
     card.append(el("p", "overview-kpi-label", label));
     const row = el("div", "overview-kpi-row");
     row.append(el("p", value === null ? "overview-kpi-value empty" : "overview-kpi-value", value ?? "—"));
     if (trendNode) row.append(trendNode);
     card.append(row);
+    if (spark === true) {
+      const empty = el("div", "overview-spark empty");
+      empty.setAttribute("aria-hidden", "true");
+      card.append(empty);
+    } else if (spark) card.append(spark);
     if (detail) card.append(el("p", "overview-kpi-detail", detail));
     if (note) card.append(el("p", "overview-kpi-note", note));
     if (source) card.append(el("p", "overview-kpi-source", source));
@@ -443,14 +449,56 @@ function initOverview(section) {
     return box;
   }
 
+  // Lille linjegraf uden akser (inline SVG, som de andre grafer på siden er bygget uden bibliotek). null under to punkter.
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  function sparkline(values, label) {
+    if (!values || values.length < 2) return null;
+    const w = 120;
+    const h = 32;
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    const span = max - min || 1;
+    const points = values.map((v, i) => [(i / (values.length - 1)) * w, h - 2 - ((v - min) / span) * (h - 4)]);
+    const path = points.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join(" ");
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.setAttribute("class", "overview-spark");
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", label);
+    const area = document.createElementNS(SVG_NS, "path");
+    area.setAttribute("d", `${path} L${w} ${h} L0 ${h} Z`);
+    area.setAttribute("class", "overview-spark-area");
+    const line = document.createElementNS(SVG_NS, "path");
+    line.setAttribute("d", path);
+    line.setAttribute("class", "overview-spark-line");
+    line.setAttribute("vector-effect", "non-scaling-stroke");
+    const [lastX, lastY] = points.at(-1);
+    const dot = document.createElementNS(SVG_NS, "circle");
+    dot.setAttribute("cx", String(lastX));
+    dot.setAttribute("cy", String(lastY));
+    dot.setAttribute("r", "2.5");
+    dot.setAttribute("class", "overview-spark-dot");
+    svg.append(area, line, dot);
+    return svg;
+  }
+
+  // Omsætningen har en månedsserie (economy.monthly); DB, DG og forfaldne fordringer har kun periodens og forrige periodes
+  // tal, så de får en tom plads i stedet for en sparkline.
   function economyKpis(economy) {
     const grid = el("div", "overview-kpis");
     const { revenue, contribution, margin, overdue } = economy.kpis;
+    const months = economy.monthly?.months ?? [];
+    const revenueSpark = sparkline(
+      months.map((m) => m.revenue),
+      `Omsætning pr. måned: ${months.map((m) => `${monthFormat.format(new Date(`${m.month}-01T00:00:00Z`))} ${kr(m.revenue)}`).join(", ")}`,
+    );
     grid.append(
-      kpiCard({ label: "Omsætning", value: revenue.value === null ? null : kr(revenue.value), trendNode: trend(revenue.change, " %"), source: sourceLine(revenue.sources), note: revenue.note }),
-      kpiCard({ label: "Dækningsbidrag (DB)", value: contribution.value === null ? null : kr(contribution.value), trendNode: trend(contribution.change, " %"), source: sourceLine(contribution.sources), note: contribution.note }),
-      kpiCard({ label: "Dækningsgrad (DG)", value: margin.value === null ? null : `${decimal.format(margin.value)} %`, trendNode: trend(margin.change, " pp"), source: sourceLine(margin.sources), note: margin.value === null ? null : margin.note }),
+      kpiCard({ label: "Omsætning", value: revenue.value === null ? null : kr(revenue.value), trendNode: trend(revenue.change, " %"), source: sourceLine(revenue.sources), note: revenue.note, spark: revenueSpark ?? true }),
+      kpiCard({ label: "Dækningsbidrag (DB)", value: contribution.value === null ? null : kr(contribution.value), trendNode: trend(contribution.change, " %"), source: sourceLine(contribution.sources), note: contribution.note, spark: true }),
+      kpiCard({ label: "Dækningsgrad (DG)", value: margin.value === null ? null : `${decimal.format(margin.value)} %`, trendNode: trend(margin.change, " pp"), source: sourceLine(margin.sources), note: margin.value === null ? null : margin.note, spark: true }),
       kpiCard({
+        spark: true,
         label: "Forfaldne fordringer",
         value: overdue.value === null ? null : kr(overdue.value),
         detail: overdue.value === null ? null : overdue.count ? `${overdue.count} ${overdue.count === 1 ? "faktura" : "fakturaer"}${overdue.oldestDays ? `, ældste ${overdue.oldestDays} dage over forfald` : ""}` : "Ingen forfaldne fakturaer",
@@ -462,7 +510,7 @@ function initOverview(section) {
   }
 
   function monthlyChart(economy) {
-    const box = sectionBox("Omsætning pr. måned", "overview-chart");
+    const box = sectionBox("Omsætning mod budget pr. måned", "overview-chart");
     const monthly = economy.monthly;
     if (!monthly) {
       box.append(placeholder("Ikke nok data til at vise denne graf endnu."));
@@ -484,6 +532,43 @@ function initOverview(section) {
     box.append(chart);
     box.append(el("p", "overview-chart-note", `${monthly.basis === "net" ? "Ekskl. moms" : "Inkl. moms"}. Budget vises ikke: ingen af de tilkoblede systemer har et budget pr. måned.`));
     return box;
+  }
+
+  // Periodens tal mod forrige periode som to vandrette søjler. Der er hverken en månedsopdeling af DB/DG eller et budget i
+  // data endnu; noten siger det. format: tal til tekst.
+  function periodCompareChart(title, kpi, format, missingText) {
+    const box = sectionBox(title, "overview-chart");
+    if (kpi.value === null) {
+      box.append(placeholder("Ikke nok data til at vise denne graf endnu."));
+      box.append(el("p", "overview-chart-note", missingText));
+      return box;
+    }
+    const rows = [
+      ["Denne periode", kpi.value],
+      ["Forrige periode", kpi.previous],
+    ].filter(([, v]) => v !== null && v !== undefined);
+    const max = Math.max(...rows.map(([, v]) => Math.abs(v)), 1);
+    const list = el("div", "overview-hbars");
+    for (const [label, value] of rows) {
+      // Beløb er bredere end procenterne i de andre søjlegrafer; kolonnen følger værdien.
+      const line = el("div", "overview-hbar-row wide-value");
+      const track = el("div", "overview-hbar-track");
+      const bar = el("div", value < 0 ? "overview-hbar negative" : label === "Denne periode" ? "overview-hbar current" : "overview-hbar previous");
+      bar.style.width = `${(Math.abs(value) / max) * 100}%`;
+      track.append(bar);
+      line.append(el("span", "overview-hbar-label", label), track, el("span", "overview-hbar-value", format(value)));
+      list.append(line);
+    }
+    box.append(list, el("p", "overview-chart-note", "Vist: perioden mod forrige periode af samme længde. Budget og en opdeling pr. måned findes ikke i de tilkoblede systemer endnu."));
+    return box;
+  }
+
+  function contributionChart(economy) {
+    return periodCompareChart("Dækningsbidrag (DB) mod budget pr. måned", economy.kpis.contribution, (v) => kr(v), economy.kpis.contribution.note || "Kræver omkostninger fra dit system.");
+  }
+
+  function marginBudgetChart(economy) {
+    return periodCompareChart("Dækningsgrad (DG) mod budget", economy.kpis.margin, (v) => `${decimal.format(v)} %`, economy.kpis.margin.note || "Kræver omkostninger fra dit system.");
   }
 
   function marginChart(economy) {
@@ -592,8 +677,9 @@ function initOverview(section) {
       if (note) nodes.push(note);
       if (economy.filter?.empty) nodes.push(noDataForFilter());
       else {
-        const charts = el("div", "overview-two");
-        charts.append(monthlyChart(economy), marginChart(economy));
+        // Graferne i et 2×2-grid (én kolonne på mobil); tabellerne under som før.
+        const charts = el("div", "overview-charts");
+        charts.append(monthlyChart(economy), contributionChart(economy), marginBudgetChart(economy), marginChart(economy));
         const tables = el("div", "overview-two");
         tables.append(agingTable(economy), unbilledTable(economy));
         nodes.push(economyKpis(economy), charts, tables);
