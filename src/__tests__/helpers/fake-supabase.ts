@@ -168,7 +168,8 @@ class FakeQuery implements PromiseLike<Result> {
     return this;
   }
   not(column: string, operator: string, value: unknown) {
-    if (operator === "is" && value === null) this.filters.push((row) => row[column] != null);
+    // "is null" eller "is true/false" (PostgREST: null er hverken true eller false).
+    if (operator === "is") this.filters.push((row) => (value === null ? row[column] != null : row[column] !== value));
     return this;
   }
   // Kun "kolonne.ilike.*tekst*"-led, som kundesøgningen bruger.

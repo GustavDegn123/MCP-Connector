@@ -24,7 +24,8 @@ const express = (await import("express")).default;
 const cookieParser = (await import("cookie-parser")).default;
 const { authRouter } = await import("../auth/routes.js");
 const { pagesRouter } = await import("../api/pages.js");
-const { hashToken } = await import("../auth/magic-link.js");
+const { createMagicLink, hashToken } = await import("../auth/magic-link.js");
+const { deleteUser } = await import("../db/users.js");
 
 const ORG = "00000000-0000-0000-0000-00000000000a";
 const USER = "00000000-0000-0000-0000-0000000000u1";
@@ -147,6 +148,43 @@ describe("/auth/verify", () => {
     const res = await verify(token);
     expect(res.headers.get("location")).toBe("/login?error=noaccess");
     expect(cookies(res).session).toBeUndefined();
+  });
+});
+
+describe("Invitationer (/auth/magic)", () => {
+  const magic = (token: string) =>
+    fetch(`${base}/auth/magic`, {
+      method: "POST",
+      redirect: "manual",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ token }),
+    });
+
+  it("et invite-link logger den inviterede bruger ind", async () => {
+    const link = await createMagicLink("anna@firma.dk", "invite");
+    const res = await magic(new URL(link).searchParams.get("token")!);
+    expect(res.headers.get("location")).toBe("/chat");
+    expect(cookies(res).session).toBeTruthy();
+  });
+
+  it("et invite-link til en fjernet bruger giver noaccess og genopretter ikke brugeren", async () => {
+    const link = await createMagicLink("anna@firma.dk", "invite");
+    fake.db.rows("users").length = 0;
+    const res = await magic(new URL(link).searchParams.get("token")!);
+    expect(res.headers.get("location")).toBe("/login?error=noaccess");
+    expect(cookies(res).session).toBeUndefined();
+    expect(fake.db.rows("users")).toHaveLength(0);
+  });
+
+  it("deleteUser sletter brugerens ubrugte magic links, men ikke de brugte eller andres", async () => {
+    fake.db.seed("magic_links", [
+      { token: "ubrugt", email: "anna@firma.dk", type: "invite", used: false },
+      { token: "ubrugt-null", email: "anna@firma.dk", type: "invite", used: null },
+      { token: "brugt", email: "anna@firma.dk", type: "invite", used: true },
+      { token: "anden", email: "bo@firma.dk", type: "invite", used: false },
+    ]);
+    expect(await deleteUser(USER)).toBe(true);
+    expect(fake.db.rows("magic_links").map((row) => row.token).sort()).toEqual(["anden", "brugt"]);
   });
 });
 

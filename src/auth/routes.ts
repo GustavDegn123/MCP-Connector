@@ -25,7 +25,6 @@ import {
 } from "../connectors/economic/auth.js";
 import { saveDineroConnection } from "../connectors/dinero/auth.js";
 import {
-  createUser,
   enabledPersonalConnectors,
   getUserByEmail,
   hasAccess,
@@ -188,10 +187,9 @@ authRouter.post("/magic", express.urlencoded({ extended: false }), async (req, r
       return;
     }
 
-    let user = await getUserByEmail(link.email);
-    if (!user && link.type === "invite") {
-      user = await createUser(link.email, null, "user");
-    }
+    // Invitationen opretter brugeren i organisationen (api/admin.ts inviteUser). Findes brugeren ikke længere, er den
+    // fjernet efter invitationen, og linket giver ikke adgang.
+    const user = await getUserByEmail(link.email);
     if (!hasAccess(user)) {
       res.redirect("/login?error=noaccess");
       return;

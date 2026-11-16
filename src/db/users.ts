@@ -192,9 +192,14 @@ export async function deleteUser(userId: string): Promise<boolean> {
   await deleteUserArtifacts(userId);
   const unlink = await supabase().from("users").update({ invited_by: null }).eq("invited_by", userId);
   if (unlink.error) throw new Error(`Kunne ikke fjerne invitationer: ${unlink.error.message}`);
-  const { data, error } = await supabase().from("users").delete().eq("id", userId).select("id");
+  const { data, error } = await supabase().from("users").delete().eq("id", userId).select("id, email");
   if (error) throw new Error(error.code === "23503" ? "FOREIGN_KEY" : `Kunne ikke slette bruger: ${error.message}`);
-  return (data ?? []).length > 0;
+  const deleted = data?.[0];
+  if (!deleted) return false;
+  // Ubrugte invite- og login-links må ikke overleve brugeren (device_tokens slettes af ON DELETE CASCADE).
+  const links = await supabase().from("magic_links").delete().eq("email", deleted.email).not("used", "is", true);
+  if (links.error) throw new Error(`Brugeren er slettet, men dens ubrugte magic links kunne ikke slettes: ${links.error.message}`);
+  return true;
 }
 
 async function setActive(userId: string, active: boolean): Promise<User | null> {
