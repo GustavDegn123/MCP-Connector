@@ -435,13 +435,13 @@ main, .artifact-body { scrollbar-width: thin; scrollbar-color: var(--scroll-thum
 .src-ec { background: #e8f5e9; color: #1b5e20; }
 .src-er { background: #fff3e0; color: #e65100; }
 .src-ol { background: #e3f2fd; color: #1565c0; }
-.src-nav { background: #f5f5f5; color: #666666; }
+.src-absalo { background: #f5f5f5; color: #666666; }
 :root[data-theme="dark"] .src-os { background: rgba(24, 95, 165, 0.28); color: #9cc6f0; }
 :root[data-theme="dark"] .src-mb { background: rgba(83, 74, 183, 0.3); color: #b9b3f4; }
 :root[data-theme="dark"] .src-din, :root[data-theme="dark"] .src-ec { background: rgba(46, 125, 50, 0.3); color: #9bd39f; }
 :root[data-theme="dark"] .src-er { background: rgba(230, 81, 0, 0.26); color: #ffbf8a; }
 :root[data-theme="dark"] .src-ol { background: rgba(21, 101, 192, 0.3); color: #9fc8f5; }
-:root[data-theme="dark"] .src-nav { background: rgba(255, 255, 255, 0.08); color: #b4b6bc; }
+:root[data-theme="dark"] .src-absalo { background: rgba(255, 255, 255, 0.08); color: #b4b6bc; }
 
 .src-tag {
   display: inline-flex;

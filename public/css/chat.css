@@ -1095,7 +1095,7 @@ textarea::placeholder { color: var(--faint); }
   line-height: 1;
   white-space: nowrap;
 }
-.message.assistant::before { content: "N"; left: calc(-1 * var(--avatar-space)); background: var(--bubble-accent); color: #ffffff; }
+.message.assistant::before { content: "A"; left: calc(-1 * var(--avatar-space)); background: var(--bubble-accent); color: #ffffff; }
 .message.user {
   max-width: calc(75% - var(--avatar-space));
   margin-right: var(--avatar-space);

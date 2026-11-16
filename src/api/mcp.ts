@@ -11,7 +11,7 @@ import type { PersonalConnector } from "../db/organizations.js";
 export const MCP_URL = new URL(`${SERVER_URL}/mcp`);
 
 function createServer(enabled: readonly PersonalConnector[]): McpServer {
-  const server = new McpServer({ name: "ga-consulting-mcp", version: "0.2.0" });
+  const server = new McpServer({ name: "absalo", version: "0.2.0" });
   registerMcpTools(server, enabled);
   return server;
 }

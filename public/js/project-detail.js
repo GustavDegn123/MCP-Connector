@@ -287,17 +287,17 @@ function initProjectDetail(scroll) {
 
   // ----- Aktivitet -----
 
-  // Blå: NAVAI's handlinger; grøn: bekræftelser udefra (accept, betaling); orange: økonomi. source er kilden i tidslinjen.
+  // Blå: Absalos handlinger; grøn: bekræftelser udefra (accept, betaling); orange: økonomi. source er kilden i tidslinjen.
   const TIMELINE = {
-    created: { tone: "navai", source: (e) => (e.source === "inbox" ? ["outlook", "Indbakke"] : ["navai", "NAVAI"]), text: (e) => SOURCE_TEXT[e.source] || "Projektet blev oprettet" },
-    quote_created: { tone: "navai", source: () => ["navai", "NAVAI"], text: (e) => `Tilbud v${e.quoteVersion} oprettet` },
-    quote_sent: { tone: "navai", source: () => ["navai", "NAVAI"], text: (e) => `Tilbud v${e.quoteVersion} sendt til kunden` },
+    created: { tone: "absalo", source: (e) => (e.source === "inbox" ? ["outlook", "Indbakke"] : ["absalo", "ABSALO"]), text: (e) => SOURCE_TEXT[e.source] || "Projektet blev oprettet" },
+    quote_created: { tone: "absalo", source: () => ["absalo", "ABSALO"], text: (e) => `Tilbud v${e.quoteVersion} oprettet` },
+    quote_sent: { tone: "absalo", source: () => ["absalo", "ABSALO"], text: (e) => `Tilbud v${e.quoteVersion} sendt til kunden` },
     quote_accepted: { tone: "external", source: () => ["outlook", "Kunden"], text: (e) => `Tilbud v${e.quoteVersion} accepteret` },
-    followup: { tone: "navai", source: () => ["navai", "NAVAI"], text: (e) => `Opfølgning nr. ${e.followupNumber} sendt${e.quoteVersion ? ` på tilbud v${e.quoteVersion}` : ""}` },
+    followup: { tone: "absalo", source: () => ["absalo", "ABSALO"], text: (e) => `Opfølgning nr. ${e.followupNumber} sendt${e.quoteVersion ? ` på tilbud v${e.quoteVersion}` : ""}` },
     invoice: { tone: "economy", source: (e) => [e.system || "dinero", SYSTEM_NAMES[e.system] || "Regnskab"], text: (e) => `Faktura ${e.invoiceNumber || "uden nr."} udstedt${typeof e.amount === "number" ? ` (${dkk(e.amount)})` : ""}` },
     invoice_paid: { tone: "external", source: (e) => [e.system || "dinero", SYSTEM_NAMES[e.system] || "Regnskab"], text: (e) => `Faktura ${e.invoiceNumber || "uden nr."} betalt` },
-    completed: { tone: "external", source: () => ["navai", "NAVAI"], text: () => "Projektet blev afsluttet" },
-    external_case: { tone: "navai", source: (e) => [e.system, SYSTEM_NAMES[e.system] || e.system], text: (e) => `Sag #${e.caseNumber || "–"} oprettet i ${SYSTEM_NAMES[e.system] || e.system}` },
+    completed: { tone: "external", source: () => ["absalo", "ABSALO"], text: () => "Projektet blev afsluttet" },
+    external_case: { tone: "absalo", source: (e) => [e.system, SYSTEM_NAMES[e.system] || e.system], text: (e) => `Sag #${e.caseNumber || "–"} oprettet i ${SYSTEM_NAMES[e.system] || e.system}` },
   };
 
   function timelineSection(project, loadedAt) {
@@ -320,7 +320,7 @@ function initProjectDetail(scroll) {
     const systems = [...new Set([project.externalRef?.system, ...project.invoices.map((i) => i.source)].filter(Boolean))].map((s) => SYSTEM_NAMES[s] || s);
     const sync = el("p", "sync-bar");
     const when = clockFormat.format(loadedAt).replace(":", ".");
-    sync.append(systems.length ? `✓ Synkroniseret med ${systems.join(" og ")} · Sidst opdateret kl. ${when}` : `Data fra NAVAI · Sidst opdateret kl. ${when}`);
+    sync.append(systems.length ? `✓ Synkroniseret med ${systems.join(" og ")} · Sidst opdateret kl. ${when}` : `Data fra ABSALO · Sidst opdateret kl. ${when}`);
     const node = card("Aktivitet", null, list.children.length ? list : el("p", "detail-muted", "Ingen historik endnu."), sync);
     node.classList.add("span-2");
     return node;
@@ -522,7 +522,7 @@ function initProjectDetail(scroll) {
     );
     const projectCard = infoCard(
       "Projektinfo",
-      ref ? renderSourceTag(ref.system, `Sag #${ref.caseNumber ?? ref.caseId}`) : renderSourceTag("navai"),
+      ref ? renderSourceTag(ref.system, `Sag #${ref.caseNumber ?? ref.caseId}`) : renderSourceTag("absalo"),
       [
         infoRow("Type", typeName(project.type)),
         infoRow("Adresse", project.address),

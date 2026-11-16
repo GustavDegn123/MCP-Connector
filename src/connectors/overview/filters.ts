@@ -5,7 +5,7 @@ import type { ErpCase, ErpData } from "./sources.js";
 // Afdelings- og lederfiltrene på Overblik (?department=…&leader=…). Afdelinger og ledere findes kun i sagssystemerne
 // (Ordrestyring.dk: sagens afdeling og tilknyttede medarbejdere; Minuba: ordrens afdeling og ansvarlige), så kun data, der
 // kan føres tilbage til en sag, kan filtreres: sagssystemets fakturaer og leverandørfakturaer (via sagen), sagerne selv og
-// NAVAI-sager, der er oprettet i sagssystemet (projects.external_ref). Regnskabets fakturaer (e-conomic, Dinero) og
+// Absalo-sager, der er oprettet i sagssystemet (projects.external_ref). Regnskabets fakturaer (e-conomic, Dinero) og
 // henvendelser uden sag har ingen afdeling eller leder og falder ud, når et filter er valgt.
 // Valgmulighederne udledes af sagerne; intet er hardcodet. Navne sammenlignes uden forskel på store og små bogstaver, så
 // samme afdeling i to systemer er ét valg.
@@ -48,7 +48,7 @@ export function filterErpData(data: ErpData, filter: OverviewFilter): ErpData {
   };
 }
 
-// NAVAI-sagerne, der er koblet til en sag, der matcher; null uden filter. Fejler opslaget (fx før migration 024), matcher ingen.
+// Absalo-sagerne, der er koblet til en sag, der matcher; null uden filter. Fejler opslaget (fx før migration 024), matcher ingen.
 export async function matchingProjectIds(orgId: string, data: ErpData, filter: OverviewFilter): Promise<Set<string> | null> {
   const keys = matchingCaseKeys(data, filter);
   if (!keys) return null;

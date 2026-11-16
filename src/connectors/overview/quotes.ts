@@ -33,7 +33,7 @@ const ACTIVE: ReadonlySet<PipelinePhase> = new Set(["in_progress", "approval", "
 export interface PipelineCard {
   id: string;
   phase: PipelinePhase;
-  source: "navai" | "inbox" | "ordrestyring";
+  source: "absalo" | "inbox" | "ordrestyring";
   // Tilbudsnummer eller sagsnummer, hvis systemet har et.
   number: string | null;
   title: string;
@@ -125,7 +125,7 @@ export function buildDeals(input: QuotesInput): Deal[] {
     deals.push({
       card: {
         id: quote.quote.id,
-        source: "navai",
+        source: "absalo",
         number: null,
         title: project.title,
         customer: project.customerId ? (input.customers.get(project.customerId) ?? null) : null,
@@ -274,7 +274,7 @@ export async function quotesOverview(orgId: string, userId: string, period: Peri
     }),
     loadErpData(orgId, userId),
   ]);
-  // Med filter: kun NAVAI-sager koblet til en sag, der matcher, og sagssystemets tilbud, der matcher. Henvendelser har
+  // Med filter: kun Absalo-sager koblet til en sag, der matcher, og sagssystemets tilbud, der matcher. Henvendelser har
   // ingen afdeling eller leder og udelades.
   const active = isFiltered(filter);
   const projectIds = await matchingProjectIds(orgId, erp, filter);

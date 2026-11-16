@@ -39,8 +39,8 @@ async function userPage(file: string, user: User): Promise<string> {
 }
 
 async function themedChatHtml(theme: OrganizationTheme, user: User): Promise<string> {
-  // Sidebarens mærke og navn er organisationens; fanetitlen er altid produktets (NAVAI). Velkomst og placeholder sætter chat-core.js.
-  const companyName = theme.companyName?.trim() || "NAVAI";
+  // Sidebarens mærke og navn er organisationens; fanetitlen er altid produktets (Absalo). Velkomst og placeholder sætter chat-core.js.
+  const companyName = theme.companyName?.trim() || "ABSALO";
   const logoUrl = theme.logoUrl?.trim() || "";
   // Ikonet i browserfanen: orgens favicon, ellers dens logo, ellers standardikonet i chat.html.
   const faviconUrl = theme.faviconUrl?.trim() || logoUrl;
@@ -53,7 +53,7 @@ async function themedChatHtml(theme: OrganizationTheme, user: User): Promise<str
 
   return (await userPage("chat.html", user))
     .replace(
-      '<a class="brand" href="/chat#chat" id="brand-link"><span class="brand-mark" id="brand-mark" aria-hidden="true">N</span><span id="brand-name">NAVAI</span></a>',
+      '<a class="brand" href="/chat#chat" id="brand-link"><span class="brand-mark" id="brand-mark" aria-hidden="true">A</span><span id="brand-name">ABSALO</span></a>',
       `<a class="brand" href="/chat#chat" id="brand-link">${brandHtml}</a>`,
     )
     .replace(

@@ -287,7 +287,7 @@
 .notes-body { display: flex; flex-direction: column; gap: 6px; }
 .note-line { margin: 0; color: var(--text); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
 
-/* Aktivitet: lodret linje med farvede prikker; blå NAVAI, grøn bekræftelser udefra, orange økonomi. */
+/* Aktivitet: lodret linje med farvede prikker; blå Absalo, grøn bekræftelser udefra, orange økonomi. */
 .timeline { position: relative; margin: 0; padding: 0; list-style: none; }
 .timeline-item { --dot: var(--accent); position: relative; display: flex; gap: 14px; padding-bottom: 14px; }
 .timeline-item.tone-external { --dot: var(--success); }

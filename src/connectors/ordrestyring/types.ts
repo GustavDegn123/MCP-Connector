@@ -126,7 +126,7 @@ export interface OrdrestyringCalendarEvent {
 
 // --- Input til de skrivende kald ---
 
-// En tilbudslinje, der følger med en ny sag (fx fra et accepteret tilbud i NAVAI). Priser ekskl. moms.
+// En tilbudslinje, der følger med en ny sag (fx fra et accepteret tilbud i Absalo). Priser ekskl. moms.
 export interface OrdrestyringQuoteLine {
   description: string;
   unit: string;

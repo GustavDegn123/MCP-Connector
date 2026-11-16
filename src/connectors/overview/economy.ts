@@ -161,7 +161,7 @@ export function marginByJobType(data: ErpData, range: Pick<PeriodRange, "from" |
 }
 
 const COST_NOTE = "Omkostninger er leverandørfakturaer fra Minuba; egen løn indgår ikke.";
-const NO_COST_NOTE = "Kræver omkostninger fra dit system. I dag leverer kun Minuba (leverandørfakturaer) omkostninger til NAVAI.";
+const NO_COST_NOTE = "Kræver omkostninger fra dit system. I dag leverer kun Minuba (leverandørfakturaer) omkostninger til ABSALO.";
 
 // Alt på Økonomi-fanen, beregnet ud fra de hentede data.
 // Med et afdelings- eller lederfilter er data allerede begrænset til sagerne, der matcher (filters.ts); excludesAccounting
@@ -242,7 +242,7 @@ export function economyFrom(
   };
 }
 
-// Afsluttede og igangværende NAVAI-sager uden koblet faktura. Kun meningsfuldt, når regnskabets fakturaer er synkroniseret
+// Afsluttede og igangværende Absalo-sager uden koblet faktura. Kun meningsfuldt, når regnskabets fakturaer er synkroniseret
 // (koblingen sker til dem); ellers ser alle sager ufakturerede ud, og null returneres. data er de ufiltrerede data;
 // projectIds begrænser til sagerne, der matcher et filter (null: alle).
 export async function unbilledWork(orgId: string, data: ErpData, projectIds: Set<string> | null = null) {

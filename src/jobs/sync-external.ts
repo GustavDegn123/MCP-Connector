@@ -27,12 +27,12 @@ const SYSTEM_NAMES: Record<ExternalRef["system"], string> = { ordrestyring: "Ord
 
 const same = (a: string | null | undefined, b: string | null | undefined) => Boolean(a && b && a.trim().toLowerCase() === b.trim().toLowerCase());
 
-// Ordrestyring-debitoren for kunden: samme email, ellers samme navn. NAVAI-kunder har intet CVR-felt endnu.
+// Ordrestyring-debitoren for kunden: samme email, ellers samme navn. Absalo-kunder har intet CVR-felt endnu.
 export function matchDebtor(debtors: OrdrestyringDebtor[], customer: Pick<Customer, "name" | "email">): OrdrestyringDebtor | undefined {
   return debtors.find((d) => same(d.email, customer.email)) ?? debtors.find((d) => same(d.name, customer.name));
 }
 
-// Tilbudslinjerne som én linje pr. post: linjens samlede pris som 1 stk., da NAVAI-linjer blander timer og materialer.
+// Tilbudslinjerne som én linje pr. post: linjens samlede pris som 1 stk., da Absalo-linjer blander timer og materialer.
 export function quoteLines(quote: QuoteWithItems | undefined): OrdrestyringQuoteLine[] {
   return (quote?.items ?? [])
     .map((item) => ({ description: item.description, unit: "stk", quantity: 1, unitPrice: round2(estimatedLineTotal(item)) }))
@@ -50,7 +50,7 @@ async function syncToOrdrestyring(client: OrdrestyringApi, project: Project, cus
   const debtor = await findOrCreateDebtor(client, customer);
   const created = await client.createCase({
     title: project.title,
-    description: [project.type ? `Opgave: ${project.type}` : null, project.squareMeters ? `Areal: ${project.squareMeters} m²` : null, "Oprettet fra et accepteret tilbud i NAVAI."].filter(Boolean).join("\n"),
+    description: [project.type ? `Opgave: ${project.type}` : null, project.squareMeters ? `Areal: ${project.squareMeters} m²` : null, "Oprettet fra et accepteret tilbud i ABSALO."].filter(Boolean).join("\n"),
     debtorId: debtor?.id ?? null,
     caseType: project.type,
     ...splitAddress(project.address ?? customer?.address),

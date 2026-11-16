@@ -1256,7 +1256,7 @@
       state.local = localFrom(data);
       const fromHash = window.location.hash.replace(/^#/, "");
       state.step = sections().includes(fromHash) ? fromHash : sections()[0];
-      document.title = `${data.header.customer ? `${data.header.customer} · ` : ""}Tilbud · ${typeof APP_NAME === "string" ? APP_NAME : "NAVAI"}`;
+      document.title = `${data.header.customer ? `${data.header.customer} · ` : ""}Tilbud · ${typeof APP_NAME === "string" ? APP_NAME : "ABSALO"}`;
       render();
     } catch (err) {
       content.replaceChildren(emptyState({ icon: "file-x", title: "Tilbuddet kunne ikke vises", text: err.message, action: { label: "Tilbage til tilbud", icon: "arrow-left", onClick: () => (window.location.href = "/overview?tab=quotes") } }));

@@ -646,12 +646,12 @@ function initOverview(section) {
     return node;
   }
 
-  const SOURCE_OF_CARD = { navai: "construction", inbox: "outlook", ordrestyring: "ordrestyring" };
+  const SOURCE_OF_CARD = { absalo: "construction", inbox: "outlook", ordrestyring: "ordrestyring" };
 
-  const quotePageHref = (card) => (card.source === "navai" || card.source === "inbox" ? `/quotes/${encodeURIComponent(card.id)}` : null);
+  const quotePageHref = (card) => (card.source === "absalo" || card.source === "inbox" ? `/quotes/${encodeURIComponent(card.id)}` : null);
 
   function quoteCard(card) {
-    // NAVAI-tilbud og henvendelser åbner tilbudssiden; sagssystemets tilbud har ingen.
+    // Absalo-tilbud og henvendelser åbner tilbudssiden; sagssystemets tilbud har ingen.
     const page = quotePageHref(card);
     const item = el(page ? "a" : "div", "overview-quote");
     if (page) item.href = page;

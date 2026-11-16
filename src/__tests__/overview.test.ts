@@ -400,7 +400,7 @@ describe("afdelings- og lederfiltre", () => {
     expect(economyFrom(filterErpData(data(), none), range, null, NOW, { filter: none, excludesAccounting: true }).filter.empty).toBe(true);
   });
 
-  it("NAVAI-sager matcher via koblingen til sagssystemet", async () => {
+  it("Absalo-sager matcher via koblingen til sagssystemet", async () => {
     fake.db = new FakeDatabase();
     const [p1, p2] = fake.db.seed("construction.projects", [
       { org_id: ORG_A, title: "Nyt tag", status: "accepteret", external_ref: { system: "ordrestyring", case_id: "1" } },
@@ -471,7 +471,7 @@ describe("GET /api/overview/*", () => {
     expect(insights.insights.map((i: { id: string }) => i.id)).toContain("overdue");
   });
 
-  it("tilbud fra NAVAI's sager og henvendelser", async () => {
+  it("tilbud fra Absalos sager og henvendelser", async () => {
     const [c] = fake.db.seed("construction.customers", [{ org_id: ORG_A, name: "Mette Jensen" }]);
     const [p] = fake.db.seed("construction.projects", [{ org_id: ORG_A, customer_id: c!.id, title: "Nyt tag", status: "tilbud_sendt", source: "inbox", deadline: dateDaysAgo(-3) }]);
     const [q] = fake.db.seed("construction.quotes", [{ org_id: ORG_A, project_id: p!.id, version: 1, status: "sendt", total_amount: 84_000, sent_at: daysAgo(2), created_at: daysAgo(4) }]);

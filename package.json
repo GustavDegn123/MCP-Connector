@@ -1,6 +1,7 @@
 {
-  "name": "ga-consulting-mcp",
+  "name": "absalo",
   "version": "0.1.0",
+  "description": "Absalo: AI-platform for håndværkere og byggefirmaer, fra tilbud til faktura (app.absalo.dk)",
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",

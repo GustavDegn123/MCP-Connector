@@ -111,7 +111,7 @@ export async function loadMembers() {
 }
 
 $("invite-info").addEventListener("click", () =>
-  notify(isPlatformAdmin() ? "Brug Invitér bruger under brugeradministrationen." : "Nye brugere inviteres af NAVAI indtil videre. Skriv til os under Abonnement → Support & feedback med navn og email.", "success"),
+  notify(isPlatformAdmin() ? "Brug Invitér bruger under brugeradministrationen." : "Nye brugere inviteres af ABSALO indtil videre. Skriv til os under Abonnement → Support & feedback med navn og email.", "success"),
 );
 
 // ---------- Roller ----------

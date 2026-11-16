@@ -32,7 +32,7 @@ function initIntegrations(section) {
         <div class="approvals-head">
           <div class="approvals-head-text">
             <h1 class="approvals-title">Integrationer</h1>
-            <p class="approvals-subtitle integrations-subtitle">NAVAI bruger de værktøjer, I allerede har.</p>
+            <p class="approvals-subtitle integrations-subtitle">ABSALO bruger de værktøjer, I allerede har.</p>
           </div>
           <div class="integrations-filters" role="tablist" aria-label="Filtrér integrationer"></div>
         </div>
@@ -226,7 +226,7 @@ function initIntegrations(section) {
     fact("Konto", detail.account);
     fact("Forbundet af", detail.connectedBy.length ? detail.connectedBy.join(", ") : null);
     fact("Seneste synkronisering", detail.lastSync ? `${stamp(detail.lastSync)}${detail.lastSyncFailed ? " (seneste kørsel fejlede)" : ""}` : detail.sync ? "Ikke synkroniseret endnu" : "Læses direkte; synkroniseres ikke");
-    if (detail.recordCount !== null) fact("Poster i NAVAI", number.format(detail.recordCount));
+    if (detail.recordCount !== null) fact("Poster i ABSALO", number.format(detail.recordCount));
     content.append(facts);
 
     const agents = el("section", "integration-dialog-section");
@@ -303,7 +303,7 @@ function initIntegrations(section) {
     const data = state.data;
     if (!data) return;
     const active = data.summary.active;
-    subtitle.textContent = `${active} ${active === 1 ? "tilsluttet system" : "tilsluttede systemer"}. NAVAI bruger de værktøjer, I allerede har.`;
+    subtitle.textContent = `${active} ${active === 1 ? "tilsluttet system" : "tilsluttede systemer"}. ABSALO bruger de værktøjer, I allerede har.`;
 
     const parts = [];
     if (active === 0) {

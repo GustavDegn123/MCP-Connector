@@ -194,7 +194,7 @@ describe("GET /api/agents/:slug", () => {
     ]);
     const agent = await (await api("/api/agents/sync", USER_A)).json();
     expect(agent.activity.map((e: { title: string; output: string; state: string }) => [e.title, e.output, e.state])).toEqual([
-      ["Synkroniserede fakturaer fra Dinero", "340 fakturaer opdateret i NAVAI", "done"],
+      ["Synkroniserede fakturaer fra Dinero", "340 fakturaer opdateret i ABSALO", "done"],
       ["Synkroniserede kontakter fra e-conomic", "Synkroniseringen fejlede", "failed"],
     ]);
     expect(agent.lastSync).toEqual({ at: expect.any(String), status: "completed", running: false });

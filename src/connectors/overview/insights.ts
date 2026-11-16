@@ -67,7 +67,7 @@ export function insightsFrom(economy: ReturnType<typeof economyFrom>, data: ErpD
     });
   }
 
-  // NAVAI-sager i gang, hvor de registrerede timer og materialer ligger over estimatet.
+  // Absalo-sager i gang, hvor de registrerede timer og materialer ligger over estimatet.
   const overEstimate = projects
     .filter((p) => p.statusGroup === "i_gang" && p.actuals?.deviationPct !== null && (p.actuals?.deviationPct ?? 0) >= OVER_BUDGET_PCT)
     .sort((a, b) => (b.actuals!.deviationPct ?? 0) - (a.actuals!.deviationPct ?? 0));

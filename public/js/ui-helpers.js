@@ -48,7 +48,7 @@ const UiHelpers = Object.freeze({
     return box;
   },
 
-  // Hvor data kommer fra: lille 16×16-mærke med forkortelse (layout.css, .src-icon). Ukendte kilder får NAVAI's mærke.
+  // Hvor data kommer fra: lille 16×16-mærke med forkortelse (layout.css, .src-icon). Ukendte kilder får Absalos mærke.
   SOURCES: Object.freeze({
     ordrestyring: { label: "OS", className: "src-os", title: "Ordrestyring" },
     minuba: { label: "MB", className: "src-mb", title: "Minuba" },
@@ -58,13 +58,13 @@ const UiHelpers = Object.freeze({
     outlook: { label: "OL", className: "src-ol", title: "Outlook" },
     google: { label: "G", className: "src-ol", title: "Google" },
     slack: { label: "S", className: "src-mb", title: "Slack" },
-    navai: { label: "N", className: "src-nav", title: "NAVAI" },
+    absalo: { label: "A", className: "src-absalo", title: "ABSALO" },
   }),
 
   // e_regnskab og construction (platformens egne sager) er aliasser.
   sourceInfo(source) {
-    const key = source === "e_regnskab" ? "eregnskab" : source === "construction" ? "navai" : source;
-    return UiHelpers.SOURCES[key] || UiHelpers.SOURCES.navai;
+    const key = source === "e_regnskab" ? "eregnskab" : source === "construction" ? "absalo" : source;
+    return UiHelpers.SOURCES[key] || UiHelpers.SOURCES.absalo;
   },
 
   renderSourceIcon(source) {
@@ -82,10 +82,10 @@ const UiHelpers = Object.freeze({
     return tag;
   },
 
-  // Sagens kildesystem: koblingen til et eksternt sagssystem, ellers sagens egen kilde, hvis den er et system; ellers NAVAI.
+  // Sagens kildesystem: koblingen til et eksternt sagssystem, ellers sagens egen kilde, hvis den er et system; ellers Absalo.
   projectSource(project) {
     const system = project?.externalRef?.system ?? project?.external_ref?.system ?? project?.source;
-    return system && system !== "navai" && UiHelpers.SOURCES[system] ? system : "navai";
+    return system && system !== "absalo" && UiHelpers.SOURCES[system] ? system : "absalo";
   },
 });
 

@@ -155,7 +155,7 @@ export const AGENT_DEFINITIONS: readonly AgentDefinition[] = [
     tasks: {
       day1: [
         "Oprette projekt i ERP-systemet når et tilbud accepteres",
-        "Synkronisere projektdata mellem NAVAI og ERP",
+        "Synkronisere projektdata mellem ABSALO og ERP",
         "Vise projektfremgang og budget på Projektsiden",
       ],
       additions: ["Advare når budgettet er ved at blive overskredet", "Generere efterkalkulation ved projektafslutning"],
@@ -169,7 +169,7 @@ export const AGENT_DEFINITIONS: readonly AgentDefinition[] = [
     systems: [["ordrestyring"]],
     runnable: false,
     pausable: true,
-    pauseNote: "Når agenten er pauset, oprettes accepterede tilbud ikke som sager i ERP-systemet. Sagen oprettes stadig i NAVAI.",
+    pauseNote: "Når agenten er pauset, oprettes accepterede tilbud ikke som sager i ERP-systemet. Sagen oprettes stadig i ABSALO.",
     approvalThreshold: false,
     syncInterval: false,
   },
@@ -206,7 +206,7 @@ export const AGENT_DEFINITIONS: readonly AgentDefinition[] = [
     slug: "sync",
     name: "Datasynkronisering",
     tone: "lost",
-    description: "Holder data i sync mellem jeres systemer (ERP, regnskab, mail) og NAVAI. Kører automatisk og kan trigges manuelt.",
+    description: "Holder data i sync mellem jeres systemer (ERP, regnskab, mail) og ABSALO. Kører automatisk og kan trigges manuelt.",
     activeOn: [{ label: "Integrationer", href: "#integrations" }],
     tasks: {
       day1: [
@@ -215,7 +215,7 @@ export const AGENT_DEFINITIONS: readonly AgentDefinition[] = [
         "Holde kontaktoplysninger opdateret på tværs af systemer",
       ],
       additions: ["Advare når en synkronisering fejler eller data er inkonsistent"],
-      later: ["To-vejs sync: ændringer i NAVAI skrives tilbage til ERP"],
+      later: ["To-vejs sync: ændringer i ABSALO skrives tilbage til ERP"],
     },
     actionTypes: [],
     // Kontakter, fakturaer og produkter fra regnskabssystemerne (jobs/sync-all.ts).

@@ -226,7 +226,7 @@ function jobActivity(job: SyncJob, scanSummary: string | null): ActivityEntry {
     title: `Synkroniserede ${entity} fra ${system}`,
     short: `Synkroniserede ${entity} fra ${system}`,
     input: `${capital(entity)} i ${system}`,
-    output: job.status === "completed" ? `${job.recordsSynced} ${entity} opdateret i NAVAI` : job.status === "failed" ? "Synkroniseringen fejlede" : "Kører…",
+    output: job.status === "completed" ? `${job.recordsSynced} ${entity} opdateret i ABSALO` : job.status === "failed" ? "Synkroniseringen fejlede" : "Kører…",
     why: job.status === "failed" ? job.error : null,
     state: jobState(job),
     href: null,

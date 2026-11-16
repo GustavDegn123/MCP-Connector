@@ -1,8 +1,8 @@
-# G&A
+# Absalo
 
 AI-platform for håndværkere og byggefirmaer — fra tilbud til faktura.
 
-G&A er en multi-tenant webplatform og MCP-server. Brugerne forbinder deres egne systemer (mail, kalender, filer, regnskab), og en AI-assistent hjælper med tilbudsgivning, sagsstyring, tidsregistrering, materialebestilling og fakturering. Den samme værktøjskatalog bruges både af den indbyggede chat og af MCP-klienter som Claude.ai og Claude Desktop.
+Absalo (absalo.dk, appen på app.absalo.dk) er en multi-tenant webplatform og MCP-server. Brugerne forbinder deres egne systemer (mail, kalender, filer, regnskab), og en AI-assistent hjælper med tilbudsgivning, sagsstyring, tidsregistrering, materialebestilling og fakturering. Den samme værktøjskatalog bruges både af den indbyggede chat og af MCP-klienter som Claude.ai og Claude Desktop.
 
 ## Funktioner
 

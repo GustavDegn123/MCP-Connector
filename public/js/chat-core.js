@@ -448,7 +448,7 @@ async function updateChatContext() {
   const subtitle = $("chat-subtitle");
   const open = $("open-project");
   const reset = () => {
-    avatar.textContent = "N";
+    avatar.textContent = "A";
     avatar.classList.remove("project");
     subtitle.hidden = true;
     open.hidden = true;

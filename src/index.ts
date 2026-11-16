@@ -66,7 +66,7 @@ app.use(
     oauthMetadata,
     resourceServerUrl: MCP_URL,
     scopesSupported: oauthMetadata.scopes_supported,
-    resourceName: "NAVAI",
+    resourceName: "ABSALO",
   }),
 );
 app.use(oauthRouter);
@@ -104,7 +104,7 @@ app.use(mcpRouter);
 const SYNC_ENABLED = process.env.NODE_ENV === "production" || process.env.ENABLE_SYNC === "true";
 
 app.listen(PORT, "0.0.0.0", () => {
-  console.log(`ga-consulting-mcp lytter på port ${PORT}`);
+  console.log(`absalo lytter på port ${PORT}`);
   if (SYNC_ENABLED) startSyncScheduler();
   else console.log(`${new Date().toISOString()} [Sync] Scheduler disabled (not production)`);
 });

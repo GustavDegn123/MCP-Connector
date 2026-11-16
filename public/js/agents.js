@@ -89,7 +89,7 @@ function initAgents(section) {
     ["manual", "Manuelt"],
   ];
   const ACTIVITY_STEP = 20;
-  const INTEREST_KEY = "navai:agent-interest";
+  const INTEREST_KEY = "absalo:agent-interest";
 
   const money = new Intl.NumberFormat("da-DK", { maximumFractionDigits: 0 });
   const clock = new Intl.DateTimeFormat("da-DK", { hour: "2-digit", minute: "2-digit" });
