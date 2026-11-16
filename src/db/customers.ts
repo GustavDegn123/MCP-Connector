@@ -64,6 +64,12 @@ export async function createCustomer(orgId: string, input: CustomerInput): Promi
   return toCustomer(data);
 }
 
+// Kun til oprydning efter en fejlet oprettelse (connectors/quotes/create-deal.ts), før kunden har nogen sager.
+export async function deleteCustomer(orgId: string, customerId: string): Promise<void> {
+  const { error } = await constructionDb().from("customers").delete().eq("org_id", orgId).eq("id", customerId);
+  if (error) throw new Error(`Kunne ikke slette kunde: ${error.message}`);
+}
+
 // Alfabetisk; search matcher delvist på navn eller kontaktperson.
 export async function getCustomers(orgId: string, filter: { search?: string } = {}): Promise<Customer[]> {
   let query = constructionDb().from("customers").select(COLUMNS).eq("org_id", orgId);

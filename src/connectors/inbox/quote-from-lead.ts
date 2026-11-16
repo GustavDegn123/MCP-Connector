@@ -1,15 +1,16 @@
 import * as z from "zod/v4";
-import { createCustomer, type Customer, type CustomerInput, getCustomers, updateCustomer } from "../../db/customers.js";
+import { type Customer, type CustomerInput, getCustomers } from "../../db/customers.js";
 import { getInboxItem, type InboxItem, leadSchema, markProcessed, type ParsedLead } from "../../db/inbox.js";
-import { createProject, type ProjectInput, setProjectBbrData } from "../../db/projects.js";
-import { calculateEstimate, type Estimate } from "../../db/project-estimates.js";
-import { warnOnFailure } from "../../lib/log.js";
-import { type BbrResult, lookupBbr } from "../bbr/api.js";
-import { createQuoteItems, type QuoteItemInput } from "../../db/quote-items.js";
-import { createQuote, deleteQuote } from "../../db/quotes.js";
+import type { ProjectInput } from "../../db/projects.js";
+import type { QuoteItemInput } from "../../db/quote-items.js";
 import { DEFAULT_TIME_ZONE } from "../../lib/format.js";
+import { createDeal, findExistingCustomer, missingCustomerFields } from "../quotes/create-deal.js";
+
+export { findExistingCustomer, normalizeCustomerName } from "../quotes/create-deal.js";
 
 // Sag og tilbud fra en kundehenvendelse, som indbakke-agenten har fundet (inbox_items med classification "lead").
+// Selve oprettelsen (kunde, sag, tilbud, linjer, berigelse og oprydning) er createDeal (connectors/quotes/create-deal.ts);
+// her laves planen ud fra henvendelsen, og henvendelsen markeres bagefter som behandlet.
 // Kunden genbruges, hvis den allerede findes i organisationen; ellers oprettes den. Tilbuddet er et udkast med én samlet linje,
 // som får en fast pris (price_override) eller ingen pris endnu. Henvendelsen markeres som behandlet og kobles til sag og tilbud.
 // Alle opslag og oprettelser sker i brugerens organisation.
@@ -43,30 +44,6 @@ export class LeadError extends Error {
 const clean = (value: string | null | undefined) => value?.trim() || null;
 const capitalize = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
 
-// Firmaendelser og tegnsætning tæller ikke med, så "Hansen Ejendomme ApS" og "hansen ejendomme" er samme kunde.
-export function normalizeCustomerName(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/[.,&/()'"-]/g, " ")
-    .split(/\s+/)
-    .filter((word) => word && !["aps", "a", "s", "as", "i", "is", "ivs", "k", "ks"].includes(word))
-    .join(" ");
-}
-
-// Match på email først. På navn kun ved samme normaliserede navn, og ikke hvis kunden har en anden email end henvendelsen:
-// tilbuddet sendes til kundens email, så et forkert match ville sende det til en anden.
-export function findExistingCustomer(customers: Customer[], name: string | null, email: string | null): { customer: Customer; matchedOn: "email" | "navn" } | null {
-  const wantedEmail = email?.toLowerCase();
-  if (wantedEmail) {
-    const byEmail = customers.find((c) => c.email?.trim().toLowerCase() === wantedEmail);
-    if (byEmail) return { customer: byEmail, matchedOn: "email" };
-  }
-  const wantedName = name ? normalizeCustomerName(name) : "";
-  if (!wantedName) return null;
-  const byName = customers.filter((c) => normalizeCustomerName(c.name) === wantedName && (!c.email || !wantedEmail));
-  return byName.length === 1 ? { customer: byName[0]!, matchedOn: "navn" } : null;
-}
-
 // parsed_data kan mangle (parsingen fejlede) eller være skrevet af en ældre version; ugyldige felter bliver null.
 function leadData(item: InboxItem): ParsedLead {
   const parsed = leadSchema.safeParse(item.parsedData ?? {});
@@ -98,12 +75,7 @@ export async function planQuoteFromLead(orgId: string, input: CreateQuoteFromLea
 
   const match = findExistingCustomer(await getCustomers(orgId), name, email);
   // En eksisterende kunde beholder sine oplysninger; kun tomme felter udfyldes fra henvendelsen.
-  const fill: Partial<CustomerInput> = {};
-  if (match) {
-    for (const key of ["contactPerson", "email", "phone", "address"] as const) {
-      if (!match.customer[key] && fields[key]) fill[key] = fields[key];
-    }
-  }
+  const fill = match ? missingCustomerFields(match.customer, fields) : {};
 
   const type = clean(lead.project_type);
   const address = clean(lead.address);
@@ -157,59 +129,33 @@ export function leadPlanDetails(plan: LeadPlan) {
   };
 }
 
-// Berigelse efter oprettelsen: BBR-data for adressen (gemmes på sagen) og et prisestimat ud fra prisregler og historik.
-// Begge er valgfri kontekst: fejler de, logges det, og tilbuddet er oprettet alligevel (feltet er så null eller found: false).
-async function enrichLead(orgId: string, projectId: string, project: ProjectInput): Promise<{ bbr: BbrResult | null; estimate: Estimate | null }> {
-  const [bbr, estimate] = await Promise.all([
-    project.address ? warnOnFailure(lookupBbr(project.address), "BBR-opslag til henvendelse fejlede", null) : Promise.resolve(null),
-    project.type && project.squareMeters
-      ? warnOnFailure(calculateEstimate(orgId, { projectType: project.type, areaM2: project.squareMeters }), "Prisestimat til henvendelse fejlede", null)
-      : Promise.resolve(null),
-  ]);
-  if (bbr?.found) {
-    await warnOnFailure(
-      setProjectBbrData(orgId, projectId, { ...bbr.building, formatted_address: bbr.formatted_address, coordinates: bbr.coordinates, fetched_at: new Date().toISOString() }),
-      "BBR-data kunne ikke gemmes på sagen",
-      undefined,
-    );
-  }
-  return { bbr, estimate };
-}
-
 // Opretter (eller genbruger) kunden, sagen og tilbuddet og markerer henvendelsen som behandlet. lines erstatter planens ene
 // samlede linje (indbakke-agenten fordeler prisen på flere poster, jobs/process-lead.ts); kun kode kan angive dem, ikke AI'en.
 export async function createQuoteFromLead(orgId: string, input: CreateQuoteFromLeadInput, lines?: QuoteItemInput[]) {
   const plan = await planQuoteFromLead(orgId, input);
-  let customer: Customer;
-  if ("existing" in plan.customer) {
-    const { existing, fill } = plan.customer;
-    customer = Object.keys(fill).length ? ((await updateCustomer(orgId, existing.id, fill)) ?? existing) : existing;
-  } else {
-    customer = await createCustomer(orgId, plan.customer.new);
-  }
-  const project = await createProject(orgId, { ...plan.project, customerId: customer.id }, "inbox");
-  const quote = await createQuote(orgId, { projectId: project.id, notes: plan.quoteNotes });
   const quoteLines = lines?.length ? lines : [plan.line];
-  let lineId: string;
-  try {
-    lineId = (await createQuoteItems(orgId, quote.id, quoteLines))[0]!.id;
-  } catch (err) {
-    await deleteQuote(orgId, quote.id).catch((cleanupErr) => console.error("Kunne ikke rydde op efter fejlet tilbud:", cleanupErr));
-    throw err;
-  }
-  await markProcessed(orgId, plan.item.id, project.id, quote.id);
-  const enrichment = await enrichLead(orgId, project.id, plan.project);
+  const deal = await createDeal(orgId, {
+    customer: "existing" in plan.customer ? { existing: plan.customer.existing, fill: plan.customer.fill } : { new: plan.customer.new },
+    project: plan.project,
+    lines: quoteLines,
+    quoteNotes: plan.quoteNotes,
+    source: "inbox",
+  });
+  await markProcessed(orgId, plan.item.id, deal.project.id, deal.quote.id);
+  const { customer, project, bbr, estimate } = deal;
+  const enrichment = { bbr, estimate };
+  const lineId = deal.items[0]!.id;
 
   const amount = quoteLines.reduce((sum, line) => sum + (line.fixedPrice ?? 0), 0) || null;
   return {
     created: true,
     projectId: project.id,
-    quoteId: quote.id,
+    quoteId: deal.quote.id,
     quoteItemId: lineId,
     customer: {
       id: customer.id,
       name: customer.name,
-      existing: "existing" in plan.customer,
+      existing: deal.customerExisting,
       contactPerson: customer.contactPerson,
       email: customer.email,
       phone: customer.phone,

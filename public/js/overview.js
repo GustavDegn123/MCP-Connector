@@ -760,7 +760,7 @@ function initOverview(section) {
     }
 
     const create = button("Nyt tilbud", "button small", "plus");
-    create.addEventListener("click", () => askInChat("Lav et nyt tilbud til "));
+    create.addEventListener("click", () => NewQuote.open());
 
     const spacer = el("span", "overview-spacer");
     bar.append(search, due, spacer, views, create);
@@ -784,7 +784,7 @@ function initOverview(section) {
     nodes.push(quoteKpis(quotes));
     const box = sectionBox("Tilbuds-pipeline", "overview-pipeline");
     if (!quotes.total) {
-      const empty = emptyState({ icon: "file-text", title: "Ingen tilbud endnu", text: "Når tilbudsagenten opretter tilbud, vises de her.", action: { label: "Nyt tilbud", icon: "plus", onClick: () => askInChat("Lav et nyt tilbud til ") } });
+      const empty = emptyState({ icon: "file-text", title: "Ingen tilbud endnu", text: "Opret et tilbud her, eller lad tilbudsagenten oprette dem fra indbakken.", action: { label: "Nyt tilbud", icon: "plus", onClick: () => NewQuote.open() } });
       box.append(empty);
     } else {
       pipelineSlot = el("div", "overview-pipeline-slot");

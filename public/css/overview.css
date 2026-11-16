@@ -161,3 +161,51 @@
   .overview-bar-value { display: none; }
   .overview-select-button { max-width: calc(100vw - 48px); }
 }
+
+/* ---------- Nyt tilbud (new-quote.js): dialogen bygger på .modal fra chat.css ---------- */
+.new-quote-dialog { width: min(calc(100% - 32px), 540px); max-height: 90vh; overflow-y: auto; }
+.new-quote-form { display: grid; gap: 4px; }
+.new-quote-section { display: grid; gap: 10px; min-width: 0; margin: 8px 0 0; padding: 0; border: 0; }
+.new-quote-section legend { margin-bottom: 8px; padding: 0; color: var(--muted); font-size: 12px; font-weight: 500; letter-spacing: 0.02em; text-transform: uppercase; }
+.new-quote-section + .new-quote-section { padding-top: 14px; border-top: 0.5px solid var(--hairline); }
+.new-quote-choice { justify-self: start; }
+.new-quote-existing, .new-quote-new { display: grid; gap: 10px; }
+.new-quote-existing[hidden], .new-quote-new[hidden], .new-quote-results[hidden], .new-quote-selected[hidden], .new-quote-dialog input[hidden] { display: none; }
+.modal .new-quote-field { margin-bottom: 0; }
+.modal select, .modal textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-weight: 400;
+}
+.modal textarea { resize: vertical; min-height: 72px; }
+.modal .new-quote-existing input { margin-top: 0; }
+.new-quote-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.modal .new-quote-hint { display: block; margin: 0; color: var(--faint); font-size: 12px; font-weight: 400; line-height: 1.45; }
+.new-quote-results { display: grid; max-height: 200px; overflow-y: auto; border: 0.5px solid var(--hairline); border-radius: 8px; }
+.new-quote-results:empty { display: none; }
+.new-quote-results > .new-quote-hint { padding: 10px 12px; }
+.new-quote-result { display: grid; gap: 2px; width: 100%; padding: 9px 12px; border: 0; border-radius: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.new-quote-result + .new-quote-result { border-top: 0.5px solid var(--hairline); }
+.new-quote-result strong { font-size: 13px; font-weight: 500; }
+.new-quote-result span, .new-quote-selected-text span { overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.new-quote-result:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.new-quote-selected { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 8px; background: var(--accent-soft); }
+.new-quote-selected-text { display: grid; gap: 2px; min-width: 0; }
+.new-quote-selected-text strong { font-size: 13px; font-weight: 500; }
+.new-quote-form .actions .button { display: inline-flex; align-items: center; gap: 6px; }
+.new-quote-form .actions svg { width: 15px; height: 15px; }
+
+@media (hover: hover) {
+  .new-quote-result:hover { background: var(--bg); }
+}
+@media (max-width: 520px) {
+  .new-quote-row { grid-template-columns: 1fr; }
+}

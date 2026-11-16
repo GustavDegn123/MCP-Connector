@@ -159,6 +159,12 @@ export async function updateProject(orgId: string, projectId: string, update: Pr
   return data ? toProject(data) : null;
 }
 
+// Kun til oprydning efter en fejlet oprettelse (connectors/quotes/create-deal.ts): sagens tilbud og linjer slettes med (cascade).
+export async function deleteProject(orgId: string, projectId: string): Promise<void> {
+  const { error } = await constructionDb().from("projects").delete().eq("org_id", orgId).eq("id", projectId);
+  if (error) throw new Error(`Kunne ikke slette sag: ${error.message}`);
+}
+
 // --- Kobling til et eksternt sagssystem (projects.external_ref, jsonb, migration 024) ---
 
 // Sagen i Ordrestyring eller Minuba, som sagen er oprettet i (jobs/sync-external.ts). Kolonnen læses og skrives for sig, så en

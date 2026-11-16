@@ -905,7 +905,24 @@ function initProjectDetail(scroll) {
     edit.title = "Åbner chatten, hvor du kan beskrive ændringen";
     edit.append(icon("pencil"), "Rediger");
     edit.addEventListener("click", () => ChatApp.draftInChat(`Ret projektet "${project.title}", projekt-id ${project.id}: `));
-    actions.append(chat, edit);
+    // Ny tilbudsversion på sagen (fx et tillægstilbud); åbner tilbudssiden. Kræver en kunde på sagen.
+    const newQuote = el("button", "button secondary");
+    newQuote.type = "button";
+    newQuote.append(icon("file-plus"), "Nyt tilbud");
+    if (!project.customer) {
+      newQuote.disabled = true;
+      newQuote.title = "Sagen har ingen kunde. Tilknyt en kunde, før der laves et tilbud.";
+    }
+    newQuote.addEventListener("click", async () => {
+      newQuote.disabled = true;
+      try {
+        await NewQuote.forProject(project.id);
+      } catch (err) {
+        newQuote.disabled = false;
+        window.alert(err.message);
+      }
+    });
+    actions.append(chat, newQuote, edit);
     head.append(titles, actions);
 
     // Fanerne som på Godkendelser (approvals.css); hver fane er et link, så adressen og browserens frem/tilbage følger med.
