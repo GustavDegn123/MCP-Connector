@@ -362,10 +362,10 @@ export async function inviteUser(admin: User, orgId: string, body: unknown, res:
   if (existing && !existing.active) return void res.status(409).json({ error: "Brugeren findes, men er deaktiveret." });
   const user = existing ?? await createUser(parsed.data.email, parsed.data.displayName || null, parsed.data.role, admin.id, orgId);
   const link = await createMagicLink(user.email, "invite");
-  // Fallback hvis emailen ikke når frem: linket står i serverloggen og returneres til admin.
-  console.log(`Invite link til ${user.email}: ${link}`);
+  // Linket logges aldrig (det giver login); når emailen ikke når frem, returneres det kun til admin.
   const organization = await getOrganization(orgId);
   const { sent, error } = await sendMagicLinkEmail(user.email, link, "invite", organization?.name);
+  console.log(sent ? `Invite sent to ${user.email}` : `Invite created for ${user.email} (email ikke sendt; linket er returneret til admin)`);
   res.json({ link, emailSent: sent, emailError: error, existing: Boolean(existing), user: publicUser(user) });
 }
 

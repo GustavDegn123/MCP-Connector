@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express, { type NextFunction, type Request, type Response } from "express";
 import cookieParser from "cookie-parser";
+import helmet from "helmet";
 import { createMcpExpressApp, mcpAuthMetadataRouter } from "@modelcontextprotocol/express";
 import { accountRouter } from "./api/account.js";
 import { adminRouter } from "./api/admin.js";
@@ -47,6 +48,22 @@ const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..",
 const app = createMcpExpressApp({ host: "0.0.0.0", jsonLimit: "1mb" });
 // Fly.io's proxy står foran appen; uden dette er req.ip proxyens IP, og alle brugere ville dele én rate limit.
 app.set("trust proxy", 1);
+// Security headers. CSP kører i report-only, indtil overtrædelserne (inline-scripts, Chart.js fra CDN, eksterne logoer) er ryddet op.
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      reportOnly: true,
+      directives: {
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "https://fonts.googleapis.com"],
+        fontSrc: ["'self'", "https://fonts.gstatic.com"],
+        frameAncestors: ["'none'"],
+        // Ignoreres af browsere i report-only og ville give en advarsel i konsollen.
+        upgradeInsecureRequests: null,
+      },
+    },
+  }),
+);
 app.use(cookieParser());
 app.use(refreshSession);
 applyRateLimits(app);
@@ -103,7 +120,7 @@ app.use(mcpRouter);
 // Global fejlhåndtering, efter alle routes: fejlen logges, men brugeren ser kun en generisk besked
 // (aldrig stack trace, filstier eller Supabase-fejl). Er svaret allerede startet, lukker Express forbindelsen.
 app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
-  console.error(`${new Date().toISOString()} [Error] ${req.method} ${req.originalUrl}`, err);
+  console.error(`${new Date().toISOString()} [Error] ${req.method} ${req.path}`, err);
   if (res.headersSent) return next(err);
   res.status(500).json({ error: "Der skete en uventet fejl." });
 });

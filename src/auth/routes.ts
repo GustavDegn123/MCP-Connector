@@ -8,6 +8,7 @@ import { createMsalClient, SCOPES, toTokenSet } from "../connectors/microsoft/au
 import { verifyMagicLink } from "./magic-link.js";
 import { upsertTokens } from "../db/supabase.js";
 import { requireEnv, SERVER_URL } from "../lib/env.js";
+import { errorMessage } from "../lib/log.js";
 import { clearSessionCookie, getSessionUser, setSessionCookie } from "./session.js";
 import { exchangeSlackCode, getSlackAuthUrl, saveSlackToken, SLACK_CALLBACK_PATH, verifySlackState } from "../connectors/slack/auth.js";
 import { exchangeGoogleCode, getGoogleAuthUrl, saveGoogleTokens, verifyGoogleState } from "../connectors/google/auth.js";
@@ -293,7 +294,7 @@ authRouter.get("/callback", async (req, res, next) => {
       });
       tokens = toTokenSet(msal, result);
     } catch (err) {
-      console.error("Microsoft code exchange fejlede:", err);
+      console.error(`Microsoft code exchange fejlede: ${errorMessage(err)}`);
       res.redirect(connectDone(req, pending.pending, "outlook", "error"));
       return;
     }
@@ -358,7 +359,7 @@ authRouter.get("/slack/callback", async (req, res, next) => {
       slack = await exchangeSlackCode(code, `${SERVER_URL}${SLACK_CALLBACK_PATH}`);
     } catch (err) {
       // Fx en udløbet eller genbrugt code: brugeren sendes tilbage til chatten frem for en fejlside.
-      console.error("Slack code exchange fejlede:", err);
+      console.error(`Slack code exchange fejlede: ${errorMessage(err)}`);
       res.redirect(connectDone(req, pending.pending, "slack", "error"));
       return;
     }
@@ -420,7 +421,7 @@ authRouter.get("/google/callback", async (req, res, next) => {
     try {
       tokens = await exchangeGoogleCode(code);
     } catch (err) {
-      console.error("Google code exchange fejlede:", err);
+      console.error(`Google code exchange fejlede: ${errorMessage(err)}`);
       res.redirect(connectDone(req, pending.pending, "google", "error"));
       return;
     }
