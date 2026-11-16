@@ -1,5 +1,5 @@
 import { createClient as createSupabaseClient, type SupabaseClient } from "@supabase/supabase-js";
-import { encryptSecret, readStoredToken } from "../lib/encryption.js";
+import { encryptSecret, readStoredToken, sha256Hex } from "../lib/encryption.js";
 import { requireEnv } from "../lib/env.js";
 import { logWarning } from "../lib/log.js";
 
@@ -294,10 +294,18 @@ export async function deleteOAuthPending(tokenHash: string): Promise<OAuthPendin
 }
 
 // --- Vores egne tokens (mcp_tokens) ---
+// Kolonnen token gemmer SHA-256-hashen af tokenet (de skal kun sammenlignes), så et læk af tabellen ikke giver adgang.
+// Rækker fra før hashingen har tokenet i klartekst (en UUID); de findes stadig, indtil scripts/re-encrypt-config.ts har
+// hashet dem. Kalderne ser altid det rå token: McpToken.token er det token, der blev slået op.
+
+// Klartekst-opslaget gælder kun det gamle tokenformat (UUID). Ellers kunne en lækket hash selv bruges som token, fordi
+// den står ordret i kolonnen; en hash (64 hex-tegn) er aldrig en UUID.
+const LEGACY_MCP_TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const mcpTokenKeys = (token: string) => (LEGACY_MCP_TOKEN.test(token) ? [sha256Hex(token), token] : [sha256Hex(token)]);
 
 export async function createMcpToken(token: McpToken): Promise<void> {
   const { error } = await supabase().from("mcp_tokens").insert({
-    token: token.token,
+    token: sha256Hex(token.token),
     client_id: token.clientId,
     user_id: token.userId,
     scopes: token.scopes,
@@ -310,15 +318,16 @@ export async function createMcpToken(token: McpToken): Promise<void> {
 export async function getMcpToken(token: string): Promise<McpToken | null> {
   const { data, error } = await supabase()
     .from("mcp_tokens")
-    .select("token, client_id, user_id, scopes, expires_at")
-    .eq("token", token)
+    .select("client_id, user_id, scopes, expires_at")
+    .in("token", mcpTokenKeys(token))
+    .limit(1)
     .maybeSingle();
 
   if (error) throw new Error(`Kunne ikke hente MCP-token: ${error.message}`);
   if (!data) return null;
 
   return {
-    token: data.token,
+    token,
     clientId: data.client_id,
     userId: data.user_id,
     scopes: data.scopes ?? [],
@@ -331,7 +340,7 @@ export async function deleteMcpToken(token: string): Promise<boolean> {
   const { data, error } = await supabase()
     .from("mcp_tokens")
     .delete()
-    .eq("token", token)
+    .in("token", mcpTokenKeys(token))
     .select("token");
 
   if (error) throw new Error(`Kunne ikke slette MCP-token: ${error.message}`);

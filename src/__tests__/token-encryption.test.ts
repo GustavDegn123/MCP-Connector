@@ -11,11 +11,11 @@ vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({ from: (table: string) => fake.db.client().from(table), schema: (name: string) => fake.db.client(name) }),
 }));
 
-const { getTokens, upsertTokens, getLatestSlackToken, upsertSlackToken } = await import("../db/supabase.js");
+const { getTokens, upsertTokens, getLatestSlackToken, upsertSlackToken, createMcpToken, getMcpToken, deleteMcpToken } = await import("../db/supabase.js");
 const { getGoogleTokens, saveGoogleTokens, refreshGoogleTokenIfNeeded } = await import("../connectors/google/auth.js");
 const { refreshTokenIfNeeded } = await import("../connectors/microsoft/auth.js");
 const { getSlackToken } = await import("../connectors/slack/auth.js");
-const { encryptSecret, isEncryptedSecret } = await import("../lib/encryption.js");
+const { encryptSecret, isEncryptedSecret, isSha256Hex, sha256Hex } = await import("../lib/encryption.js");
 
 const USER = "anna@firma.dk";
 const IN_ONE_HOUR = new Date(Date.now() + 3600 * 1000);
@@ -115,5 +115,41 @@ describe("isEncryptedSecret", () => {
     for (const token of ["EwBwA8l6BAAU…", "eyJ0eXAiOiJKV1QiLCJhbGciOi.x.y", "ya29.a0Af", "1//0gabc", "xoxp-123-456", "v1:abc"]) {
       expect(isEncryptedSecret(token)).toBe(false);
     }
+  });
+});
+
+describe("MCP-tokens (mcp_tokens)", () => {
+  const TOKEN = "6f1c2b9e-3a4d-4e5f-8a7b-9c0d1e2f3a4b";
+  const record = (token: string, scopes = ["mcp"]) => ({ token, clientId: "claude", userId: USER, scopes, expiresAt: IN_ONE_HOUR });
+
+  it("gemmes som SHA-256-hash, aldrig i klartekst, og findes med det rå token", async () => {
+    await createMcpToken(record(TOKEN));
+    const [row] = fake.db.rows("mcp_tokens");
+    expect(row!.token).toBe(sha256Hex(TOKEN));
+    expect(JSON.stringify(row)).not.toContain(TOKEN);
+    // Kalderne (verify.ts, oauth.ts) ser stadig det rå token.
+    expect(await getMcpToken(TOKEN)).toMatchObject({ token: TOKEN, clientId: "claude", userId: USER, scopes: ["mcp"] });
+    // Hashen selv er ikke et gyldigt token.
+    expect(await getMcpToken(sha256Hex(TOKEN))).toBeNull();
+    expect(await getMcpToken("ukendt")).toBeNull();
+  });
+
+  it("sletter et hashet token én gang (rotation af refresh tokens)", async () => {
+    await createMcpToken(record(TOKEN, ["refresh"]));
+    expect(await deleteMcpToken(TOKEN)).toBe(true);
+    expect(await deleteMcpToken(TOKEN)).toBe(false);
+    expect(fake.db.rows("mcp_tokens")).toHaveLength(0);
+  });
+
+  it("tokens fra før hashingen (klartekst) virker stadig, indtil migreringen har hashet dem", async () => {
+    fake.db.seed("mcp_tokens", [{ token: TOKEN, client_id: "claude", user_id: USER, scopes: ["mcp"], expires_at: IN_ONE_HOUR.toISOString() }]);
+    expect(await getMcpToken(TOKEN)).toMatchObject({ token: TOKEN, userId: USER });
+    expect(await deleteMcpToken(TOKEN)).toBe(true);
+    expect(fake.db.rows("mcp_tokens")).toHaveLength(0);
+  });
+
+  it("isSha256Hex skelner hashes fra de rå tokens (UUID'er)", () => {
+    expect(isSha256Hex(sha256Hex(TOKEN))).toBe(true);
+    expect(isSha256Hex(TOKEN)).toBe(false);
   });
 });

@@ -10,11 +10,13 @@
 // Værdier, der allerede kan dekrypteres med den nye nøgle, springes over, så scriptet kan køres flere gange.
 //
 // OAuth-tokens (oauth_tokens, google_tokens, slack_tokens) fra før de blev krypteret ligger i klartekst; de krypteres med
-// den nye nøgle. Kun det kan gøres uden en gammel nøgle:
+// den nye nøgle. MCP-tokens (mcp_tokens) fra før hashingen ligger også i klartekst; de erstattes af deres SHA-256-hash
+// (ingen nøgle; serveren slår op på både hash og klartekst, så kørslen kan ske mens den kører). Kun det kan gøres uden
+// en gammel nøgle:
 //   SQL_ENCRYPTION_KEY=<nøgle> npx tsx scripts/re-encrypt-config.ts --tokens-only [--write]
 // SQL_ENCRYPTION_KEY sat i shellen vinder over .env (process.loadEnvFile overskriver ikke eksisterende variabler).
 
-import { decryptSecret, encryptSecret, isEncryptedSecret } from "../src/lib/encryption.js";
+import { decryptSecret, encryptSecret, isEncryptedSecret, isSha256Hex, sha256Hex } from "../src/lib/encryption.js";
 import { requireEnv } from "../src/lib/env.js";
 import { supabase } from "../src/db/supabase.js";
 
@@ -37,8 +39,8 @@ if (oldKey && oldKey === newKey) {
   process.exit(1);
 }
 
-type Outcome = "ok" | "reencrypted" | "encrypted" | "failed";
-const counts: Record<Outcome, number> = { ok: 0, reencrypted: 0, encrypted: 0, failed: 0 };
+type Outcome = "ok" | "reencrypted" | "encrypted" | "hashed" | "failed";
+const counts: Record<Outcome, number> = { ok: 0, reencrypted: 0, encrypted: 0, hashed: 0, failed: 0 };
 
 function canDecrypt(value: string, key: string): boolean {
   try {
@@ -103,6 +105,25 @@ async function encryptTokenTable(table: string, keyColumns: string[]): Promise<v
   }
 }
 
+// MCP-tokens: klartekst-tokens erstattes af deres SHA-256-hash. Selve tokenet logges ikke, kun klient og bruger.
+// Opdateringen matcher på klartekst-værdien, så et token, serveren har slettet i mellemtiden (rotation), bare springes over.
+async function hashMcpTokens(): Promise<void> {
+  console.log("mcp_tokens");
+  for (const row of await rows("mcp_tokens", "token, client_id, user_id, expires_at")) {
+    if (typeof row.token !== "string" || !row.token) continue;
+    if (isSha256Hex(row.token)) {
+      counts.ok++;
+      continue;
+    }
+    counts.hashed++;
+    const expired = Date.parse(row.expires_at) <= Date.now();
+    if (!expired) console.log(`  #️⃣ ${row.user_id} (${row.client_id}): aktivt token hashes`);
+    if (!write) continue;
+    const { error } = await supabase().from("mcp_tokens").update({ token: sha256Hex(row.token) }).eq("token", row.token);
+    if (error) throw new Error(`Kunne ikke hashe MCP-token for ${row.user_id}: ${error.message}`);
+  }
+}
+
 async function update(table: string, idColumn: string, id: string, values: Record<string, unknown>): Promise<void> {
   if (!write) return;
   const { error } = await supabase().from(table).update(values).eq(idColumn, id);
@@ -125,6 +146,7 @@ async function main(): Promise<void> {
   await encryptTokenTable("oauth_tokens", ["user_id", "provider"]);
   await encryptTokenTable("google_tokens", ["user_id"]);
   await encryptTokenTable("slack_tokens", ["user_id", "team_id"]);
+  await hashMcpTokens();
   if (tokensOnly) return summary();
 
   console.log("organizations.ai_config.apiKey");
@@ -165,7 +187,7 @@ async function main(): Promise<void> {
 function summary(): void {
   const verb = write ? "" : "Ville blive ";
   console.log(
-    `\nAllerede OK: ${counts.ok} · ${verb}${write ? "Re-krypteret" : "re-krypteret"}: ${counts.reencrypted} · ${verb}${write ? "Krypteret" : "krypteret"} (klartekst): ${counts.encrypted} · Kunne ikke dekrypteres: ${counts.failed}`,
+    `\nAllerede OK: ${counts.ok} · ${verb}${write ? "Re-krypteret" : "re-krypteret"}: ${counts.reencrypted} · ${verb}${write ? "Krypteret" : "krypteret"} (klartekst): ${counts.encrypted} · ${verb}${write ? "Hashet" : "hashet"} (MCP): ${counts.hashed} · Kunne ikke dekrypteres: ${counts.failed}`,
   );
   if (counts.failed) process.exitCode = 1;
 }

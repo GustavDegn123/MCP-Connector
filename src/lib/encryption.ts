@@ -21,6 +21,16 @@ export function decryptSecret(stored: string, secret?: string): string {
   return Buffer.concat([decipher.update(Buffer.from(data, "base64url")), decipher.final()]).toString("utf8");
 }
 
+// --- Tokens, der kun skal sammenlignes (MCP-tokens): gemmes som SHA-256-hash, aldrig i klartekst ---
+
+export function sha256Hex(value: string): string {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+export function isSha256Hex(value: string): boolean {
+  return /^[0-9a-f]{64}$/.test(value);
+}
+
 // --- OAuth-tokens (Microsoft, Google, Slack) ---
 // Tokens fra før krypteringen ligger i klartekst. De genkendes på formatet (ingen af udbydernes tokens begynder med "v1:"),
 // bruges som de er og krypteres ved næste skrivning (se db/supabase.ts og connectors/google/auth.ts).
