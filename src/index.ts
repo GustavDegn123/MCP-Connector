@@ -1,7 +1,7 @@
 import "./lib/env.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import express from "express";
+import express, { type NextFunction, type Request, type Response } from "express";
 import cookieParser from "cookie-parser";
 import { createMcpExpressApp, mcpAuthMetadataRouter } from "@modelcontextprotocol/express";
 import { accountRouter } from "./api/account.js";
@@ -99,6 +99,24 @@ app.use(intelligenceRouter);
 app.use(profilePageRouter);
 app.use(settingsPageRouter);
 app.use(mcpRouter);
+
+// Global fejlhåndtering, efter alle routes: fejlen logges, men brugeren ser kun en generisk besked
+// (aldrig stack trace, filstier eller Supabase-fejl). Er svaret allerede startet, lukker Express forbindelsen.
+app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
+  console.error(`${new Date().toISOString()} [Error] ${req.method} ${req.originalUrl}`, err);
+  if (res.headersSent) return next(err);
+  res.status(500).json({ error: "Der skete en uventet fejl." });
+});
+
+// Ukendt tilstand efter en uhåndteret fejl: log og afslut, så Fly.io genstarter maskinen.
+process.on("unhandledRejection", (reason) => {
+  console.error(`${new Date().toISOString()} [Fatal] Unhandled rejection:`, reason);
+  process.exit(1);
+});
+process.on("uncaughtException", (err) => {
+  console.error(`${new Date().toISOString()} [Fatal] Uncaught exception:`, err);
+  process.exit(1);
+});
 
 // Automatisk sync af eksterne systemer (jobs/scheduler.ts); kun i produktion, eller lokalt med ENABLE_SYNC=true.
 const SYNC_ENABLED = process.env.NODE_ENV === "production" || process.env.ENABLE_SYNC === "true";
