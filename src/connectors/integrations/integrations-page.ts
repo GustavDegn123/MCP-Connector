@@ -147,6 +147,14 @@ async function integrationView(orgId: string, def: ConnectorDefinition, statuses
   };
 }
 
+// Kun integrationer, organisationen har slået til (enabled_personal_connectors), vises. BBR (offentligt) og SQL (styres af
+// org_connectors og brugerens egen forbindelse) er ikke personlige connectors og vises altid; planlagte forslag uden
+// implementering (connection: null) vises ikke.
+export function integrationVisible(def: ConnectorDefinition, enabled: ReadonlySet<PersonalConnector>): boolean {
+  if (def.connection === "public" || def.connection === "sql") return true;
+  return Array.isArray(def.connection) && def.connection.some((c) => enabled.has(c));
+}
+
 async function orgContext(user: User, orgId: string) {
   const [statuses, jobs] = await Promise.all([orgConnectorStatuses(orgId), getLatestSyncJobs(orgId)]);
   return { statuses, jobs, enabled: new Set(enabledPersonalConnectors(user)) };
@@ -156,7 +164,8 @@ const withoutUsers = ({ connectedBy: _by, ...view }: IntegrationView & { connect
 
 export async function getIntegrationsPage(user: User, orgId: string) {
   const { statuses, jobs, enabled } = await orgContext(user, orgId);
-  const views = await Promise.all(CONNECTOR_DEFINITIONS.map((def) => integrationView(orgId, def, statuses, enabled, jobs).then(withoutUsers)));
+  const visible = CONNECTOR_DEFINITIONS.filter((def) => integrationVisible(def, enabled));
+  const views = await Promise.all(visible.map((def) => integrationView(orgId, def, statuses, enabled, jobs).then(withoutUsers)));
   const byPriority = (a: IntegrationView, b: IntegrationView) =>
     CONNECTOR_DEFINITIONS.find((d) => d.id === a.id)!.priority - CONNECTOR_DEFINITIONS.find((d) => d.id === b.id)!.priority;
   // Kun kategorier med mindst én integration.
@@ -179,6 +188,7 @@ export async function getIntegrationDetail(user: User, orgId: string, id: string
   const def = CONNECTOR_DEFINITIONS.find((d) => d.id === id);
   if (!def) return null;
   const { statuses, jobs, enabled } = await orgContext(user, orgId);
+  if (!integrationVisible(def, enabled)) return null;
   const view = await integrationView(orgId, def, statuses, enabled, jobs);
   const history =
     def.sync === "accounting"

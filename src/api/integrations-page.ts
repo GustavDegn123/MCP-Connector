@@ -2,9 +2,9 @@ import { Router } from "express";
 import { requireOrg } from "../auth/session.js";
 import { connectorDefinition } from "../config/connectors.js";
 import { manualScanSummary } from "../connectors/inbox/agents.js";
-import { getIntegrationDetail, getIntegrationsPage } from "../connectors/integrations/integrations-page.js";
+import { getIntegrationDetail, getIntegrationsPage, integrationVisible } from "../connectors/integrations/integrations-page.js";
 import { AgentPausedError } from "../db/agent-settings.js";
-import type { User } from "../db/users.js";
+import { enabledPersonalConnectors, type User } from "../db/users.js";
 import { NoMailboxError, scanOrganizationNow } from "../jobs/inbox-scan.js";
 import { NoAccountingConnectionError, syncOrganizationNow } from "../jobs/sync-all.js";
 import { syncSummary } from "./agents-page.js";
@@ -42,7 +42,8 @@ integrationsPageRouter.get("/api/integrations/:id", requireIntegrationsOrg, asyn
 // agenten bag er pauset; 400, hvis systemet ikke er forbundet.
 integrationsPageRouter.post("/api/integrations/:id/sync", requireIntegrationsOrg, async (req, res, next) => {
   const def = connectorDefinition(String(req.params.id));
-  if (!def) return void res.status(404).json(NOT_FOUND);
+  // Systemer, organisationen ikke har slået til, findes ikke for brugeren (som på listen og i detaljerne).
+  if (!def || !integrationVisible(def, new Set(enabledPersonalConnectors(res.locals.user as User)))) return void res.status(404).json(NOT_FOUND);
   const orgId = res.locals.orgId as string;
   try {
     if (def.sync === "accounting") {

@@ -41,21 +41,27 @@ function renderConnections() {
     );
     return;
   }
-  const cards = CONNECTIONS.map((def) => {
+  // Kun de systemer, organisationen har slået til (enabled_personal_connectors); resten vises slet ikke.
+  const visible = CONNECTIONS.filter((def) => enabled.includes(def.key));
+  if (!visible.length) {
+    $("connection-list").replaceChildren(
+      emptyState({ icon: "plug", title: "Ingen forbindelser slået til", text: "Din organisation har endnu ikke slået nogen systemer til. Kontakt din administrator." }),
+    );
+    return;
+  }
+  const cards = visible.map((def) => {
     const connected = def.connected(c);
-    const isEnabled = enabled.includes(def.key);
     const since = state.me.connectedAt?.[def.key];
     let stateText = "Ikke forbundet";
     if (connected) stateText = `Forbundet${since ? ` siden ${shortDateFormat.format(new Date(since))}` : ""}`;
-    else if (!isEnabled) stateText = "Ikke aktiveret af din organisation";
 
     const actions = el("div", { className: "button-row" });
     const adminManaged = (state.me.adminManagedConnectors || []).includes(def.key) && !isPlatformAdmin();
     if (connected && adminManaged) {
-      if (isEnabled) actions.append(connectButton(def, "Forbind igen", "secondary small"));
+      actions.append(connectButton(def, "Forbind igen", "secondary small"));
       actions.append(el("small", { className: "muted", textContent: "Afbrydes af administrator" }));
     } else if (connected) {
-      if (isEnabled) actions.append(connectButton(def, "Forbind igen", "secondary small"));
+      actions.append(connectButton(def, "Forbind igen", "secondary small"));
       const disconnect = el("button", { type: "button", className: "danger small", textContent: "Afbryd" });
       disconnect.addEventListener("click", () => {
         if (!confirm(`Afbryd forbindelsen til ${def.name}? Dine tokens slettes.`)) return;
@@ -67,7 +73,7 @@ function renderConnections() {
         });
       });
       actions.append(disconnect);
-    } else if (isEnabled) {
+    } else {
       actions.append(connectButton(def, "Forbind", "small"));
     }
 

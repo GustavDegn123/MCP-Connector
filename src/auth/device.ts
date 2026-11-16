@@ -61,25 +61,39 @@ export async function completeLogin(res: Response, user: User): Promise<void> {
   setSessionCookie(res, user.email, user.orgId);
   await updateLastLogin(user.email);
   await registerDevice(res, user.id);
+  console.log(`${new Date().toISOString()} [Device] ${res.req.hostname}: ny enhed registreret for ${user.email}`);
 }
 
 // Før login-siden vises: en kendt enhed for en bruger med adgang får en session og sendes til appen.
 // Ukendte eller tilbagekaldte enheder får cookien ryddet; opslagsfejl viser bare login-siden.
+// Hver gren logges med host (cookies er host-specifikke), aldrig med selve tokenet.
 export const deviceLogin: RequestHandler = async (req, res, next) => {
+  const log = (message: string) => console.log(`${new Date().toISOString()} [Device] ${req.hostname}: ${message}`);
   const token = deviceCookie(req);
-  if (!token) return next();
+  if (!token) {
+    log("ingen device_token-cookie, viser login");
+    return next();
+  }
   try {
     const user = await userForDevice(token);
+    if (!user) {
+      log("ukendt eller slettet enhed, rydder cookien");
+      res.clearCookie(DEVICE_COOKIE, cookieOptions());
+      return next();
+    }
+    const email = user.email;
     if (!hasAccess(user)) {
+      log(`${email} har ikke adgang, rydder cookien`);
       res.clearCookie(DEVICE_COOKIE, cookieOptions());
       return next();
     }
     setSessionCookie(res, user.email, user.orgId);
     setDeviceCookie(res, token);
     await updateLastLogin(user.email);
+    log(`enhed genkendt for ${user.email}, logger ind`);
     res.redirect("/chat");
   } catch (err) {
-    logWarning("Enhedsgenkendelse fejlede", err);
+    logWarning(`${new Date().toISOString()} [Device] ${req.hostname}: opslag fejlede, viser login`, err);
     next();
   }
 };

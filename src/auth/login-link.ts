@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { SERVER_URL } from "../lib/env.js";
+import { APP_URL } from "../lib/env.js";
 import { supabase } from "../db/supabase.js";
 import { normalizeEmail } from "../db/users.js";
 import { hashToken } from "./magic-link.js";
@@ -22,7 +22,7 @@ export async function createLoginLink(email: string): Promise<string> {
     });
   if (error) throw new Error(`Kunne ikke gemme login-link: ${error.message}`);
 
-  const url = new URL("/auth/verify", SERVER_URL);
+  const url = new URL("/auth/verify", APP_URL);
   url.searchParams.set("token", token);
   return url.href;
 }

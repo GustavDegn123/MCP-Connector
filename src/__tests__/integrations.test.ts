@@ -94,25 +94,33 @@ beforeEach(() => {
 });
 
 describe("GET /api/integrations", () => {
-  it("viser alle integrationer i kategorier med badges og en opsummering, uden forbindelser", async () => {
+  it("viser kun integrationer, organisationen har slået til (plus BBR og SQL), i kategorier med badges og en opsummering", async () => {
     const res = await api("/api/integrations", USER_A);
     expect(res.status).toBe(200);
     const page = (await res.json()) as Page;
-    expect(page.categories.map((c) => c.slug)).toEqual(["okonomi", "mail", "drev", "ordrestyring", "lon", "leverandorer", "offentlige-data", "underskrift", "e-faktura", "kommunikation", "data"]);
-    expect(page.categories.every((c) => c.connectors.length > 0)).toBe(true);
-    const total = CONNECTOR_DEFINITIONS.length;
-    const suggested = CONNECTOR_DEFINITIONS.filter((d) => d.connection === null).length;
-    // BBR er offentligt og altid aktivt; alt andet, der findes, er planlagt.
-    expect(page.summary).toEqual({ total, active: 1, planned: total - suggested - 1, suggested });
     const by = all(page);
+    // Firma A har outlook, economic, ordrestyring og google slået til.
+    expect(Object.keys(by).sort()).toEqual(["bbr", "calendar", "economic", "gmail", "google-drive", "onedrive", "ordrestyring", "outlook", "sharepoint", "sql"]);
+    expect(page.categories.every((c) => c.connectors.length > 0)).toBe(true);
+    // BBR er offentligt og altid aktivt; resten er planlagt. Forslag uden implementering vises ikke.
+    expect(page.summary).toEqual({ total: 10, active: 1, planned: 9, suggested: 0 });
     expect(by.bbr).toMatchObject({ status: "active", badge: null });
-    expect(by.economic).toMatchObject({ status: "inactive", badge: "planlagt", canConnect: true, lastSync: null, recordCount: null });
-    // Dinero er ikke slået til for organisationen; forslag findes ikke endnu.
-    expect(by.dinero).toMatchObject({ badge: "planlagt", canConnect: false, unavailableReason: expect.stringContaining("administrator") });
-    expect(by.billy).toMatchObject({ badge: "forslag", canConnect: false, unavailableReason: "Integrationen findes ikke endnu." });
-    // Sorteret efter prioritet inden for kategorien.
-    expect(page.categories[0]!.connectors.map((c) => c.id).slice(0, 3)).toEqual(["economic", "dinero", "eregnskab"]);
+    expect(by.economic).toMatchObject({ status: "inactive", badge: "planlagt", canConnect: true, unavailableReason: null, lastSync: null, recordCount: null });
+    // Dinero er ikke slået til for Firma A og findes slet ikke på siden; heller ikke forslag som Billy.
+    expect(by.dinero).toBeUndefined();
+    expect(by.billy).toBeUndefined();
+    expect(Object.values(by).some((c) => c.unavailableReason)).toBe(false);
+    // Firma B har dinero slået til, men ikke ordrestyring.
+    const other = all((await (await api("/api/integrations", USER_B)).json()) as Page);
+    expect(other.dinero).toBeDefined();
+    expect(other.ordrestyring).toBeUndefined();
     expect((await api("/api/integrations", null)).status).toBe(401);
+  });
+
+  it("skjuler en integration, når organisationen slår den fra", async () => {
+    fake.db.rows("organizations").find((o) => o.id === ORG_A)!.enabled_personal_connectors = ["economic"];
+    const by = all((await (await api("/api/integrations", USER_A)).json()) as Page);
+    expect(Object.keys(by).sort()).toEqual(["bbr", "economic", "sql"]);
   });
 
   it("viser forbundne systemer som aktive med seneste synkronisering og poster, kun for egen organisation", async () => {
@@ -142,8 +150,8 @@ describe("GET /api/integrations", () => {
     expect(by.sharepoint).toMatchObject({ status: "active", recordCount: null, liveRead: true });
     expect(by.calendar.status).toBe("active");
     expect(by.ordrestyring).toMatchObject({ status: "active", account: "Firma A · demo" });
-    // Dinero er kun forbundet i en anden organisation.
-    expect(by.dinero.status).toBe("inactive");
+    // Dinero er kun forbundet i en anden organisation og ikke slået til for Firma A.
+    expect(by.dinero).toBeUndefined();
     expect(page.summary.active).toBe(7);
   });
 });
@@ -165,6 +173,8 @@ describe("GET /api/integrations/:id", () => {
       ["invoices", "completed"],
     ]);
     expect((await api("/api/integrations/ukendt", USER_A)).status).toBe(404);
+    // Ikke slået til for Firma A: findes ikke, heller ikke i detaljerne.
+    expect((await api("/api/integrations/dinero", USER_A)).status).toBe(404);
   });
 });
 
@@ -176,5 +186,6 @@ describe("POST /api/integrations/:id/sync", () => {
     expect((await economic.json()).error).toBe("Forbind e-conomic, før der er noget at synkronisere.");
     expect((await api("/api/integrations/outlook/sync", USER_A, "POST")).status).toBe(400);
     expect((await api("/api/integrations/ukendt/sync", USER_A, "POST")).status).toBe(404);
+    expect((await api("/api/integrations/dinero/sync", USER_A, "POST")).status).toBe(404);
   });
 });

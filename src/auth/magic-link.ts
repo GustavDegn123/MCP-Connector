@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { SERVER_URL } from "../lib/env.js";
+import { APP_URL } from "../lib/env.js";
 import { supabase } from "../db/supabase.js";
 import { normalizeEmail } from "../db/users.js";
 import type { MagicLinkType } from "../lib/email.js";
@@ -29,7 +29,7 @@ export async function createMagicLink(email: string, type: MagicLinkType): Promi
     });
   if (error) throw new Error(`Kunne ikke gemme magic link: ${error.message}`);
 
-  const url = new URL("/auth/magic", SERVER_URL);
+  const url = new URL("/auth/magic", APP_URL);
   url.searchParams.set("token", token);
   return url.href;
 }

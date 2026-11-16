@@ -136,18 +136,21 @@ export function connectorChips(c, user, onChange) {
     }
     return node;
   };
-  return el(
-    "div",
-    { className: "connectors" },
-    chip("outlook", "Outlook", c?.outlook, c?.outlook ? "Forbundet" : "Ikke forbundet"),
-    chip("slack", "Slack", c?.slack?.connected, c?.slack?.connected ? `Forbundet: ${c.slack.teamName || "workspace"}` : "Ikke forbundet"),
-    chip("google", "Google", c?.google?.connected, c?.google?.connected ? "Forbundet" : "Ikke forbundet"),
-    chip("economic", "e-conomic", c?.economic?.connected, c?.economic?.connected ? `Forbundet: ${c.economic.companyName || "e-conomic"}` : "Ikke forbundet"),
-    chip("dinero", "Dinero", c?.dinero?.connected, c?.dinero?.connected ? `Forbundet: ${c.dinero.organizationName || "Dinero"}` : "Ikke forbundet"),
-    chip("eregnskab", "e-Regnskab", c?.eregnskab?.connected, c?.eregnskab?.connected ? `Forbundet: ${c.eregnskab.companyName || "e-Regnskab"}${c.eregnskab.demo ? " (demo)" : ""}` : "Ikke forbundet"),
-    chip("ordrestyring", "Ordrestyring.dk", c?.ordrestyring?.connected, c?.ordrestyring?.connected ? `Forbundet: ${c.ordrestyring.companyName || "Ordrestyring.dk"}${c.ordrestyring.demo ? " (demo)" : ""}` : "Ikke forbundet"),
-    chip("minuba", "Minuba", c?.minuba?.connected, c?.minuba?.connected ? `Forbundet: ${c.minuba.companyName || "Minuba"}${c.minuba.demo ? " (demo)" : ""}` : "Ikke forbundet"),
-  );
+  const chips = [
+    ["outlook", "Outlook", c?.outlook, c?.outlook ? "Forbundet" : "Ikke forbundet"],
+    ["slack", "Slack", c?.slack?.connected, c?.slack?.connected ? `Forbundet: ${c.slack.teamName || "workspace"}` : "Ikke forbundet"],
+    ["google", "Google", c?.google?.connected, c?.google?.connected ? "Forbundet" : "Ikke forbundet"],
+    ["economic", "e-conomic", c?.economic?.connected, c?.economic?.connected ? `Forbundet: ${c.economic.companyName || "e-conomic"}` : "Ikke forbundet"],
+    ["dinero", "Dinero", c?.dinero?.connected, c?.dinero?.connected ? `Forbundet: ${c.dinero.organizationName || "Dinero"}` : "Ikke forbundet"],
+    ["eregnskab", "e-Regnskab", c?.eregnskab?.connected, c?.eregnskab?.connected ? `Forbundet: ${c.eregnskab.companyName || "e-Regnskab"}${c.eregnskab.demo ? " (demo)" : ""}` : "Ikke forbundet"],
+    ["ordrestyring", "Ordrestyring.dk", c?.ordrestyring?.connected, c?.ordrestyring?.connected ? `Forbundet: ${c.ordrestyring.companyName || "Ordrestyring.dk"}${c.ordrestyring.demo ? " (demo)" : ""}` : "Ikke forbundet"],
+    ["minuba", "Minuba", c?.minuba?.connected, c?.minuba?.connected ? `Forbundet: ${c.minuba.companyName || "Minuba"}${c.minuba.demo ? " (demo)" : ""}` : "Ikke forbundet"],
+  ];
+  // Kun systemer, brugerens organisation har slået til (uden organisation: alle). En forbindelse, der stadig findes til et
+  // system, orgen siden har slået fra, vises også, så platform admin kan afbryde den (×).
+  const enabled = user?.organization ? user.organization.enabledPersonalConnectors || [] : null;
+  const visible = chips.filter(([key, , on]) => !enabled || enabled.includes(key) || on);
+  return el("div", { className: "connectors" }, ...visible.map((args) => chip(...args)));
 }
 
 export function toggleActiveButton(user, onDone) {

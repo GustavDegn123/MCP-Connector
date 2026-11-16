@@ -7,6 +7,8 @@ import { FakeDatabase } from "./helpers/fake-supabase.js";
 // med en in-memory database og en email-mock, der fanger linkene i stedet for at sende dem.
 
 process.env.SESSION_SECRET ??= "test-session-secret";
+// Web-appens domæne er et andet end serverens (MCP/OAuth); login- og invite-links skal pege på web-appen.
+process.env.APP_URL = "https://app.absalo.test";
 
 const fake = vi.hoisted(() => ({ db: null as unknown as FakeDatabase, links: [] as string[] }));
 vi.mock("../db/supabase.js", async (importOriginal) => ({
@@ -88,6 +90,12 @@ describe("POST /auth/send-magic-link", () => {
     expect(await known.json()).toEqual(await unknown.json());
     expect(fake.links).toHaveLength(1);
     expect(fake.links[0]).toMatch(/\/auth\/verify\?token=[0-9a-f-]{36}$/);
+  });
+
+  it("login- og invite-links peger på web-appens domæne (APP_URL), så cookies sættes dér", async () => {
+    await sendLink("anna@firma.dk");
+    expect(new URL(fake.links[0]!).origin).toBe("https://app.absalo.test");
+    expect(new URL(await createMagicLink("anna@firma.dk", "invite")).origin).toBe("https://app.absalo.test");
   });
 
   it("gemmer kun en hash af tokenet med 15 minutters udløb", async () => {

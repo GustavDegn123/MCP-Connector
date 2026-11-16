@@ -11,10 +11,11 @@ export function requireEnv(name: string): string {
   return value;
 }
 
-// Den offentlige base-URL, som links (PDF'er, præsentationer, OAuth, forbindelser) bygges ud fra: APP_URL, ellers SERVER_URL.
-// Uden nogen af dem: appens fly.dev-adresse i produktion (Fly sætter FLY_APP_NAME), ellers localhost.
+// Serverens offentlige base-URL til MCP (issuer, /mcp), OAuth-redirects hos providerne, PDF'er og præsentationer:
+// SERVER_URL, ellers APP_URL. Uden nogen af dem: appens fly.dev-adresse i produktion (Fly sætter FLY_APP_NAME), ellers localhost.
+// Ændres den, skal redirect-URI'erne hos Microsoft, Google, Slack og e-conomic og MCP-connectoren i Claude ændres med.
 function baseUrl(): string {
-  const configured = process.env.APP_URL || process.env.SERVER_URL;
+  const configured = process.env.SERVER_URL || process.env.APP_URL;
   if (configured) return configured;
   if (process.env.FLY_APP_NAME) return `https://${process.env.FLY_APP_NAME}.fly.dev`;
   if (process.env.NODE_ENV === "production") return "https://gustav-consulting-mcp.fly.dev";
@@ -22,3 +23,8 @@ function baseUrl(): string {
 }
 
 export const SERVER_URL = baseUrl().replace(/\/+$/, "");
+
+// Web-appens adresse, som brugerne åbner (fx https://app.absalo.dk): login- og invite-links peger hertil, så session- og
+// device-cookien sættes på samme host, som brugeren senere besøger. Cookies er host-specifikke; et link til fly.dev-adressen
+// ville sætte dem dér, og brugeren ville være logget ud på app-domænet. Uden APP_URL: SERVER_URL.
+export const APP_URL = (process.env.APP_URL || SERVER_URL).replace(/\/+$/, "");
