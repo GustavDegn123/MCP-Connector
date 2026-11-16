@@ -6,10 +6,13 @@ import { CryptoProvider } from "@azure/msal-node";
 import * as z from "zod/v4";
 import { createMsalClient, SCOPES, toTokenSet } from "../connectors/microsoft/auth.js";
 import { verifyMagicLink } from "./magic-link.js";
+import { consumeLoginLink, createLoginLink } from "./login-link.js";
+import { completeLogin, forgetDevice } from "./device.js";
+import { sendMagicLinkEmail } from "../lib/email.js";
 import { upsertTokens } from "../db/supabase.js";
 import { requireEnv, SERVER_URL } from "../lib/env.js";
 import { errorMessage } from "../lib/log.js";
-import { clearSessionCookie, getSessionUser, setSessionCookie } from "./session.js";
+import { clearSessionCookie, getSessionUser } from "./session.js";
 import { exchangeSlackCode, getSlackAuthUrl, saveSlackToken, SLACK_CALLBACK_PATH, verifySlackState } from "../connectors/slack/auth.js";
 import { exchangeGoogleCode, getGoogleAuthUrl, saveGoogleTokens, verifyGoogleState } from "../connectors/google/auth.js";
 import {
@@ -27,7 +30,6 @@ import {
   getUserByEmail,
   hasAccess,
   personalConnectorDisabledMessage,
-  updateLastLogin,
   type User,
 } from "../db/users.js";
 import type { PersonalConnector } from "../db/organizations.js";
@@ -128,15 +130,42 @@ authRouter.post("/send-magic-link", async (req, res, next) => {
       return;
     }
 
+    // Samme svar, uanset om emailen har adgang, og også hvis afsendelsen fejler: ellers kan man afprøve, hvilke emails der findes.
     const user = await getUserByEmail(parsed.data.email);
-    if (!hasAccess(user)) {
-      res.json({ success: false, message: "Ingen adgang" });
-      return;
+    if (hasAccess(user)) {
+      try {
+        const link = await createLoginLink(user.email);
+        const { sent } = await sendMagicLinkEmail(user.email, link, "login", user.organization?.name);
+        // Lokalt, mens email-afsendelse er slået fra: linket står i konsollen. Aldrig i produktion (linket giver login).
+        if (!sent && process.env.NODE_ENV !== "production") console.log(`[Login] Magic link til ${user.email}: ${link}`);
+      } catch (err) {
+        console.error(`[Login] Magic link kunne ikke sendes: ${errorMessage(err)}`);
+      }
     }
+    res.json({ success: true, message: "Tjek din email. Vi har sendt et login-link, hvis emailen har adgang." });
+  } catch (err) {
+    next(err);
+  }
+});
 
-    setSessionCookie(res, user.email, user.orgId);
-    await updateLastLogin(user.email);
-    res.json({ success: true, loggedIn: true, redirect: "/chat" });
+// GET viser kun "Logger ind…"; verify.js sender tokenet videre med POST, og først der bruges det.
+// Ellers ville link-scannere i mail (fx Outlook Safe Links) bruge engangslinket, før personen selv klikker.
+authRouter.get("/verify", (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.set("Referrer-Policy", "no-referrer");
+  res.sendFile(path.join(PUBLIC_DIR, "verify.html"));
+});
+
+authRouter.post("/verify", express.urlencoded({ extended: false }), async (req, res, next) => {
+  try {
+    const token = typeof req.body?.token === "string" ? req.body.token : "";
+    // Findes, ikke udløbet og ikke brugt; markeres som brugt i samme opdatering, før sessionen oprettes.
+    const email = token ? await consumeLoginLink(token) : null;
+    if (!email) return void res.redirect("/login?error=invalid");
+    const user = await getUserByEmail(email);
+    if (!hasAccess(user)) return void res.redirect("/login?error=noaccess");
+    await completeLogin(res, user);
+    res.redirect("/chat");
   } catch (err) {
     next(err);
   }
@@ -168,8 +197,7 @@ authRouter.post("/magic", express.urlencoded({ extended: false }), async (req, r
       return;
     }
 
-    setSessionCookie(res, user.email, user.orgId);
-    await updateLastLogin(user.email);
+    await completeLogin(res, user);
     res.redirect("/chat");
   } catch (err) {
     next(err);
@@ -181,9 +209,15 @@ authRouter.get("/login", (_req, res) => {
   res.redirect("/login");
 });
 
-authRouter.get("/logout", (_req, res) => {
-  clearSessionCookie(res);
-  res.redirect("/login");
+// Logout glemmer også enheden; ellers ville device_token-cookien logge brugeren ind igen på login-siden.
+authRouter.get("/logout", async (req, res, next) => {
+  try {
+    clearSessionCookie(res);
+    await forgetDevice(req, res);
+    res.redirect("/login");
+  } catch (err) {
+    next(err);
+  }
 });
 
 // --- Forbindelseslinks fra MCP (connect_service): starter provider-flowet for brugeren i linket, uden session ---

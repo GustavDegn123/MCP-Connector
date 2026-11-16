@@ -2,6 +2,7 @@ import path from "node:path";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { Router } from "express";
+import { deviceLogin } from "../auth/device.js";
 import { getSessionUser } from "../auth/session.js";
 import { getTheme, type OrganizationTheme } from "../db/organizations.js";
 import type { User } from "../db/users.js";
@@ -223,7 +224,8 @@ pagesRouter.get(["/admin", "/admin.html"], async (req, res, next) => {
   }
 });
 
-pagesRouter.get("/login", async (req, res, next) => {
+// En registreret enhed (device_token-cookien) logges ind og sendes til chatten, før login-siden vises.
+pagesRouter.get("/login", deviceLogin, async (req, res, next) => {
   try {
     if (await getSessionUser(req)) {
       res.redirect("/chat");

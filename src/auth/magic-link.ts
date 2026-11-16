@@ -12,7 +12,7 @@ const TTL_MS: Record<MagicLinkType, number> = {
 };
 
 // Kun en hash af tokenet gemmes, så et læk af magic_links-tabellen ikke giver brugbare login-links.
-function hashToken(token: string): string {
+export function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 

@@ -22,13 +22,20 @@
   <main>
     <div class="panel">
       <h1>Log ind</h1>
-      <p class="lead">AI-platform for håndværkere og byggefirmaer — fra tilbud til faktura. Skriv den email, du er inviteret med, for at komme ind.</p>
+      <p class="lead">AI-platform for håndværkere og byggefirmaer — fra tilbud til faktura. Skriv den email, du er inviteret med, så sender vi dig et login-link.</p>
 
       <form id="form" novalidate>
         <label for="email">Email</label>
         <input id="email" name="email" type="email" autocomplete="email" inputmode="email" placeholder="navn@firma.dk" required autofocus>
-        <button type="submit" id="submit">Log ind</button>
+        <button type="submit" id="submit">Send login-link</button>
       </form>
+
+      <div class="sent" id="sent" role="status" hidden>
+        <h2>Tjek din email</h2>
+        <p>Hvis <strong id="sent-email"></strong> har adgang, har vi sendt et login-link. Linket virker i 15 minutter og kan kun bruges én gang.</p>
+        <p>Når du har logget ind, husker denne enhed dig, så du ikke skal logge ind igen.</p>
+        <button type="button" class="secondary" id="retry">Brug en anden email</button>
+      </div>
 
       <p class="notice" id="notice" role="status" hidden></p>
       <p class="foot">Adgang kræver en invitation fra din administrator.</p>

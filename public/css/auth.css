@@ -118,6 +118,13 @@ a { color: var(--accent-text); }
 a:hover { color: var(--accent); }
 .logo:hover { color: var(--header-text); }
 
+/* "Tjek din email" efter login-formularen (login.js). */
+.sent[hidden], form[hidden] { display: none; }
+.sent h2 { margin: 0 0 8px; font-size: 18px; font-weight: 600; }
+.sent p { margin: 0 0 10px; color: var(--muted); font-size: 15px; line-height: 1.5; }
+button.secondary { border: 1px solid var(--border); background: transparent; color: var(--text); }
+button.secondary:hover { background: var(--bg); }
+
 .foot {
   margin-top: 20px;
   color: var(--faint);
