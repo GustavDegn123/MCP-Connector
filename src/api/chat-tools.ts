@@ -57,7 +57,7 @@ import { ARTIFACT_TOOLS, artifactToolResult, savePresentationArtifact, type Arti
 import { type Artifact } from "../db/artifacts.js";
 import type { ToolContext } from "../tools/types.js";
 import { enabledPersonalConnectors } from "../db/users.js";
-import { aiForTask, createServiceContext, isConnected, logAiUsage, modelFor, withConnection } from "../services/index.js";
+import { aiForTask, assertTokenBudget, createServiceContext, isConnected, logAiUsage, modelFor, OrgKeyRequiredError, TokenBudgetExceededError, withConnection } from "../services/index.js";
 import { errorMessage, logWarning, warnOnFailure } from "../lib/log.js";
 
 
@@ -554,7 +554,9 @@ interface ChatSettings {
 
 // Orgens AI-instruktioner og Claude-klient: nøglen fra AI-konfigurationen (ellers platformens), modellen fra platformens
 // opgave-mapping (services/model-config.ts: "chat"). Brugere uden org bruger platformens nøgle.
+// Kaster TokenBudgetExceededError, før noget sendes til Claude, når organisationens månedlige AI-kvote er brugt op.
 export async function chatSettings(user: User): Promise<ChatSettings> {
+  await assertTokenBudget(user.orgId);
   const tools = getAnthropicToolDefinitions(enabledPersonalConnectors(user));
   const [prompt, ai] = await Promise.all([user.orgId ? getSystemPrompt(user.orgId) : "", aiForTask(user.orgId, "chat")]);
   return { client: ai.client, tools, model: ai.model, params: ai.params, keySource: ai.keySource, maxTokens: ai.maxTokens ?? MAX_TOKENS, orgPrompt: prompt.trim(), orgId: user.orgId ?? null };
@@ -579,6 +581,9 @@ export async function runTool(ctx: ToolContext, orgId: string | null, block: { i
 }
 
 function errorResponse(err: unknown): { status: number; message: string } {
+  // Egne fejl med en besked til brugeren (ingen interne detaljer): kvoten er brugt op, eller opgaven kræver orgens egen nøgle.
+  if (err instanceof TokenBudgetExceededError) return { status: 429, message: err.message };
+  if (err instanceof OrgKeyRequiredError) return { status: 403, message: err.message };
   if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) {
     return { status: 502, message: "AI-tjenesten afviste API-nøglen. Kontakt din administrator." };
   }

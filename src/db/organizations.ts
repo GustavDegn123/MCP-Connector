@@ -2,6 +2,15 @@ import { supabase } from "./supabase.js";
 import { decryptSecret, encryptSecret } from "../lib/encryption.js";
 
 export type Plan = "trial" | "starter" | "professional" | "enterprise";
+
+// Månedlig AI-kvote i tokens, som en ny organisation eller et planskift får (organizations.monthly_token_limit; NULL =
+// ubegrænset). Samme tal som i supabase/032_monthly_token_limit.sql. Håndhæves af services/token-budget.ts.
+export const PLAN_TOKEN_LIMITS: Record<Plan, number> = {
+  trial: 500_000,
+  starter: 2_000_000,
+  professional: 5_000_000,
+  enterprise: 10_000_000,
+};
 export type ConnectorType = "sql_server" | "outlook_shared" | "slack_shared" | "custom_api";
 
 // Connectors som brugerne selv forbinder med deres egen konto; org admin bestemmer hvilke der er tilladt.
@@ -67,7 +76,11 @@ function decryptConfig(config: Record<string, unknown>): Record<string, unknown>
 }
 
 export async function createOrganization(name: string, slug: string, plan: Plan, createdBy: string): Promise<Organization> {
-  const { data, error } = await supabase().from("organizations").insert({ name, slug, plan, created_by: createdBy }).select(ORG_COLUMNS).single();
+  const { data, error } = await supabase()
+    .from("organizations")
+    .insert({ name, slug, plan, created_by: createdBy, monthly_token_limit: PLAN_TOKEN_LIMITS[plan] })
+    .select(ORG_COLUMNS)
+    .single();
   if (error) throw new Error(`Kunne ikke oprette organisation: ${error.message}`);
   return toOrganization(data);
 }
@@ -90,8 +103,10 @@ export async function listOrganizations(): Promise<Organization[]> {
   return (data ?? []).map((row: any) => ({ ...toOrganization(row), userCount: row.users?.[0]?.count ?? 0, connectorCount: row.org_connectors?.[0]?.count ?? 0 }));
 }
 
+// Et planskift sætter AI-kvoten til planens grænse (også for en organisation, der var ubegrænset).
 export async function updateOrganization(orgId: string, updates: Partial<Pick<Organization, "name" | "plan" | "active">>): Promise<Organization | null> {
-  const { data, error } = await supabase().from("organizations").update(updates).eq("id", orgId).select(ORG_COLUMNS).maybeSingle();
+  const values = updates.plan ? { ...updates, monthly_token_limit: PLAN_TOKEN_LIMITS[updates.plan] } : updates;
+  const { data, error } = await supabase().from("organizations").update(values).eq("id", orgId).select(ORG_COLUMNS).maybeSingle();
   if (error) throw new Error(`Kunne ikke opdatere organisation: ${error.message}`);
   return data ? toOrganization(data) : null;
 }

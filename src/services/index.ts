@@ -18,3 +18,4 @@ export {
 } from "./connections.js";
 export { rateLimitKey, waitForRateLimitSlot } from "./rate-limit.js";
 export { defineConnectorTool, defineOpenTool, defineUserTool, runTool } from "./tools.js";
+export { assertTokenBudget, checkTokenBudget, PLAN_TOKEN_LIMITS, TOKEN_BUDGET_MESSAGE, type TokenBudget, TokenBudgetExceededError } from "./token-budget.js";
