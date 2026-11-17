@@ -979,7 +979,6 @@ textarea::placeholder { color: var(--faint); }
   text-align: left;
   cursor: pointer;
   box-shadow: var(--card-shadow);
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 .artifact-card .artifact-icon { width: 38px; height: 38px; padding: 9px; border-radius: 9px; background: var(--accent-soft); color: var(--muted); }
 .artifact-card-text { flex: 1; display: grid; min-width: 0; line-height: 1.35; }
@@ -990,7 +989,6 @@ textarea::placeholder { color: var(--faint); }
 @media (hover: hover) {
   .artifact-button:hover { background: var(--hover); }
   .artifact-button.icon-only:hover { opacity: 1; background: var(--hover); }
-  .artifact-card:hover { border-color: var(--chip-border-hover); }
   .slide-nav:not(:disabled):hover { background: rgba(17, 19, 23, 0.8); }
   .slide-thumb:not(.active):hover { border-color: var(--border); }
 }

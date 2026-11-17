@@ -120,7 +120,7 @@
 
 /* Kort: tre kolonner på brede skærme, ned til én på mobil. */
 .phase-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
-.project-card { border: 0.5px solid var(--hairline); border-radius: 12px; background: var(--card); transition: border-color 0.15s; }
+.project-card { border: 0.5px solid var(--hairline); border-radius: 12px; background: var(--card); }
 .project-card-link { display: block; width: 100%; padding: 12px 14px; border: 0; border-radius: inherit; background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
 .project-card-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .project-card.skeleton-card { display: grid; gap: 8px; padding: 14px; }
@@ -261,7 +261,7 @@
 .doc-tab { height: 28px; padding: 0 12px; border: 0; border-radius: 24px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 450; cursor: pointer; transition: background 0.15s, color 0.15s; }
 .doc-tab[aria-selected="true"] { background: var(--accent-soft); color: var(--accent-text); }
 .doc-rows { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.doc-row { display: flex; align-items: center; gap: 4px; border: 0.5px solid var(--hairline); border-radius: 8px; transition: border-color 0.15s; }
+.doc-row { display: flex; align-items: center; gap: 4px; border: 0.5px solid var(--hairline); border-radius: 8px; }
 .doc-row-open { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; padding: 8px 10px; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
 .doc-row-icon { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 8px; background: var(--hover); color: var(--muted); }
 .doc-row-icon svg { width: 15px; height: 15px; }
@@ -303,11 +303,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .fade-in { animation: none; }
-  .project-card, .doc-row, .project-table tbody tr { transition: none; }
+  .project-table tbody tr { transition: none; }
 }
 
 @media (hover: hover) {
-  .project-card:hover, .doc-row:hover { border-color: var(--hairline-strong); }
   .phase-sort-direction:hover, .doc-tab:hover, .view-toggle-button:hover { color: var(--text); background: var(--hover); }
   .view-toggle-button[aria-pressed="true"]:hover, .doc-tab[aria-selected="true"]:hover { background: var(--accent-soft); color: var(--accent-text); }
   .project-table tbody tr:hover { background: var(--hover); }

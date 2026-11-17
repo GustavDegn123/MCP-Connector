@@ -58,7 +58,7 @@
 .kpi-value { margin: 6px 0 2px; color: var(--text); font-size: 17px; font-weight: 500; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .kpi-unit { color: var(--muted); font-size: 12.5px; font-weight: 500; letter-spacing: 0; white-space: nowrap; }
 .kpi-note { margin: 0; color: var(--faint); font-size: 11.5px; }
-a.kpi { display: block; color: inherit; text-decoration: none; transition: border-color 0.2s ease; }
+a.kpi { display: block; color: inherit; text-decoration: none; }
 
 .report-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--card-shadow); background: var(--card); }
 .report-table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
@@ -75,8 +75,6 @@ a.kpi { display: block; color: inherit; text-decoration: none; transition: borde
 @media (hover: hover) {
   .report-filter:not([aria-pressed="true"]):hover { border-color: var(--chip-border-hover); color: var(--text); }
   .report-back:hover { background: var(--hover); color: var(--text); }
-  a.kpi { transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease; }
-  a.kpi:hover { border-color: var(--chip-border-hover); }
 }
 
 @media (max-width: 767px) {

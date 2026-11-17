@@ -63,11 +63,12 @@
 
 /* ---------- Kortene ---------- */
 .approvals-list { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.approval-card { border: 0.5px solid var(--hairline); border-radius: 12px; background: var(--card); overflow: hidden; transition: border-color 0.15s, height 0.3s ease, opacity 0.3s ease, transform 0.3s ease, margin 0.3s ease; }
+.approval-card { border: 0.5px solid var(--hairline); border-radius: 12px; background: var(--card); overflow: hidden; transition: transform 0.2s ease, box-shadow 0.2s ease; }
+.approval-card:not(.open):not(.skeleton-card) { cursor: pointer; will-change: transform; }
 .approval-card.skeleton-card { padding: 14px 16px; }
 .approval-card.open { border-color: var(--hairline-strong); }
 /* Fade-out ved godkend og afvis: kortet glider lidt til siden og falder sammen. */
-.approval-card.leaving { height: 0 !important; margin-top: -10px; border-color: transparent; opacity: 0; pointer-events: none; }
+.approval-card.leaving { transition: height 0.3s ease, opacity 0.3s ease, transform 0.3s ease, margin 0.3s ease, border-color 0.15s; height: 0 !important; margin-top: -10px; border-color: transparent; opacity: 0; pointer-events: none; }
 .approval-card.leaving.approved { transform: translateX(16px); }
 .approval-card.leaving.rejected { transform: translateX(-16px); }
 
@@ -215,7 +216,7 @@
 .approvals-empty .ui-empty-icon { background: var(--success-soft); color: var(--success); }
 
 @media (hover: hover) {
-  .approval-card:not(.open):hover { border-color: var(--hairline-strong); }
+  .approval-card:not(.open):not(.skeleton-card):hover { box-shadow: var(--card-hover-shadow); transform: translateY(-2px); }
   .approval-open:hover .approval-title { text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; }
   .approvals-tab:not([aria-selected="true"]):hover { color: var(--approvals-ink); }
   .approval-original-toggle:hover { text-decoration: underline; }
@@ -224,7 +225,8 @@
   .agents-task-context a:hover, .agents-mail-attachment:hover { text-decoration: underline; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .approval-card, .approvals-tab, .approvals-tab::after, .approvals-tab-count, .approval-chevron, .approval-original-chevron { transition: none; }
+  .approval-card, .approval-card.leaving, .approvals-tab, .approvals-tab::after, .approvals-tab-count, .approval-chevron, .approval-original-chevron { transition: none; }
+  .approval-card:not(.open):hover { transform: none; }
   .approval-original-quote, .approval-modal[open] { animation: none; }
   .approvals-panel.switching { animation: none; }
 }

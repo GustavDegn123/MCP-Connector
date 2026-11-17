@@ -88,7 +88,6 @@ button.secondary:hover { background: var(--hover); }
   font-weight: 500;
   text-align: left;
 }
-.suggestion:hover { border-color: var(--accent); background: var(--accent-soft); }
 
 @media (max-width: 480px) {
   .connector-card { flex-wrap: wrap; }

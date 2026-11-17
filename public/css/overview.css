@@ -163,7 +163,7 @@
 .phase-won .overview-column-head h3 { color: var(--success); }
 .phase-lost .overview-column-head h3 { color: var(--faint); }
 
-.overview-quote { display: grid; gap: 4px; padding: 10px 12px; border: 0.5px solid var(--hairline); border-radius: 10px; background: var(--card); color: inherit; text-decoration: none; transition: border-color 0.15s; }
+.overview-quote { display: grid; gap: 4px; padding: 10px 12px; border: 0.5px solid var(--hairline); border-radius: 10px; background: var(--card); color: inherit; text-decoration: none; }
 .overview-quote:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .overview-quote-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 16px; }
 .overview-quote-number { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
@@ -181,7 +181,6 @@
 @media (hover: hover) {
   .overview-link:hover { text-decoration: underline; }
   .overview-insight-ask:hover { border-color: var(--hairline-strong); background: var(--hover); }
-  .overview-quote:hover { border-color: var(--hairline-strong); }
   .overview-filter:not([aria-pressed="true"]):hover { border-color: var(--hairline-strong); color: var(--text); }
   .overview-select-button:not(.active):hover { border-color: var(--hairline-strong); color: var(--text); }
   .overview-menu-item:hover { background: var(--hover); }

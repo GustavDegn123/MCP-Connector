@@ -59,6 +59,23 @@ main, .artifact-body { scrollbar-width: thin; scrollbar-color: var(--scroll-thum
   color: var(--text);
   transition: width 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.3s ease;
 }
+/* Lyst tema: hvid sidebar med en tynd grå kant mod indholdet. Fladerne inde i sidebaren (hover, aktiv, søgefelt,
+   skillelinjer) gøres en anelse kraftigere, så de stadig kan ses på hvid. Mørkt tema beholder den mørke sidebar.
+   --nav-bg ændres ikke, da logo-fliserne i chat og indstillinger også bruger den. */
+:root:not([data-theme="dark"]) .nav {
+  --bg: #f9fafb;
+  --hover: #f3f4f6;
+  --active: #e5e7eb;
+  --border: #e5e7eb;
+  border-right: 1px solid #e5e7eb;
+  background: #ffffff;
+}
+:root:not([data-theme="dark"]) .nav .nav-item[aria-current="page"],
+:root:not([data-theme="dark"]) .nav .artifact-item.active { background: var(--accent-soft); color: var(--accent-text); }
+:root:not([data-theme="dark"]) .nav .nav-item[aria-current="page"] svg { color: var(--accent-text); }
+@media (hover: hover) {
+  :root:not([data-theme="dark"]) .conversation-item:not(.active) .conversation-open:hover { background: var(--hover); color: var(--text); }
+}
 
 .nav-icon-button {
   flex: none;

@@ -422,3 +422,24 @@ td > .ui-empty { border: 0; }
   .approvals-band:has(> .overview-filters) > .overview-filters { grid-area: 1 / 2; align-self: start; justify-content: flex-end; margin: 4px 0 0; }
   .approvals-band:has(> .overview-filters) > .approvals-tabbar { grid-area: 2 / 1 / 3 / 3; align-self: end; margin-top: 0; }
 }
+
+/* ---------- Fælles hover på klikbare kort ----------
+   Løft + skygge i stedet for kun en grå kant. Brug .card-hover på nye kort; de eksisterende kortklasser
+   er listet her, så de ikke skal have klassen i JS. :not(.skeleton-card) holder indlæsningskort i ro, og
+   :not() giver reglen nok specificitet til at slå sidernes egne basis-/hover-regler, selvom common.css indlæses først. */
+:root { --card-hover-shadow: 0 4px 12px rgba(0, 0, 0, 0.1); }
+:root[data-theme="dark"] { --card-hover-shadow: 0 4px 12px rgba(0, 0, 0, 0.4); }
+:is(.card-hover, .integration-card, .agent-card, .overview-quote, .overview-kpi, a.kpi, .kpi-card, .project-card, .doc-row, .doc-tile, .pres-card, .artifact-card, .suggestion):not(.skeleton-card) {
+  cursor: pointer;
+  will-change: transform;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+@media (hover: hover) {
+  :is(.card-hover, .integration-card, .agent-card, .overview-quote, .overview-kpi, a.kpi, .kpi-card, .project-card, .doc-row, .doc-tile, .pres-card, .artifact-card, .suggestion):not(.skeleton-card):hover {
+    box-shadow: var(--card-hover-shadow);
+    transform: translateY(-2px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.card-hover, .integration-card, .agent-card, .overview-quote, .overview-kpi, a.kpi, .kpi-card, .project-card, .doc-row, .doc-tile, .pres-card, .artifact-card, .suggestion):not(.skeleton-card):hover { transform: none; }
+}
