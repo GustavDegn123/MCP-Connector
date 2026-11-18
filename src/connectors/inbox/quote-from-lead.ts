@@ -1,3 +1,4 @@
+import { manualPriceSource, type PriceSource } from "../../db/price-sources.js";
 import * as z from "zod/v4";
 import { type Customer, type CustomerInput, getCustomers } from "../../db/customers.js";
 import { getInboxItem, type InboxItem, leadSchema, markProcessed, type ParsedLead } from "../../db/inbox.js";
@@ -131,9 +132,11 @@ export function leadPlanDetails(plan: LeadPlan) {
 
 // Opretter (eller genbruger) kunden, sagen og tilbuddet og markerer henvendelsen som behandlet. lines erstatter planens ene
 // samlede linje (indbakke-agenten fordeler prisen på flere poster, jobs/process-lead.ts); kun kode kan angive dem, ikke AI'en.
-export async function createQuoteFromLead(orgId: string, input: CreateQuoteFromLeadInput, lines?: QuoteItemInput[]) {
+// priceSource er prisgrundlaget for den samlede linje (salgsagentens estimat); en price_override uden grundlag er brugerens pris.
+export async function createQuoteFromLead(orgId: string, input: CreateQuoteFromLeadInput, lines?: QuoteItemInput[], priceSource?: PriceSource | null) {
   const plan = await planQuoteFromLead(orgId, input);
-  const quoteLines = lines?.length ? lines : [plan.line];
+  const lineSource = priceSource ?? (plan.line.fixedPrice ? manualPriceSource("Prisen er angivet af brugeren ved oprettelse fra henvendelsen.") : null);
+  const quoteLines = lines?.length ? lines : [{ ...plan.line, priceSource: lineSource }];
   const deal = await createDeal(orgId, {
     customer: "existing" in plan.customer ? { existing: plan.customer.existing, fill: plan.customer.fill } : { new: plan.customer.new },
     project: plan.project,

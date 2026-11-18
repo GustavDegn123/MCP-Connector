@@ -1,4 +1,5 @@
 import * as z from "zod/v4";
+import { CONFIDENCE_LEVELS, PRICE_SOURCE_TYPES, REASONING_MAX, SOURCE_REFERENCE_KINDS } from "./price-sources.js";
 import { supabase } from "./supabase.js";
 
 // Tilbudssidens egne data (supabase/025_quote_page.sql): brugerens rettelser (public.quote_workspaces) og kommentarer
@@ -13,6 +14,14 @@ const MONEY = 1_000_000_000;
 const text = (max: number) => z.string().trim().max(max);
 const id = z.string().trim().min(1).max(100);
 
+// Postens prisgrundlag (db/price-sources.ts): fra tilbudslinjen, eller "manual" når brugeren har rettet prisen på siden.
+export const lineSourceSchema = z.object({
+  type: z.enum(PRICE_SOURCE_TYPES),
+  reference: z.object({ kind: z.enum(SOURCE_REFERENCE_KINDS), id: text(100).min(1), label: text(200).min(1) }).nullable(),
+  reasoning: text(REASONING_MAX).nullable(),
+  confidence: z.enum(CONFIDENCE_LEVELS).nullable(),
+});
+
 export const quoteLineSchema = z.object({
   id,
   category: text(100).min(1),
@@ -21,6 +30,8 @@ export const quoteLineSchema = z.object({
   unit: text(30),
   unitPrice: z.number().min(0).max(MONEY),
   basis: text(200).nullable(),
+  // Valgfri: poster gemt før prisgrundlaget fandtes har det ikke.
+  source: lineSourceSchema.nullable().optional(),
 });
 export type QuoteLine = z.output<typeof quoteLineSchema>;
 

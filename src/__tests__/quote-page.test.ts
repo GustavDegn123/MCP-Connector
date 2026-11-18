@@ -88,7 +88,7 @@ describe("priser", () => {
   });
 
   it("viser tilbudslinjer på timer som timer × timepris og andre som én samlet post", () => {
-    const base = { quoteId: "q", actualHours: null, actualMaterials: null, createdAt: "" };
+    const base = { quoteId: "q", actualHours: null, actualMaterials: null, createdAt: "", priceSource: null };
     const lines = linesFromQuoteItems(
       [
         { ...base, id: "a", description: "Tømrer", trade: "tømrer", estimatedHours: 10, hourlyRate: 500, estimatedMaterials: null, fixedPrice: null },
@@ -97,8 +97,8 @@ describe("priser", () => {
       "Prisregel: tilbygning",
     );
     expect(lines).toEqual([
-      { id: "a", category: "Tømrer", description: "Tømrer", quantity: 10, unit: "timer", unitPrice: 500, basis: "Prisregel: tilbygning" },
-      { id: "b", category: "Øvrigt", description: "Samlet", quantity: 1, unit: "sum", unitPrice: 1200, basis: "Prisregel: tilbygning" },
+      { id: "a", category: "Tømrer", description: "Tømrer", quantity: 10, unit: "timer", unitPrice: 500, basis: "Prisregel: tilbygning", source: null },
+      { id: "b", category: "Øvrigt", description: "Samlet", quantity: 1, unit: "sum", unitPrice: 1200, basis: "Prisregel: tilbygning", source: null },
     ]);
   });
 });

@@ -5,6 +5,7 @@ import { type AgentAction, createAgentAction } from "../db/agent-actions.js";
 import type { InboxItem, ParsedLead } from "../db/inbox.js";
 import { calculateEstimate } from "../db/project-estimates.js";
 import { listPricingRules, type PricingRule } from "../db/pricing-rules.js";
+import { type PriceSource, priceSourceFromEstimate } from "../db/price-sources.js";
 import type { QuoteItemInput } from "../db/quote-items.js";
 import { formatDKK } from "../lib/format.js";
 import { buildQuotePdf, quoteSender } from "../lib/quote-pdf.js";
@@ -83,6 +84,11 @@ export function allocateLines(total: number, items: LeadAssessment["line_items"]
   });
 }
 
+// Prisgrundlaget pr. fordelt linje: linjens andel af totalen står i begrundelsen.
+export function withPriceSources(lines: QuoteItemInput[] | undefined, total: number, source: (share: number) => PriceSource | null): QuoteItemInput[] | undefined {
+  return lines?.map((line) => ({ ...line, priceSource: source(total > 0 ? (line.fixedPrice ?? 0) / total : 1) }));
+}
+
 const validEmail = (value: string | null | undefined) => (value && z.email().safeParse(value.trim()).success ? value.trim() : null);
 
 export async function assessLead(email: EmailInput, lead: ParsedLead | null, rules: PricingRule[], companyName: string, ctx: AgentContext): Promise<LeadAssessment> {
@@ -112,8 +118,13 @@ export async function processLead(item: InboxItem, email: EmailInput, ctx: Agent
   const projectType = assessment.project_type ?? lead?.project_type;
   const estimate = projectType ? await calculateEstimate(ctx.orgId, { projectType, areaM2: assessment.quantity }) : null;
   const total = estimate?.total ?? null;
-  const lines = total ? allocateLines(total, assessment.line_items) : undefined;
-  const created = await createQuoteFromLead(ctx.orgId, { inbox_item_id: item.id, price_override: lines ? undefined : (total ?? undefined) }, lines);
+  const lines = total ? withPriceSources(allocateLines(total, assessment.line_items), total, (share) => priceSourceFromEstimate(estimate, assessment.quantity, share)) : undefined;
+  const created = await createQuoteFromLead(
+    ctx.orgId,
+    { inbox_item_id: item.id, price_override: lines ? undefined : (total ?? undefined) },
+    lines,
+    priceSourceFromEstimate(estimate, assessment.quantity),
+  );
   if (!total) return { kind: "needs_price", quoteId: created.quoteId };
 
   // PDF'en bygges nu, så et tilbud, der ikke kan blive til en PDF, ikke ender som en handling, der fejler ved godkendelsen.

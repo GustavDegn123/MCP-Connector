@@ -108,6 +108,8 @@ const TOOL_LABELS = {
 };
 
 export const DOTS = '<span class="dots" aria-hidden="true"><span></span><span></span><span></span></span>';
+// Tænke-indikatoren i svarets status, indtil første tekst kommer (og under tool-kald).
+const TYPING_DOTS = '<span class="typing-dots" aria-hidden="true"><span></span><span></span><span></span></span>';
 // Roterende statustekster, mens AI'en tænker uden at køre et tool.
 const THINKING_LABELS = ["Tænker...", "Analyserer dit spørgsmål...", "Forbereder svar..."];
 const AFTER_TOOL_LABELS = ["Gennemgår resultatet...", "Finder den bedste tilgang...", "Forbereder svar..."];
@@ -120,6 +122,10 @@ const REVEAL_MIN_CHARS = 2;
 // Tager en markdown-render længere end dette (meget lange svar), renderes der højst hvert SLOW_RENDER_INTERVAL_MS.
 const SLOW_RENDER_MS = 6;
 const SLOW_RENDER_INTERVAL_MS = 100;
+// Ny tekst toner frem (.chunk-appear i chat.css); skal matche animationens varighed.
+const CHUNK_FADE_MS = 300;
+// Blokke, der som helhed kan tone frem (glider også op); tekst midt i en eksisterende blok toner kun frem.
+const FADE_BLOCKS = /^(P|LI|H3|H4|PRE|BLOCKQUOTE|TABLE|TR|HR)$/;
 
 // Ét svar fra assistenten; kan fylde flere bobler, hvis en bekræftelse ligger midt i.
 export function createTurn({ userIndex, userEl }) {
@@ -127,7 +133,7 @@ export function createTurn({ userIndex, userEl }) {
 
   turn.newBubble = () => {
     const el = document.createElement("div");
-    el.className = "message assistant";
+    el.className = "message assistant message-bubble-appear";
     el.setAttribute("aria-busy", "true");
     const content = document.createElement("div");
     content.className = "content md";
@@ -136,7 +142,8 @@ export function createTurn({ userIndex, userEl }) {
     el.append(content, status);
     messagesEl.appendChild(el);
     // text: modtaget; shown: hvor meget af den der er vist; painted: hvor meget der står i DOM'en.
-    turn.bubble = { el, content, status, text: "", shown: 0, painted: 0, lastPaint: 0, slow: false, closing: false, frame: 0, rotateTimer: 0 };
+    // rendered: længden af den renderede tekst (textContent); reveals: nyligt viste stykker, der stadig toner frem.
+    turn.bubble = { el, content, status, text: "", shown: 0, painted: 0, lastPaint: 0, slow: false, closing: false, frame: 0, rotateTimer: 0, rendered: 0, reveals: [] };
     turn.setStatus(""); // tænke-indikator, indtil første token kommer
     updateWelcome();
     scrollToBottom();
@@ -158,7 +165,7 @@ export function createTurn({ userIndex, userEl }) {
       return;
     }
     status.hidden = false;
-    status.innerHTML = DOTS;
+    status.innerHTML = TYPING_DOTS;
     const text = document.createElement("span");
     text.className = "status-text";
     status.append(text);
@@ -199,23 +206,93 @@ export function createTurn({ userIndex, userEl }) {
       }
     }
     const started = performance.now();
-    bubble.content.innerHTML = renderMarkdown(text);
+    const html = renderMarkdown(text);
+    bubble.content.innerHTML = html;
+    bubble.el.classList.toggle("wide", /<(table|blockquote)/.test(html));
+    fadeInNewText(bubble);
     bubble.slow = performance.now() - started > SLOW_RENDER_MS;
     bubble.lastPaint = performance.now();
     bubble.painted = bubble.shown;
-    bubble.el.classList.toggle("wide", /<(table|blockquote)/.test(bubble.content.innerHTML));
-    if (!final && text) addCursor(bubble.content);
   }
 
-  // Cursoren sættes ind sidst i det sidste tekst-element (afsnit, punkt, overskrift eller kode).
-  function addCursor(content) {
-    let node = content.lastElementChild;
-    while (node && /^(UL|OL|BLOCKQUOTE)$/.test(node.tagName) && node.lastElementChild) node = node.lastElementChild;
-    if (node?.tagName === "PRE") node = node.querySelector("code") || node;
-    const cursor = document.createElement("span");
-    cursor.className = "stream-cursor";
-    cursor.setAttribute("aria-hidden", "true");
-    (node && /^(P|LI|H3|H4|CODE|PRE)$/.test(node.tagName) ? node : content).append(cursor);
+  // Ny tekst toner frem. Hele svaret renderes forfra hver frame, så en animation på et element ville starte forfra
+  // hver gang. I stedet huskes, hvornår hvert stykke tekst (målt i renderet textContent) blev vist første gang; efter
+  // hver render pakkes de stykker, der stadig er under CHUNK_FADE_MS gamle, ind igen med en negativ animation-delay
+  // svarende til deres alder, så animationen fortsætter, hvor den var. Renderet tekst vokser som et prefix
+  // (markdown-syntaks tæller ikke med), så positionerne holder fra frame til frame.
+  function fadeInNewText(bubble) {
+    const { content } = bubble;
+    const length = content.textContent.length;
+    const now = performance.now();
+    if (reducedMotion.matches) {
+      bubble.rendered = length;
+      bubble.reveals = [];
+      return;
+    }
+    // Kan skrumpe, fx når en halv tabel skjules igen; stykker efter den nye længde glemmes.
+    if (length < bubble.rendered) bubble.reveals = bubble.reveals.filter((r) => r.from < length);
+    if (length > bubble.rendered) bubble.reveals.push({ from: bubble.rendered, at: now });
+    bubble.rendered = length;
+    bubble.reveals = bubble.reveals.filter((r) => now - r.at < CHUNK_FADE_MS);
+    if (bubble.reveals.length === 0) return;
+
+    const reveals = bubble.reveals;
+    const firstFrom = reveals[0].from;
+    // Det nyeste stykke, der omfatter position offset (reveals er sorteret efter from).
+    const revealAt = (offset) => {
+      for (let i = reveals.length - 1; i >= 0; i--) if (reveals[i].from <= offset) return i;
+      return -1;
+    };
+    const animate = (el, reveal) => {
+      el.classList.add("chunk-appear");
+      el.style.animationDelay = `${-Math.round(now - reveal.at)}ms`;
+    };
+
+    let offset = 0;
+    // covered: indeks for det stykke, som en omsluttende blok allerede toner frem; dets tekst pakkes ikke ind igen.
+    function visit(node, covered) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        const start = offset;
+        const end = start + node.length;
+        offset = end;
+        if (end <= firstFrom) return;
+        // Del tekstnoden ved stykkernes grænser, bagfra, så de tidligere positioner i noden ikke flytter sig.
+        let tail = node;
+        const cuts = [];
+        for (let i = revealAt(start); i < reveals.length; i++) {
+          const from = Math.max(start, i < 0 ? start : reveals[i].from);
+          const to = Math.min(end, i + 1 < reveals.length ? reveals[i + 1].from : end);
+          if (from < to && i >= 0 && i !== covered) cuts.push({ i, from, to });
+        }
+        for (let k = cuts.length - 1; k >= 0; k--) {
+          const { i, from, to } = cuts[k];
+          if (to - start < tail.length) tail.splitText(to - start);
+          const piece = from > start ? tail.splitText(from - start) : tail;
+          const span = document.createElement("span");
+          animate(span, reveals[i]);
+          piece.replaceWith(span);
+          span.append(piece);
+        }
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      const size = node.textContent.length;
+      // Hele elementet er ældre end de stykker, der toner frem: spring det over uden at gå ned i det.
+      if (offset + size <= firstFrom) {
+        offset += size;
+        return;
+      }
+      let inner = covered;
+      if (FADE_BLOCKS.test(node.tagName) && offset >= firstFrom) {
+        const i = revealAt(offset);
+        if (i >= 0 && i !== covered) {
+          animate(node, reveals[i]);
+          inner = i;
+        }
+      }
+      for (const child of [...node.childNodes]) visit(child, inner);
+    }
+    for (const child of [...content.childNodes]) visit(child, -1);
   }
 
   function schedule(bubble) {
@@ -246,7 +323,7 @@ export function createTurn({ userIndex, userEl }) {
     if (bubble.shown < length || bubble.painted !== bubble.shown) schedule(bubble);
   }
 
-  // Den endelige render, når al tekst er vist: uden cursor og uden midlertidigt lukket formatering.
+  // Den endelige render, når al tekst er vist: uden midlertidigt lukket formatering. De sidste stykker toner færdigt frem.
   function finish(bubble) {
     cancelAnimationFrame(bubble.frame);
     bubble.frame = 0;

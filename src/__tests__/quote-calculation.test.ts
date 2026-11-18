@@ -33,6 +33,7 @@ const item = (estimatedHours: number, hourlyRate: number, estimatedMaterials: nu
   actualHours: actual?.hours ?? null,
   actualMaterials: actual?.materials ?? null,
   createdAt: "2026-01-01T00:00:00Z",
+  priceSource: null,
 });
 
 beforeEach(() => {

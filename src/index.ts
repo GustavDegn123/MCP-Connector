@@ -1,4 +1,4 @@
-import "./lib/env.js";
+import { requireEnv } from "./lib/env.js";
 // Lige efter env.js, så Sentry er initialiseret, før resten af appen indlæses.
 import { Sentry } from "./lib/sentry.js";
 import path from "node:path";
@@ -51,18 +51,22 @@ const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..",
 const app = createMcpExpressApp({ host: "0.0.0.0", jsonLimit: "1mb" });
 // Fly.io's proxy står foran appen; uden dette er req.ip proxyens IP, og alle brugere ville dele én rate limit.
 app.set("trust proxy", 1);
-// Security headers. CSP kører i report-only, indtil overtrædelserne (inline-scripts, Chart.js fra CDN, eksterne logoer) er ryddet op.
+// Security headers med håndhævet CSP. Alle scripts og stylesheets serveres fra egen origin (vendor-biblioteker ligger i
+// public/js/vendor/); kun Google Fonts er eksternt. Resten af direktiverne er helmets standard (default-src 'self',
+// object-src 'none', script-src-attr 'none', form-action 'self' osv.).
+// Billeder: logoer, favicons, avatarer og dokument-previews ligger i Supabase Storage (db/logos.ts, db/documents.ts).
+const SUPABASE_ORIGIN = new URL(requireEnv("SUPABASE_URL")).origin;
 app.use(
   helmet({
     contentSecurityPolicy: {
-      reportOnly: true,
       directives: {
         scriptSrc: ["'self'"],
         styleSrc: ["'self'", "https://fonts.googleapis.com"],
         fontSrc: ["'self'", "https://fonts.gstatic.com"],
+        imgSrc: ["'self'", "data:", "blob:", SUPABASE_ORIGIN],
         frameAncestors: ["'none'"],
-        // Ignoreres af browsere i report-only og ville give en advarsel i konsollen.
-        upgradeInsecureRequests: null,
+        // Kun i produktion: lokalt kører appen på http://localhost.
+        upgradeInsecureRequests: process.env.NODE_ENV === "production" ? [] : null,
       },
     },
   }),

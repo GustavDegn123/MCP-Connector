@@ -4,6 +4,7 @@ import { getCustomer } from "../../db/customers.js";
 import { getInboxItem, getInboxItemByQuote, type InboxItem, leadSchema, listInboxItemsForProject, type ParsedLead } from "../../db/inbox.js";
 import { getPricingRule } from "../../db/pricing-rules.js";
 import { type ExternalRef, getProject, getProjectExternalRefs, type Project } from "../../db/projects.js";
+import type { PriceSourceType } from "../../db/price-sources.js";
 import { createQuoteItems, deleteQuoteItem, estimatedLineTotal, type QuoteItem, type QuoteItemInput } from "../../db/quote-items.js";
 import { getWorkspace, listQuoteComments, type QuoteLine, type QuoteType, type WorkspaceData } from "../../db/quote-page.js";
 import { getQuote, getQuotesWithItemsForProjects, type QuoteWithItems, representativeQuote } from "../../db/quotes.js";
@@ -87,10 +88,20 @@ const PRICE_BASIS: Record<NonNullable<AgentActionDraft["priceSource"]>, (type: s
   user: () => "Rettet af bruger",
 };
 
+// Kort tekst til "Grundlag"-kolonnen ud fra linjens eget prisgrundlag.
+const SOURCE_BASIS: Record<PriceSourceType, string> = {
+  pricelist: "Prisliste",
+  historical: "Tidligere sager",
+  ai_estimate: "AI-estimat",
+  manual: "Manuel",
+};
+
 // Tilbuddets linjer som poster: timer × timepris, når linjen kun er prissat på timer; ellers én samlet post.
+// basis er fallback for linjer uden eget prisgrundlag (tilbuddets samlede kilde fra salgsagenten).
 export function linesFromQuoteItems(items: QuoteItem[], basis: string | null): QuoteLine[] {
   return items.map((item) => {
     const hoursOnly = Boolean(item.estimatedHours && item.hourlyRate) && !item.estimatedMaterials && !item.fixedPrice;
+    const source = item.priceSource;
     return {
       id: item.id,
       category: item.trade?.trim() ? capitalize(item.trade.trim()) : "Øvrigt",
@@ -98,7 +109,8 @@ export function linesFromQuoteItems(items: QuoteItem[], basis: string | null): Q
       quantity: hoursOnly ? item.estimatedHours! : 1,
       unit: hoursOnly ? "timer" : "sum",
       unitPrice: hoursOnly ? item.hourlyRate! : estimatedLineTotal(item),
-      basis,
+      basis: source ? (source.reference?.label ?? SOURCE_BASIS[source.type]) : basis,
+      source,
     };
   });
 }
@@ -114,7 +126,12 @@ export function pricedQuoteItems(lines: QuoteLine[], totals: PriceTotals): Quote
     const price = i === lines.length - 1 ? rest : Math.round(line.quantity * line.unitPrice * factor);
     rest -= price;
     const qty = line.unit === "sum" && line.quantity === 1 ? "" : ` (${amount.format(line.quantity)} ${line.unit})`;
-    return { description: `${line.description}${qty}`.slice(0, 1000), trade: line.category, fixedPrice: price };
+    // Prisgrundlaget følger posten over på tilbudslinjen; kunden ser det ikke (PDF og mail bruger kun tekst og pris).
+    // Er risikotillæg eller avance lagt på, står det i begrundelsen, så den stadig forklarer linjens pris.
+    const source = line.source ?? null;
+    const markup = factor !== 1 && source ? ` Risikotillæg (${totals.riskPercent} %) og avance (${totals.marginPercent} %) er fordelt på posterne.` : "";
+    const priceSource = source && markup ? { ...source, reasoning: `${source.reasoning ?? ""}${markup}`.trim() } : source;
+    return { description: `${line.description}${qty}`.slice(0, 1000), trade: line.category, fixedPrice: price, priceSource };
   });
 }
 
@@ -143,7 +160,7 @@ async function loadDeal(orgId: string, id: string): Promise<Deal | null> {
 
   const projectId = requested?.projectId ?? lead?.projectId ?? null;
   const project = projectId ? await getProject(orgId, projectId) : null;
-  const quotes = project ? await getQuotesWithItemsForProjects(orgId, [project.id]) : [];
+  const quotes = project ? await getQuotesWithItemsForProjects(orgId, [project.id], { withSources: true }) : [];
   const quote = (requested && quotes.find((q) => q.quote.id === requested.id)) || representativeQuote(quotes) || null;
   return { key: lead?.id ?? quote!.quote.id, lead, quote, quotes, project };
 }

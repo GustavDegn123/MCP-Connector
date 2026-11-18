@@ -164,7 +164,8 @@ const artifacts = (() => {
 
   // --- Grafer (Chart.js, indlæses først når en graf vises) ---
 
-  const CHART_JS_URL = "https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js";
+  // Chart.js 4.4.7 (dist/chart.umd.js fra npm), serveret lokalt: CSP tillader kun scripts fra egen origin.
+  const CHART_JS_URL = "/js/vendor/chart.min.js";
   // Samme farveregel som PowerPoint-filen (chartPalette i presentations/tools.ts): orgens primær- og accentfarve,
   // ellers platformens standard. Modellens farvevalg (dataset.color i ældre præsentationer) ignoreres.
   const CHART_PALETTE = ["#6b9e8a", "#1e3a2f", "#e8dcc8", "#4a7a68", "#2d5a47", "#c4b5a0"];

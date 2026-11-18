@@ -15,6 +15,10 @@ function formatEventTime(start, end) {
     : `${date.format(s)} ${time.format(s)} – ${date.format(e)} ${time.format(e)}`;
 }
 
+// Prisgrundlag på tilbudslinjer (samme ikoner som på tilbudssiden, quotes.js).
+const PRICE_SOURCE_ICONS = { pricelist: "📋", historical: "📊", ai_estimate: "🤖", manual: "✏️" };
+const CONFIDENCE_TEXT = { high: "høj sikkerhed", medium: "middel sikkerhed", low: "lav sikkerhed" };
+
 function formatAmount(value) {
   return new Intl.NumberFormat("da-DK", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
 }
@@ -235,7 +239,9 @@ const CONFIRMATIONS = {
             ...d.lines.map(
               (l) =>
                 `${l.description}${l.trade ? ` (${l.trade})` : ""}: ${formatHours(l.estimatedHours)} à ${formatDkk(l.hourlyRate)}` +
-                `${l.estimatedMaterials ? ` + materialer ${formatDkk(l.estimatedMaterials)}` : ""} = ${formatDkk(l.lineTotal)}`,
+                `${l.estimatedMaterials ? ` + materialer ${formatDkk(l.estimatedMaterials)}` : ""} = ${formatDkk(l.lineTotal)}` +
+                // Prisgrundlaget (AI'ens angivelse), så brugeren ser hvorfra prisen kommer, før tilbuddet oprettes.
+                (l.priceSource?.reasoning ? `\n   ${PRICE_SOURCE_ICONS[l.priceSource.type] ?? ""} ${l.priceSource.reasoning}${CONFIDENCE_TEXT[l.priceSource.confidence] ? ` (${CONFIDENCE_TEXT[l.priceSource.confidence]})` : ""}` : ""),
             ),
             ...(d.notes ? ["", d.notes] : []),
           ].join("\n")

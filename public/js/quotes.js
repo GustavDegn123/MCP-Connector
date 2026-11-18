@@ -174,6 +174,7 @@
       unit: (l.unit || "").trim().slice(0, 30),
       unitPrice: Math.max(0, Number(l.unitPrice) || 0),
       basis: l.basis?.trim() || null,
+      source: l.source ?? null,
     }));
 
   function linesChanged() {
@@ -610,7 +611,7 @@
         catCell.colSpan = 7;
         catRow.append(catCell);
         tbody.append(catRow);
-        for (const line of lines.filter((l) => l.category === category)) tbody.append(lineRow(line, renderTable));
+        for (const line of lines.filter((l) => l.category === category)) tbody.append(...lineRows(line, renderTable));
         table.append(tbody);
       }
       const tableWrap = el("div", "detail-table-wrap");
@@ -624,7 +625,98 @@
     return wrap;
   }
 
-  function lineRow(line, rerender) {
+  // --- Prisgrundlag pr. post. Kun internt: kunden får PDF og mail med postens tekst og pris, aldrig grundlaget. ---
+  const SOURCE_TYPES = {
+    pricelist: { icon: "📋", label: "Prisliste" },
+    historical: { icon: "📊", label: "Tidligere sager" },
+    ai_estimate: { icon: "🤖", label: "AI-estimat" },
+    manual: { icon: "✏️", label: "Manuel" },
+  };
+  const CONFIDENCE = { high: "Høj sikkerhed", medium: "Middel sikkerhed", low: "Lav sikkerhed" };
+
+  // Hvor kilden kan åbnes. Prisregler har endnu ingen egen side, så de vises uden link.
+  function sourceHref(reference) {
+    if (reference?.kind === "project") return `/chat#projects/${encodeURIComponent(reference.id)}`;
+    if (reference?.kind === "intelligence_item") return "/chat#intelligens/erfaringstal";
+    return null;
+  }
+
+  // Retter brugeren antal eller pris, er prisen brugerens egen; det oprindelige grundlag står stadig i begrundelsen.
+  function manualSource(previous) {
+    const before = previous && previous.type !== "manual" ? ` Oprindeligt: ${SOURCE_TYPES[previous.type]?.label ?? previous.type}${previous.reasoning ? ` – ${previous.reasoning}` : ""}` : "";
+    return { type: "manual", reference: null, reasoning: `Rettet på tilbudssiden.${before}`.slice(0, 1000), confidence: null };
+  }
+
+  function confidenceBadge(confidence) {
+    const badge = el("span", `quote-confidence ${confidence}`);
+    badge.append(el("span", "quote-confidence-dot"), el("span", "", CONFIDENCE[confidence]));
+    return badge;
+  }
+
+  // Grundlag-cellen (ikon, kort navn, sikkerhed som farveprik) og en udfoldelig række med begrundelse og kilde.
+  function sourceCells(line, colSpan) {
+    const cell = el("td", "quote-basis");
+    const detailRow = el("tr", "quote-source-row");
+    detailRow.hidden = true;
+    const detail = el("td");
+    detail.colSpan = colSpan;
+    detailRow.append(detail);
+    const detailId = `quote-source-${line.id}`;
+    detail.id = detailId;
+
+    const render = () => {
+      const source = line.source;
+      cell.replaceChildren();
+      detail.replaceChildren();
+      if (!source) {
+        cell.textContent = line.basis ?? "—";
+        detailRow.hidden = true;
+        return;
+      }
+      const type = SOURCE_TYPES[source.type] ?? { icon: "•", label: source.type };
+      const toggle = el("button", "quote-source-toggle");
+      toggle.type = "button";
+      toggle.setAttribute("aria-expanded", String(!detailRow.hidden));
+      toggle.setAttribute("aria-controls", detailId);
+      toggle.title = "Vis prisgrundlag";
+      toggle.append(el("span", "quote-source-icon", type.icon), el("span", "quote-source-label", source.reference?.label ?? type.label));
+      if (source.confidence) {
+        const dot = el("span", `quote-confidence-dot ${source.confidence}`);
+        dot.title = CONFIDENCE[source.confidence];
+        dot.setAttribute("aria-label", CONFIDENCE[source.confidence]);
+        toggle.append(dot);
+      }
+      toggle.addEventListener("click", () => {
+        detailRow.hidden = !detailRow.hidden;
+        toggle.setAttribute("aria-expanded", String(!detailRow.hidden));
+      });
+      cell.append(toggle);
+
+      const box = el("div", "quote-price-source");
+      const head = el("div", "quote-source-head");
+      head.append(el("span", "quote-source-title", `${type.icon} Prisgrundlag: ${type.label}`));
+      if (source.confidence) head.append(confidenceBadge(source.confidence));
+      box.append(head);
+      if (source.reasoning) box.append(el("p", "quote-source-reasoning", source.reasoning));
+      if (source.reference) {
+        const ref = el("p", "quote-source-ref", "Kilde: ");
+        const href = sourceHref(source.reference);
+        if (href) {
+          const link = el("a", "", source.reference.label);
+          link.href = href;
+          ref.append(link);
+        } else {
+          ref.append(el("span", "", source.reference.label));
+        }
+        box.append(ref);
+      }
+      detail.append(box);
+    };
+    render();
+    return { cell, detailRow, render };
+  }
+
+  function lineRows(line, rerender) {
     const tr = el("tr");
     const desc = el("input", "quote-input");
     desc.value = line.description;
@@ -641,8 +733,15 @@
     const price = numberInput(line.unitPrice, { label: `Enhedspris, ${line.description}` });
     const total = el("td", "num quote-line-total", kr((Number(line.quantity) || 0) * (Number(line.unitPrice) || 0)));
     const update = () => {
-      line.quantity = Math.max(0, Number(qty.value) || 0);
-      line.unitPrice = Math.max(0, Number(price.value) || 0);
+      const quantity = Math.max(0, Number(qty.value) || 0);
+      const unitPrice = Math.max(0, Number(price.value) || 0);
+      if ((quantity !== line.quantity || unitPrice !== line.unitPrice) && line.source?.type !== "manual") {
+        line.source = manualSource(line.source);
+        line.basis = "Manuel";
+        source.render();
+      }
+      line.quantity = quantity;
+      line.unitPrice = unitPrice;
       line.unit = unit.value;
       total.textContent = kr(line.quantity * line.unitPrice);
       linesChanged();
@@ -650,6 +749,7 @@
     qty.addEventListener("input", update);
     price.addEventListener("input", update);
     unit.addEventListener("input", update);
+    const source = sourceCells(line, 7);
     const remove = button("", "icon-button", "trash-2");
     remove.setAttribute("aria-label", `Fjern ${line.description}`);
     remove.addEventListener("click", () => {
@@ -669,11 +769,10 @@
       td.append(node);
       tr.append(td);
     }
-    const basis = el("td", "quote-basis", line.basis ?? "—");
     const tdRemove = el("td");
     tdRemove.append(remove);
-    tr.append(total, basis, tdRemove);
-    return tr;
+    tr.append(total, source.cell, tdRemove);
+    return [tr, source.detailRow];
   }
 
   function addLineForm(rerender) {
@@ -697,7 +796,16 @@
     form.append(datalist, category, desc, submit);
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      state.local.lines.push({ id: newId(), category: category.value.trim(), description: desc.value.trim(), quantity: 1, unit: "stk", unitPrice: 0, basis: "Manuel" });
+      state.local.lines.push({
+        id: newId(),
+        category: category.value.trim(),
+        description: desc.value.trim(),
+        quantity: 1,
+        unit: "stk",
+        unitPrice: 0,
+        basis: "Manuel",
+        source: { type: "manual", reference: null, reasoning: "Tilføjet på tilbudssiden.", confidence: null },
+      });
       linesChanged();
       desc.value = "";
       rerender();
@@ -781,7 +889,7 @@
         const top = el("div", "quote-supplier-top");
         top.append(el("span", "quote-supplier-name", l.description), el("span", "quote-supplier-price", kr(l.quantity * l.unitPrice)));
         item.append(top);
-        if (l.basis) item.append(el("p", "detail-hint", l.basis));
+        if (l.basis) item.append(el("p", "detail-hint", `${l.source ? `${SOURCE_TYPES[l.source.type]?.icon ?? ""} ` : ""}${l.basis}`));
         list.append(item);
       }
       box.append(list);

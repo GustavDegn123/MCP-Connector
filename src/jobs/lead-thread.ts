@@ -10,7 +10,8 @@ import { DEFAULT_TIME_ZONE, formatDKK } from "../lib/format.js";
 import { logWarning } from "../lib/log.js";
 import { buildQuotePdf, quoteSender } from "../lib/quote-pdf.js";
 import { type AgentContext, askForJson, type EmailInput, isReply, withSignature } from "./agent-common.js";
-import { allocateLines, type LeadOutcome } from "./process-lead.js";
+import { allocateLines, type LeadOutcome, withPriceSources } from "./process-lead.js";
+import { aiEstimatePriceSource, priceSourceFromEstimate } from "../db/price-sources.js";
 
 // Tråde med en henvendelse: agenten har bedt kunden om flere oplysninger (reply_draft, godkendt og sendt), og kunden svarer.
 // Tråden findes ud fra agentens egne handlinger: alle handlinger i en tråd har den oprindelige henvendelse som related_ids.lead_id.
@@ -118,6 +119,7 @@ const replyAssessmentSchema = z.object({
   quantity: z.number().positive().nullable().catch(null),
   line_items: z.array(z.object({ description: z.string().trim().min(1), share: z.number().positive() })).catch([]),
   estimated_total: z.number().positive().max(100_000_000).nullable().catch(null),
+  price_reasoning: z.string().trim().max(500).nullable().catch(null),
   lost_reason: nullableText,
 });
 
@@ -162,6 +164,7 @@ Svar med præcis ét JSON-objekt:
   "quantity": kun ved complete: mængden som tal, ellers null,
   "line_items": kun ved complete: 2-${MAX_LINES} poster, som arbejdet naturligt deles i, med share = postens andel af prisen (summer til 1), fx [{"description": "Maling af vægge og lofter, 2 gange", "share": 0.6}, ...],
   "estimated_total": kun ved complete: dit bedste skøn over den samlede pris i DKK ekskl. moms for arbejde og materialer til danske markedspriser. Det er et udkast, som håndværkeren altid retter før afsendelse,
+  "price_reasoning": kun ved complete: én kort sætning om grundlaget for estimated_total med tallene, fx "Typisk pris for malerarbejde i København er 150-200 kr/m²; 85 m² × 175 kr". Vises kun internt for håndværkeren,
   "lost_reason": "kun ved declined: hvorfor, hvis kunden skriver det"
 }`;
 }
@@ -220,8 +223,10 @@ export async function handleThreadReply(item: InboxItem, thread: LeadThread, ass
   const estimate = projectType && quantity ? await calculateEstimate(ctx.orgId, { projectType, areaM2: quantity }) : null;
   const priceSource = estimate?.total ? "calculated" : assessment.estimated_total ? "ai_estimate" : null;
   const total = estimate?.total ?? (assessment.estimated_total ? Math.round(assessment.estimated_total) : null);
-  const lines = total ? allocateLines(total, assessment.line_items) : undefined;
-  const created = await createQuoteFromLead(ctx.orgId, { inbox_item_id: item.id, price_override: lines ? undefined : (total ?? undefined) }, lines);
+  // Prisgrundlaget: estimatets prisregel eller historik, ellers Claudes skøn med dens egen begrundelse.
+  const source = (share = 1) => (estimate?.total ? priceSourceFromEstimate(estimate, quantity, share) : total ? aiEstimatePriceSource(assessment.price_reasoning, share) : null);
+  const lines = total ? withPriceSources(allocateLines(total, assessment.line_items), total, source) : undefined;
+  const created = await createQuoteFromLead(ctx.orgId, { inbox_item_id: item.id, price_override: lines ? undefined : (total ?? undefined) }, lines, source());
   // Den oprindelige henvendelse kobles også til sagen, så hele samtalen står på sagen.
   await markProcessed(ctx.orgId, thread.lead.id, created.projectId, created.quoteId).catch((err: unknown) => logWarning(`[Salgsagent] Henvendelse ${thread.lead.id} kunne ikke kobles til sag ${created.projectId}`, err));
   if (!total || !priceSource) return { kind: "needs_price", quoteId: created.quoteId };

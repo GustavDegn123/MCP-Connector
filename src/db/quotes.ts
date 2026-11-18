@@ -1,5 +1,5 @@
 import { getProject } from "./projects.js";
-import { estimatedLineTotal, getQuoteItems, QUOTE_ITEM_COLUMNS, type QuoteItem, toQuoteItem } from "./quote-items.js";
+import { estimatedLineTotal, getQuoteItems, itemColumns, QUOTE_ITEM_COLUMNS, type QuoteItem, toQuoteItem, withSourceFallback } from "./quote-items.js";
 import { constructionDb } from "./supabase.js";
 
 // Tilbud (construction.quotes) på en sag. Hvert nyt tilbud på samme sag får version + 1. Serveren bruger service-nøglen,
@@ -189,14 +189,17 @@ function toQuoteWithItems(row: any): QuoteWithItems {
   return { quote: toQuote(row), items, totals: quoteTotals(items) };
 }
 
-// Tilbud med linjer for flere sager i ét opslag (til statistik pr. projekttype).
-export async function getQuotesWithItemsForProjects(orgId: string, projectIds: string[]): Promise<QuoteWithItems[]> {
+// Tilbud med linjer for flere sager i ét opslag (til statistik pr. projekttype). withSources: også linjernes prisgrundlag
+// (tilbudssiden); statistikken behøver det ikke.
+export async function getQuotesWithItemsForProjects(orgId: string, projectIds: string[], { withSources = false } = {}): Promise<QuoteWithItems[]> {
   if (!projectIds.length) return [];
-  const { data, error } = await constructionDb()
-    .from("quotes")
-    .select(`${COLUMNS}, quote_items(${QUOTE_ITEM_COLUMNS})`)
-    .eq("org_id", orgId)
-    .in("project_id", projectIds);
+  const { data, error } = await withSourceFallback(() =>
+    constructionDb()
+      .from("quotes")
+      .select(`${COLUMNS}, quote_items(${withSources ? itemColumns() : QUOTE_ITEM_COLUMNS})`)
+      .eq("org_id", orgId)
+      .in("project_id", projectIds),
+  );
   if (error) throw new Error(`Kunne ikke hente tilbud: ${error.message}`);
   return (data ?? []).map(toQuoteWithItems);
 }

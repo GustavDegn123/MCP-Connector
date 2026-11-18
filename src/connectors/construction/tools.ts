@@ -32,6 +32,7 @@ import { getProjectTypeStats } from "../../db/project-stats.js";
 import { externalSyncText, syncProjectToExternalSystem } from "../../jobs/sync-external.js";
 import { calculateEstimate, findSimilarProjects } from "../../db/project-estimates.js";
 import { listPricingRules, type PricingRule, PricingRuleError, setPricingRule } from "../../db/pricing-rules.js";
+import { manualPriceSource, type PriceSource, PriceSourceError, priceSourceInputSchema, resolvePriceSource } from "../../db/price-sources.js";
 import {
   autoLinkInvoices,
   getInvoiceWithCustomer,
@@ -104,11 +105,12 @@ export const createQuoteSchema = z.object({
         estimatedHours: hours.describe("Estimerede timer"),
         hourlyRate: dkk.describe("Timepris i DKK"),
         estimatedMaterials: dkk.default(0).describe("Estimerede materialer i DKK"),
+        priceSource: priceSourceInputSchema,
       }),
     )
     .min(1)
     .max(100)
-    .describe("Tilbuddets linjeposter"),
+    .describe("Tilbuddets linjeposter, hver med sit prisgrundlag (priceSource)"),
   notes: text(5000).optional().describe("Noter til tilbuddet, fx forbehold"),
 });
 
@@ -162,6 +164,9 @@ export const updateQuoteItemSchema = z
     hourlyRate: dkk.optional().describe("Ny timepris i DKK"),
     estimatedMaterials: dkk.optional().describe("Nye estimerede materialer i DKK"),
     fixedPrice: dkk.nullable().optional().describe("Fast pris for hele linjen i DKK ekskl. moms (fx en samlet pris fra en kundehenvendelse); lægges til timer og materialer. null fjerner den"),
+    priceSource: priceSourceInputSchema
+      .optional()
+      .describe("Nyt prisgrundlag, når du ændrer prisen ud fra en prisregel, tidligere sager eller et skøn. Udelades det, mens prisen ændres, registreres prisen som manuel (sat af brugeren)"),
   })
   .refine((input) => ["description", "trade", "estimatedHours", "hourlyRate", "estimatedMaterials", "fixedPrice"].some((field) => input[field as keyof typeof input] !== undefined), {
     message: "Angiv mindst ét felt at ændre.",
@@ -257,6 +262,7 @@ function itemJson(item: QuoteItem) {
     lineTotal: round(estimatedLineTotal(item)),
     actualHours: item.actualHours,
     actualMaterials: item.actualMaterials,
+    priceSource: item.priceSource ?? undefined,
   };
 }
 
@@ -327,8 +333,21 @@ async function createProjectCustomer(orgId: string, input: z.output<typeof creat
   return json({ created: true, customer: { id: customer.id, name: customer.name, contactPerson: customer.contactPerson, email: customer.email, phone: customer.phone, address: customer.address } });
 }
 
+// Prisgrundlaget for hver linje slås op, før noget oprettes: en reference til en prisregel eller sag, der ikke findes,
+// går tilbage til AI'en som svar i stedet for at blive gemt.
+async function resolveItemSources<T extends { priceSource: z.output<typeof priceSourceInputSchema> }>(orgId: string, items: T[]) {
+  return Promise.all(items.map(async (item) => ({ ...item, priceSource: await resolvePriceSource(orgId, item.priceSource) })));
+}
+
 // Tilbud og linjer oprettes i to trin; fejler linjerne, slettes tilbuddet igen, så der ikke ligger et tomt tilbud.
-async function createQuoteTool(orgId: string, { projectId, items, notes }: z.output<typeof createQuoteSchema>): Promise<string> {
+async function createQuoteTool(orgId: string, { projectId, items: input, notes }: z.output<typeof createQuoteSchema>): Promise<string> {
+  let items: (Omit<(typeof input)[number], "priceSource"> & { priceSource: PriceSource })[];
+  try {
+    items = await resolveItemSources(orgId, input);
+  } catch (err) {
+    if (err instanceof PriceSourceError) return `Tilbuddet blev ikke oprettet: ${err.message}`;
+    throw err;
+  }
   const quote = await createQuote(orgId, { projectId, notes });
   try {
     await createQuoteItems(orgId, quote.id, items);
@@ -436,8 +455,17 @@ async function updateQuoteStatusTool({ orgId, userId }: OrgUser, { quoteId, stat
 }
 
 // Svaret har den opdaterede linjepost og tilbuddets nye totaler.
-async function updateQuoteItemTool(orgId: string, { quoteItemId, trade, ...fields }: z.output<typeof updateQuoteItemSchema>): Promise<string> {
-  const item = await updateQuoteItemFields(orgId, quoteItemId, { ...fields, trade: trade === "" ? null : trade });
+// En ændret pris uden nyt grundlag er brugerens egen (AI'en retter på brugerens vegne); ellers bevares det eksisterende grundlag.
+async function updateQuoteItemTool(orgId: string, { quoteItemId, trade, priceSource: sourceInput, ...fields }: z.output<typeof updateQuoteItemSchema>): Promise<string> {
+  const priceChanged = (["estimatedHours", "hourlyRate", "estimatedMaterials", "fixedPrice"] as const).some((field) => fields[field] !== undefined);
+  let priceSource: PriceSource | undefined;
+  try {
+    priceSource = sourceInput ? await resolvePriceSource(orgId, sourceInput) : priceChanged ? manualPriceSource("Prisen er rettet af brugeren i chatten.") : undefined;
+  } catch (err) {
+    if (err instanceof PriceSourceError) return `Linjeposten blev ikke rettet: ${err.message}`;
+    throw err;
+  }
+  const item = await updateQuoteItemFields(orgId, quoteItemId, { ...fields, trade: trade === "" ? null : trade, priceSource });
   if (!item) throw new Error("Linjeposten findes ikke.");
   const quote = await getQuoteWithItems(orgId, item.quoteId);
   return json({ updated: true, item: itemJson(item), quote: quote ? quoteJson(quote) : undefined });
@@ -742,7 +770,9 @@ export const constructionTools: ConnectorTool[] = [
     description:
       "Opretter et tilbud på en sag med linjeposter (beskrivelse, fag, estimerede timer, timepris i DKK og estimerede materialer i DKK). " +
       "Hvert nyt tilbud på samme sag bliver en ny version. Returnerer tilbuddet med linjetotaler og samlet total i DKK. " +
-      "Brug get_project_type_stats først, så timer og priser bygger på organisationens historik.",
+      "Brug calculate_estimate, find_similar_projects eller get_project_type_stats først, så timer og priser bygger på organisationens prisregler og historik. " +
+      "Angiv for hver linje priceSource: hvor prisen kommer fra (prisregel med dens projekttype som reference, en tidligere sag med dens id, eller dit eget skøn), " +
+      "en kort begrundelse med tallene og hvor sikker prisen er. Er det et skøn, så forklar grundlaget. Brugeren ser grundlaget på tilbudssiden; kunden ser det aldrig.",
     schema: createQuoteSchema,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     run: createQuoteTool,

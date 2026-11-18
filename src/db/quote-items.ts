@@ -1,4 +1,6 @@
 import { toNumber } from "../lib/parse.js";
+import { logWarning } from "../lib/log.js";
+import { PRICE_SOURCE_COLUMNS, type PriceSource, priceSourceFromRow, priceSourceToRow } from "./price-sources.js";
 import { constructionDb } from "./supabase.js";
 
 // Linjeposter på tilbud (construction.quote_items). Tabellen har ingen org_id, så adgang tjekkes via tilbuddet:
@@ -6,6 +8,7 @@ import { constructionDb } from "./supabase.js";
 // Tilbuddets total_amount genberegnes her, når linjernes estimater ændres, så den er summen af de estimerede linjetotaler
 // (importerede tilbud kan have en anden tilbudspris, der bevares, indtil estimaterne ændres).
 // En linje kan også have en fast pris (fixed_price, fx en samlet pris fra et lead), der lægges til timer og materialer.
+// priceSource er linjens prisgrundlag (db/price-sources.ts); kun internt, aldrig i PDF eller tilbudsmail.
 
 export interface QuoteItem {
   id: string;
@@ -19,6 +22,8 @@ export interface QuoteItem {
   actualHours: number | null;
   actualMaterials: number | null;
   createdAt: string;
+  // null: intet registreret grundlag (ældre linjer, eller hentet uden kildekolonnerne, fx til statistik).
+  priceSource: PriceSource | null;
 }
 
 export interface QuoteItemInput {
@@ -30,11 +35,35 @@ export interface QuoteItemInput {
   fixedPrice?: number | null;
   actualHours?: number | null;
   actualMaterials?: number | null;
+  // undefined: uændret; null: rydder grundlaget.
+  priceSource?: PriceSource | null;
 }
 
 export type QuoteItemUpdate = Partial<QuoteItemInput>;
 
+// Basiskolonnerne; massehentninger til statistik (db/quotes.ts) bruger kun dem.
 export const QUOTE_ITEM_COLUMNS = "id, quote_id, description, trade, estimated_hours, hourly_rate, estimated_materials, fixed_price, actual_hours, actual_materials, created_at";
+
+// Kildekolonnerne kommer med migration 033. Mangler de (migrationen er ikke kørt endnu), virker tilbud stadig: første fejl
+// slår dem fra i resten af processens levetid, og linjerne gemmes og hentes uden prisgrundlag.
+let sourceColumns = true;
+const MISSING_COLUMN = /source_type|source_reference|reasoning|confidence/;
+
+function isMissingSourceColumn(error: { code?: string; message?: string } | null): boolean {
+  return Boolean(error && (error.code === "42703" || error.code === "PGRST204") && MISSING_COLUMN.test(error.message ?? ""));
+}
+
+export const itemColumns = () => (sourceColumns ? `${QUOTE_ITEM_COLUMNS}, ${PRICE_SOURCE_COLUMNS}` : QUOTE_ITEM_COLUMNS);
+
+// Kører en forespørgsel med kildekolonnerne og igen uden, hvis de ikke findes i databasen. run skal bygge forespørgslen med
+// itemColumns() hver gang, så andet forsøg er uden kolonnerne.
+export async function withSourceFallback<T extends { error: { code?: string; message?: string } | null }>(run: () => PromiseLike<T>): Promise<T> {
+  const result = await run();
+  if (!sourceColumns || !isMissingSourceColumn(result.error)) return result;
+  sourceColumns = false;
+  logWarning("Prisgrundlag på tilbudslinjer er slået fra (kør supabase/033_quote_item_price_sources.sql)", result.error?.message);
+  return run();
+}
 
 
 export function toQuoteItem(row: any): QuoteItem {
@@ -50,6 +79,7 @@ export function toQuoteItem(row: any): QuoteItem {
     actualHours: toNumber(row.actual_hours),
     actualMaterials: toNumber(row.actual_materials),
     createdAt: row.created_at,
+    priceSource: priceSourceFromRow(row),
   };
 }
 
@@ -75,6 +105,7 @@ function toRow(input: QuoteItemUpdate): Record<string, unknown> {
   if (input.fixedPrice !== undefined) row.fixed_price = input.fixedPrice;
   if (input.actualHours !== undefined) row.actual_hours = input.actualHours;
   if (input.actualMaterials !== undefined) row.actual_materials = input.actualMaterials;
+  if (input.priceSource !== undefined && sourceColumns) Object.assign(row, priceSourceToRow(input.priceSource));
   return row;
 }
 
@@ -86,12 +117,9 @@ async function assertQuoteInOrg(orgId: string, quoteId: string): Promise<void> {
 
 // null hvis linjen ikke findes, eller tilbuddet ikke tilhører organisationen.
 export async function getQuoteItem(orgId: string, itemId: string): Promise<QuoteItem | null> {
-  const { data, error } = await constructionDb()
-    .from("quote_items")
-    .select(`${QUOTE_ITEM_COLUMNS}, quotes!inner(org_id)`)
-    .eq("quotes.org_id", orgId)
-    .eq("id", itemId)
-    .maybeSingle();
+  const { data, error } = await withSourceFallback(() =>
+    constructionDb().from("quote_items").select(`${itemColumns()}, quotes!inner(org_id)`).eq("quotes.org_id", orgId).eq("id", itemId).maybeSingle(),
+  );
   if (error) throw new Error(`Kunne ikke hente linjepost: ${error.message}`);
   return data ? toQuoteItem(data) : null;
 }
@@ -108,8 +136,8 @@ export async function createQuoteItems(orgId: string, quoteId: string, inputs: Q
   if (!inputs.length) return [];
   await assertQuoteInOrg(orgId, quoteId);
   const base = Date.now();
-  const rows = inputs.map((input, i) => ({ ...toRow(input), quote_id: quoteId, created_at: new Date(base + i).toISOString() }));
-  const { data, error } = await constructionDb().from("quote_items").insert(rows).select(QUOTE_ITEM_COLUMNS);
+  const rows = () => inputs.map((input, i) => ({ ...toRow(input), quote_id: quoteId, created_at: new Date(base + i).toISOString() }));
+  const { data, error } = await withSourceFallback(() => constructionDb().from("quote_items").insert(rows()).select(itemColumns()));
   if (error) throw new Error(`Kunne ikke oprette linjeposter: ${error.message}`);
   await syncQuoteTotal(orgId, quoteId);
   return (data ?? []).map(toQuoteItem).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
@@ -122,12 +150,14 @@ export async function createQuoteItem(orgId: string, quoteId: string, input: Quo
 
 // I den rækkefølge, de blev oprettet. Tom liste, hvis tilbuddet ikke findes i organisationen.
 export async function getQuoteItems(orgId: string, quoteId: string): Promise<QuoteItem[]> {
-  const { data, error } = await constructionDb()
-    .from("quote_items")
-    .select(`${QUOTE_ITEM_COLUMNS}, quotes!inner(org_id)`)
-    .eq("quotes.org_id", orgId)
-    .eq("quote_id", quoteId)
-    .order("created_at", { ascending: true });
+  const { data, error } = await withSourceFallback(() =>
+    constructionDb()
+      .from("quote_items")
+      .select(`${itemColumns()}, quotes!inner(org_id)`)
+      .eq("quotes.org_id", orgId)
+      .eq("quote_id", quoteId)
+      .order("created_at", { ascending: true }),
+  );
   if (error) throw new Error(`Kunne ikke hente linjeposter: ${error.message}`);
   return (data ?? []).map(toQuoteItem);
 }
@@ -136,24 +166,24 @@ export async function getQuoteItems(orgId: string, quoteId: string): Promise<Quo
 export async function updateQuoteItem(orgId: string, itemId: string, update: QuoteItemUpdate): Promise<QuoteItem | null> {
   const current = await getQuoteItem(orgId, itemId);
   if (!current) return null;
-  const row = toRow(update);
-  if (!Object.keys(row).length) return current;
-  const { data, error } = await constructionDb().from("quote_items").update(row).eq("id", itemId).select(QUOTE_ITEM_COLUMNS).single();
+  if (!Object.keys(toRow(update)).length) return current;
+  // toRow pr. forsøg: uden kildekolonnerne (fallback) udelades prisgrundlaget.
+  const { data, error } = await withSourceFallback(() => constructionDb().from("quote_items").update(toRow(update)).eq("id", itemId).select(itemColumns()).single());
   if (error) throw new Error(`Kunne ikke opdatere linjepost: ${error.message}`);
   // Faktiske tal påvirker ikke tilbudsprisen; kun ændrede estimater genberegner den (og overskriver fx en importeret tilbudspris).
-  const estimatesChanged = ["estimated_hours", "hourly_rate", "estimated_materials", "fixed_price"].some((column) => column in row);
+  const estimatesChanged = (["estimatedHours", "hourlyRate", "estimatedMaterials", "fixedPrice"] as const).some((field) => update[field] !== undefined);
   if (estimatesChanged) await syncQuoteTotal(orgId, current.quoteId);
   return toQuoteItem(data);
 }
 
 // Tilbudsfelterne, som update_quote_item må rette (faktiske tal registreres med record_actuals).
-export type QuoteItemFields = Pick<QuoteItemUpdate, "description" | "trade" | "estimatedHours" | "hourlyRate" | "estimatedMaterials" | "fixedPrice">;
+export type QuoteItemFields = Pick<QuoteItemUpdate, "description" | "trade" | "estimatedHours" | "hourlyRate" | "estimatedMaterials" | "fixedPrice" | "priceSource">;
 
 // null hvis linjen ikke findes i organisationen (tjekkes via tilbuddets org_id i updateQuoteItem).
 // Tilbudsprisen genberegnes, når timer, timepris, materialer eller fast pris ændres; en ren tekstrettelse bevarer fx en importeret pris.
 export function updateQuoteItemFields(orgId: string, itemId: string, fields: QuoteItemFields): Promise<QuoteItem | null> {
-  const { description, trade, estimatedHours, hourlyRate, estimatedMaterials, fixedPrice } = fields;
-  return updateQuoteItem(orgId, itemId, { description, trade, estimatedHours, hourlyRate, estimatedMaterials, fixedPrice });
+  const { description, trade, estimatedHours, hourlyRate, estimatedMaterials, fixedPrice, priceSource } = fields;
+  return updateQuoteItem(orgId, itemId, { description, trade, estimatedHours, hourlyRate, estimatedMaterials, fixedPrice, priceSource });
 }
 
 export const LAST_QUOTE_ITEM_ERROR = "Linjeposten er tilbuddets sidste, og et tilbud skal have mindst én linjepost. Ret linjeposten i stedet, eller opret et nyt tilbud.";

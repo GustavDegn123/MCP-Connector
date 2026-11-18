@@ -50,7 +50,9 @@ async function themedChatHtml(theme: OrganizationTheme, user: User): Promise<str
   const brandHtml = `<span class="brand-mark${logoUrl ? " has-logo" : ""}" id="brand-mark" aria-hidden="true">${brandMark}</span><span id="brand-name">${escapeHtml(companyName)}</span>`;
 
   // Platformens farver er neutrale (layout.css); orgen styrer kun primærfarven (accent-bjælke og send-knap).
-  const themeScript = `<script>window.__ORG_THEME__=${scriptJson(theme)};try{const t=window.__ORG_THEME__||{};if(t.primaryColor){document.documentElement.style.setProperty("--primary",t.primaryColor);document.documentElement.style.setProperty("--org-primary",t.primaryColor);}if(t.accentColor){document.documentElement.style.setProperty("--org-accent",t.accentColor);}}catch(e){console.warn("Organisationens farver kunne ikke anvendes:",e)}</script>`;
+  // CSP tillader ikke inline-scripts: temaet lægges som en JSON-datablok (køres ikke), og /js/org-theme.js læser og anvender det.
+  // scriptJson escaper <, > og &, så værdierne ikke kan lukke blokken.
+  const themeScript = `<script type="application/json" id="org-theme">${scriptJson(theme)}</script>\n<script src="/js/org-theme.js"></script>`;
 
   return (await userPage("chat.html", user))
     .replace(

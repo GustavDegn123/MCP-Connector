@@ -170,6 +170,8 @@ export interface Estimate {
   based_on: {
     pricing_rule: boolean;
     pricing_rule_type: string | null;
+    // Til prisgrundlaget på tilbudslinjer (db/price-sources.ts).
+    pricing_rule_id: string | null;
     historical_projects: number;
     avg_historical_price_per_m2: number | null;
   };
@@ -205,6 +207,7 @@ export async function calculateEstimate(orgId: string, { projectType, areaM2, mo
   const basedOn = {
     pricing_rule: hasRule,
     pricing_rule_type: hasRule ? rule!.projectType : null,
+    pricing_rule_id: hasRule ? rule!.id : null,
     historical_projects: history.statistics.sample_size,
     avg_historical_price_per_m2: historyAvg,
   };

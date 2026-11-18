@@ -1,5 +1,6 @@
 import { createCustomer, type Customer, type CustomerInput, deleteCustomer, getCustomer, getCustomers, updateCustomer } from "../../db/customers.js";
 import { calculateEstimate, type Estimate } from "../../db/project-estimates.js";
+import { priceSourceFromEstimate } from "../../db/price-sources.js";
 import { createProject, deleteProject, getProject, type Project, type ProjectInput, type ProjectSource, setProjectBbrData } from "../../db/projects.js";
 import { createQuoteItems, type QuoteItem, type QuoteItemInput } from "../../db/quote-items.js";
 import { createQuote, deleteQuote, type Quote } from "../../db/quotes.js";
@@ -160,7 +161,7 @@ const capitalize = (value: string) => value.charAt(0).toUpperCase() + value.slic
 // Én samlet linje: prisen fra estimatet (prisregel eller historik), når opgavetype og mængde er kendt; ellers uden pris.
 async function priceLine(orgId: string, type: string | null, squareMeters: number | null, description: string): Promise<{ line: QuoteItemInput; estimate: Estimate | null }> {
   const estimate = type && squareMeters ? await warnOnFailure(calculateEstimate(orgId, { projectType: type, areaM2: squareMeters }), "Prisestimat til nyt tilbud fejlede", null) : null;
-  return { line: { description: description.slice(0, 1000), fixedPrice: estimate?.total ?? null }, estimate };
+  return { line: { description: description.slice(0, 1000), fixedPrice: estimate?.total ?? null, priceSource: priceSourceFromEstimate(estimate, squareMeters) }, estimate };
 }
 
 export interface ManualQuoteInput {
