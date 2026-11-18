@@ -540,3 +540,13 @@ input[type="range"] { height: 28px; padding: 0; border: 0; background: none; acc
 .company-logo-row .profile-avatar-actions { margin-left: 0; }
 /* Navnet i topbaren er et link til profilen. */
 .topbar a.user-menu-button { color: inherit; text-decoration: none; }
+
+/* Desktop: ingen separat topbar, så det hvide bånd har samme højde som på modulsiderne (approvals.css: .approvals-topbar).
+   "Til chatten" står i stedet til højre i båndet. På mobil bruges topbaren som før. */
+.band-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; }
+.band-back { display: none; color: var(--page-ink); }
+.band-actions > .band-back:last-child { margin-right: -10px; }
+@media (min-width: 768px) {
+  .settings-app > .topbar { display: none; }
+  .band-back { display: inline-flex; }
+}
