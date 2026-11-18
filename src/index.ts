@@ -1,4 +1,6 @@
 import "./lib/env.js";
+// Lige efter env.js, så Sentry er initialiseret, før resten af appen indlæses.
+import { Sentry } from "./lib/sentry.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express, { type NextFunction, type Request, type Response } from "express";
@@ -38,6 +40,7 @@ import { oauthMetadata, oauthRouter } from "./auth/oauth.js";
 import { authRouter } from "./auth/routes.js";
 import { refreshSession } from "./auth/session.js";
 import { startSyncScheduler } from "./jobs/scheduler.js";
+import { supabase } from "./db/supabase.js";
 import { applyRateLimits } from "./lib/rate-limit.js";
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -73,8 +76,23 @@ app.use(pagesRouter);
 // CSS, JS og de offentlige sider (login, magic, OAuth). Landingssiden ligger i et separat projekt; "/" håndteres af pagesRouter.
 app.use(express.static(PUBLIC_DIR, { index: false }));
 
-app.get("/health", (_req, res) => {
-  res.json({ status: "ok" });
+// Fly.io's health check (fly.toml, hvert 30. sekund, timeout 5 s). Svarer 503, hvis databasen ikke svarer.
+// supabase-js kan ikke sende rå SQL; et head-opslag med limit 1 er PostgREST's svar på SELECT 1 (ingen rækker hentes).
+const HEALTH_DB_TIMEOUT_MS = 3000;
+app.get("/health", async (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    const { error } = await supabase()
+      .from("organizations")
+      .select("id", { head: true })
+      .limit(1)
+      .abortSignal(AbortSignal.timeout(HEALTH_DB_TIMEOUT_MS));
+    if (error) throw new Error(error.message);
+    res.json({ status: "ok", db: true });
+  } catch (err) {
+    console.error(`${new Date().toISOString()} [Health] Database check failed:`, err instanceof Error ? err.message : err);
+    res.status(503).json({ status: "error", db: false });
+  }
 });
 
 // /.well-known/oauth-protected-resource/mcp + /.well-known/oauth-authorization-server
@@ -117,22 +135,34 @@ app.use(profilePageRouter);
 app.use(settingsPageRouter);
 app.use(mcpRouter);
 
+// Sender fejl fra routes til Sentry og giver dem videre til den globale fejlhåndtering nedenfor.
+Sentry.setupExpressErrorHandler(app);
+
 // Global fejlhåndtering, efter alle routes: fejlen logges, men brugeren ser kun en generisk besked
 // (aldrig stack trace, filstier eller Supabase-fejl). Er svaret allerede startet, lukker Express forbindelsen.
+// captureException er en no-op for fejl, Sentry allerede har fanget ovenfor (og når SENTRY_DSN ikke er sat).
 app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
   console.error(`${new Date().toISOString()} [Error] ${req.method} ${req.path}`, err);
+  Sentry.captureException(err);
   if (res.headersSent) return next(err);
   res.status(500).json({ error: "Der skete en uventet fejl." });
 });
 
-// Ukendt tilstand efter en uhåndteret fejl: log og afslut, så Fly.io genstarter maskinen.
+// Ukendt tilstand efter en uhåndteret fejl: log, send til Sentry og afslut, så Fly.io genstarter maskinen.
+// flush venter højst 2 s på, at Sentry har sendt fejlen, før processen lukkes.
+const FATAL_FLUSH_MS = 2000;
+async function exitAfterFatal(err: unknown): Promise<void> {
+  Sentry.captureException(err, { level: "fatal" });
+  await Sentry.flush(FATAL_FLUSH_MS).catch(() => false);
+  process.exit(1);
+}
 process.on("unhandledRejection", (reason) => {
   console.error(`${new Date().toISOString()} [Fatal] Unhandled rejection:`, reason);
-  process.exit(1);
+  void exitAfterFatal(reason);
 });
 process.on("uncaughtException", (err) => {
   console.error(`${new Date().toISOString()} [Fatal] Uncaught exception:`, err);
-  process.exit(1);
+  void exitAfterFatal(err);
 });
 
 // Automatisk sync af eksterne systemer (jobs/scheduler.ts); kun i produktion, eller lokalt med ENABLE_SYNC=true.

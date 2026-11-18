@@ -6,7 +6,7 @@ export type MagicLinkType = "login" | "invite";
 // (sammen med RESEND_API_KEY og RESEND_FROM_EMAIL) for at slå den til. Indtil da returneres sent: false; login-flowet logger
 // linket lokalt (aldrig i produktion), og admin-flowet returnerer invite-linket, så det kan deles manuelt.
 
-const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+export const escapeHtml =(text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 function content(link: string, type: MagicLinkType, orgName?: string): { subject: string; html: string; text: string } {
   const org = orgName?.trim();
@@ -25,23 +25,35 @@ function content(link: string, type: MagicLinkType, orgName?: string): { subject
   };
 }
 
+export interface EmailMessage {
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+}
+
+// Generel afsendelse via Resend. label bruges kun i loglinjerne (fx "login", "invite", "alert").
+export async function sendEmail(message: EmailMessage, label = "email"): Promise<{ sent: boolean; error?: string }> {
+  const apiKey = process.env.RESEND_API_KEY;
+  const from = process.env.RESEND_FROM_EMAIL;
+  if (process.env.EMAIL_SENDING_ENABLED !== "true" || !apiKey || !from) {
+    console.warn(`Email-afsendelse er midlertidigt slået fra (${label}) for ${message.to}.`);
+    return { sent: false, error: "Email-afsendelse er midlertidigt slået fra." };
+  }
+
+  const { error } = await new Resend(apiKey).emails.send({ from, ...message });
+  if (error) {
+    console.error(`Resend kunne ikke sende ${label}-mail til ${message.to}: ${error.message}`);
+    return { sent: false, error: "Mailen kunne ikke sendes." };
+  }
+  return { sent: true };
+}
+
 export async function sendMagicLinkEmail(
   to: string,
   link: string,
   type: MagicLinkType,
   orgName?: string,
 ): Promise<{ sent: boolean; error?: string }> {
-  const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.RESEND_FROM_EMAIL;
-  if (process.env.EMAIL_SENDING_ENABLED !== "true" || !apiKey || !from) {
-    console.warn(`Email-afsendelse er midlertidigt slået fra (${type}) for ${to}.`);
-    return { sent: false, error: "Email-afsendelse er midlertidigt slået fra." };
-  }
-
-  const { error } = await new Resend(apiKey).emails.send({ from, to, ...content(link, type, orgName) });
-  if (error) {
-    console.error(`Resend kunne ikke sende ${type}-mail til ${to}: ${error.message}`);
-    return { sent: false, error: "Mailen kunne ikke sendes." };
-  }
-  return { sent: true };
+  return sendEmail({ to, ...content(link, type, orgName) }, type);
 }
