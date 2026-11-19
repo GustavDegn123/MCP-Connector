@@ -1,6 +1,7 @@
 import { supabase } from "./supabase.js";
 
-// Hver række er enten et Anthropic API-kald (model + tokens) eller et tool-kald (tool_name, ingen tokens).
+// Hver række er enten et Anthropic API-kald (model + tokens) eller et tool-kald (tool_name, ingen model eller tokens).
+// Salgsagentens API-kald har både model og tool_name ("inbox-scan") og tæller som API-kald med tokens.
 // user_id er brugerens email, som i conversations.
 
 export interface UsageTotals {
@@ -42,9 +43,14 @@ interface UsageRow {
   created_at: string;
 }
 
-// USD per million tokens (input, output). Matches på modelfamilie, så daterede snapshots også rammer.
+// USD per million tokens (input, output). Første match vinder, så specifikke versioner står før familien: Haiku 4.5 har sin
+// egen pris, og alle andre Haiku-modeller (5.5 og daterede snapshots) falder tilbage til Haiku 5.5's pris.
+// Eksempel: 1.000.000 input + 200.000 output koster 2,00 USD på claude-haiku-4-5 og 0,20 USD på claude-haiku-5-5.
+// usage_log har ikke cache-tokens for sig (chatten lægger dem i input_tokens), så cachen prissættes ikke separat her;
+// den præcise pris står i ai_usage_logs (services/model-config.ts: costUsd).
 const PRICES: { match: string; input: number; output: number }[] = [
-  { match: "haiku", input: 1, output: 5 },
+  { match: "haiku-4-5", input: 1, output: 5 },
+  { match: "haiku", input: 0.1, output: 0.5 },
   { match: "sonnet", input: 2, output: 10 },
   { match: "opus", input: 4, output: 20 },
 ];
@@ -92,17 +98,17 @@ function emptyTotals(): UsageTotals {
   return { inputTokens: 0, outputTokens: 0, totalTokens: 0, apiCalls: 0, toolCalls: 0 };
 }
 
+// En række med model er et API-kald, også når tool_name er sat (salgsagenten); tokens tælles altid med.
+const isApiCall = (row: UsageRow) => row.model !== null || !row.tool_name;
+
 function addRow(totals: UsageTotals, row: UsageRow): void {
-  if (row.tool_name) {
-    totals.toolCalls++;
-    return;
-  }
   const input = row.input_tokens ?? 0;
   const output = row.output_tokens ?? 0;
   totals.inputTokens += input;
   totals.outputTokens += output;
   totals.totalTokens += input + output;
-  totals.apiCalls++;
+  if (isApiCall(row)) totals.apiCalls++;
+  else totals.toolCalls++;
 }
 
 function dayKey(date: Date): string {
@@ -111,7 +117,7 @@ function dayKey(date: Date): string {
 
 function toolRanking(rows: UsageRow[], limit?: number): { toolName: string; calls: number }[] {
   const counts = new Map<string, number>();
-  for (const row of rows) if (row.tool_name) counts.set(row.tool_name, (counts.get(row.tool_name) ?? 0) + 1);
+  for (const row of rows) if (row.tool_name && !isApiCall(row)) counts.set(row.tool_name, (counts.get(row.tool_name) ?? 0) + 1);
   return [...counts]
     .map(([toolName, calls]) => ({ toolName, calls }))
     .sort((a, b) => b.calls - a.calls || a.toolName.localeCompare(b.toolName))
@@ -145,7 +151,7 @@ function usageByUser(rows: UsageRow[]): UsageReport["users"] {
     let entry = byUser.get(row.user_id);
     if (!entry) byUser.set(row.user_id, (entry = { ...emptyTotals(), cost: 0 }));
     addRow(entry, row);
-    if (!row.tool_name) entry.cost += estimateCostUsd(row.model, row.input_tokens ?? 0, row.output_tokens ?? 0);
+    if (isApiCall(row)) entry.cost += estimateCostUsd(row.model, row.input_tokens ?? 0, row.output_tokens ?? 0);
   }
   return [...byUser]
     .map(([userId, { cost, ...totals }]) => ({ userId, ...totals, estimatedCostUsd: Math.round(cost * 100) / 100 }))
@@ -170,7 +176,7 @@ function summarize(rows: UsageRow[], start: Date): UsageSummary {
   let cost = 0;
   for (const row of rows) {
     addRow(totals, row);
-    if (!row.tool_name) cost += estimateCostUsd(row.model, row.input_tokens ?? 0, row.output_tokens ?? 0);
+    if (isApiCall(row)) cost += estimateCostUsd(row.model, row.input_tokens ?? 0, row.output_tokens ?? 0);
   }
   return {
     month: start.toISOString().slice(0, 7),

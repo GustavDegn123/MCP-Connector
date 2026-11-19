@@ -162,7 +162,7 @@ export const inboxTools: ConnectorTool[] = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     run: async (ctx, input) => {
       const args = createQuoteFromLeadSchema.parse(input);
-      return JSON.stringify(await createQuoteFromLead(await orgIdFor(ctx.userId), args), null, 2);
+      return JSON.stringify(await createQuoteFromLead(await orgIdFor(ctx.userId), args, undefined, undefined, ctx.userId), null, 2);
     },
   },
   {

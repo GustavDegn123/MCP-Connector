@@ -12,7 +12,7 @@ async function fetchOrg() {
 
 export async function loadOrganization() {
   const orgId = state.contextOrgId;
-  const { organization: org, systemPrompt, theme } = await fetchOrg();
+  const { organization: org, systemPrompt, theme, budget } = await fetchOrg();
   if (orgId !== state.contextOrgId) return;
   $("org-meta").textContent = `${org.name} · ${org.slug} · ${PLAN_NAMES[org.plan] || org.plan}${org.active ? "" : " · Inaktiv"}`;
 
@@ -20,6 +20,8 @@ export async function loadOrganization() {
   settings.name.value = org.name;
   settings.plan.value = org.plan;
   settings.active.checked = org.active;
+  settings.monthlyBudgetDkk.value = budget?.overrideDkk ?? "";
+  settings.monthlyBudgetDkk.placeholder = budget?.planDefaultDkk != null ? `${budget.planDefaultDkk} (planens)` : "";
 
   $("system-prompt").value = systemPrompt || "";
   updatePromptCount();
@@ -30,8 +32,12 @@ $("org-settings").addEventListener("submit", (event) => {
   event.preventDefault();
   const f = event.target.elements;
   if (!f.active.checked && !confirm("Deaktiver organisationen? Alle dens brugere lukkes ude med det samme.")) return;
+  // Tomt felt: planens AI-budget gælder.
+  const budget = f.monthlyBudgetDkk.value.trim();
+  const monthlyBudgetDkk = budget === "" ? null : Number(budget);
+  if (monthlyBudgetDkk !== null && (!Number.isFinite(monthlyBudgetDkk) || monthlyBudgetDkk < 0 || monthlyBudgetDkk > 100000)) return notify("AI-budgettet skal være mellem 0 og 100.000 kr.");
   run(event.submitter, async () => {
-    await api(orgPath(), { method: "PUT", body: JSON.stringify({ name: f.name.value.trim(), plan: f.plan.value, active: f.active.checked }) });
+    await api(orgPath(), { method: "PUT", body: JSON.stringify({ name: f.name.value.trim(), plan: f.plan.value, active: f.active.checked, monthlyBudgetDkk }) });
     await loadOrganization();
     await loadOrgContextOptions(state.contextOrgId);
     notify("Organisationen er gemt.", "success");
@@ -209,12 +215,9 @@ $("org-theme").addEventListener("submit", (event) => {
 // API & integrationer
 // =====================================================================
 
-const DEFAULT_MAX_TOKENS = 4096;
+const DEFAULT_MAX_TOKENS = 8192; // Samme som serverens standard (api/chat-tools.ts: MAX_TOKENS).
 function fillAiConfig(config) {
   const f = $("ai-config").elements;
-  for (const radio of f.tier) radio.checked = radio.value === config.tier;
-  $("ai-key-status").textContent = config.apiKey || "Ikke sat";
-  f.apiKey.value = "";
   f.maxTokens.value = config.maxTokens || DEFAULT_MAX_TOKENS;
 }
 
@@ -260,22 +263,12 @@ async function saveAiConfig(body, message) {
   notify(message, "success");
 }
 
-$("ai-key-update").addEventListener("click", (event) => {
-  const apiKey = $("ai-config").elements.apiKey.value.trim();
-  if (!apiKey && !confirm("Fjern organisationens API-nøgle? Chatten bruger så platformens nøgle.")) return;
-  run(event.currentTarget, () => saveAiConfig({ apiKey }, apiKey ? "API-nøglen er opdateret." : "API-nøglen er fjernet."));
-});
-
 $("ai-config").addEventListener("submit", (event) => {
   event.preventDefault();
   if (!isPlatformAdmin()) return;
   const f = event.target.elements;
   const maxTokens = Number(f.maxTokens.value || DEFAULT_MAX_TOKENS);
   if (!Number.isInteger(maxTokens) || maxTokens < 1024 || maxTokens > 8192) return notify("Maks. tokens skal være et heltal mellem 1024 og 8192.");
-  const body = { tier: f.tier.value || null, maxTokens };
-  // En indtastet key gemmes også med "Gem"; et tomt felt rører ikke den gemte key.
-  const apiKey = f.apiKey.value.trim();
-  if (apiKey) body.apiKey = apiKey;
-  run(event.submitter, () => saveAiConfig(body, "AI-konfigurationen er gemt."));
+  run(event.submitter, () => saveAiConfig({ maxTokens }, "AI-konfigurationen er gemt."));
 });
 

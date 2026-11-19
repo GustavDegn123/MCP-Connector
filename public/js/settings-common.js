@@ -11,7 +11,7 @@ export const state = {
 
 export const $ = (id) => document.getElementById(id);
 export const ROLE_NAMES = { platform_admin: "Platformadministrator", org_admin: "Administrator", user: "Bruger" };
-export const PLAN_NAMES = { trial: "Trial", starter: "Starter", professional: "Professional", enterprise: "Enterprise" };
+export const PLAN_NAMES = { starter: "Starter", pro: "Pro", enterprise: "Enterprise" };
 export const CONNECTOR_NAMES = { sql_server: "SQL Server", outlook_shared: "Delt Outlook", slack_shared: "Delt Slack", custom_api: "Brugerdefineret API" };
 export const DEFAULT_THEME = {
   companyName: "ABSALO",

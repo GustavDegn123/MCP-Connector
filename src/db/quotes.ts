@@ -26,6 +26,8 @@ export interface QuoteInput {
   projectId: string;
   status?: QuoteStatus;
   notes?: string | null;
+  // Brugerens email (eller postkassens ejer for salgsagenten): tilbuddet tæller i brugerens månedlige tilbud (services/tier-gating.ts).
+  createdBy?: string | null;
 }
 
 export interface QuoteUpdate {
@@ -84,6 +86,10 @@ export function quoteTotals(items: QuoteItem[]): QuoteTotals {
   return { estimatedHours, estimatedLabor, estimatedMaterials, estimatedTotal: items.reduce((sum, item) => sum + estimatedLineTotal(item), 0) };
 }
 
+// PostgREST svarer PGRST204 for en ukendt kolonne i en insert; Postgres selv 42703.
+const isMissingCreatedBy = (error: { code?: string; message: string }) =>
+  (error.code === "PGRST204" || error.code === "42703") && error.message.includes("created_by");
+
 export async function createQuote(orgId: string, input: QuoteInput): Promise<Quote> {
   if (!(await getProject(orgId, input.projectId))) throw new Error("Sagen findes ikke i organisationen.");
   const { data: latest, error: versionError } = await constructionDb()
@@ -96,19 +102,19 @@ export async function createQuote(orgId: string, input: QuoteInput): Promise<Quo
     .maybeSingle();
   if (versionError) throw new Error(`Kunne ikke hente tilbudsversion: ${versionError.message}`);
 
-  const { data, error } = await constructionDb()
-    .from("quotes")
-    .insert({
-      org_id: orgId,
-      project_id: input.projectId,
-      version: (latest?.version ?? 0) + 1,
-      total_amount: 0,
-      ...(input.status ? { status: input.status } : {}),
-      ...(input.notes !== undefined ? { notes: input.notes } : {}),
-      ...statusTimestamps(input.status),
-    })
-    .select(COLUMNS)
-    .single();
+  const row = {
+    org_id: orgId,
+    project_id: input.projectId,
+    version: (latest?.version ?? 0) + 1,
+    total_amount: 0,
+    ...(input.status ? { status: input.status } : {}),
+    ...(input.notes !== undefined ? { notes: input.notes } : {}),
+    ...statusTimestamps(input.status),
+  };
+  const insert = (values: Record<string, unknown>) => constructionDb().from("quotes").insert(values).select(COLUMNS).single();
+  let { data, error } = await insert(input.createdBy ? { ...row, created_by: input.createdBy } : row);
+  // Før supabase/035_quote_created_by.sql er kørt, findes kolonnen ikke: tilbuddet oprettes så uden bruger.
+  if (error && input.createdBy && isMissingCreatedBy(error)) ({ data, error } = await insert(row));
   if (error) throw new Error(`Kunne ikke oprette tilbud: ${error.message}`);
   return toQuote(data);
 }

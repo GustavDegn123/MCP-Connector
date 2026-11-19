@@ -260,17 +260,17 @@
           <div data-org-content>
             <form class="card" id="org-settings" novalidate data-platform-only hidden>
               <h2>Stamdata</h2>
-              <p class="hint">En inaktiv organisation lukker alle dens brugere ude med det samme.</p>
+              <p class="hint">En inaktiv organisation lukker alle dens brugere ude med det samme. Et tomt AI-budget bruger planens.</p>
               <div class="form-row settings">
                 <label class="field">Navn<input name="name" required maxlength="200" autocomplete="off"></label>
                 <label class="field">Plan
                   <select name="plan">
-                    <option value="trial">Trial</option>
                     <option value="starter">Starter</option>
-                    <option value="professional">Professional</option>
+                    <option value="pro">Pro</option>
                     <option value="enterprise">Enterprise</option>
                   </select>
                 </label>
+                <label class="field">AI-budget pr. bruger (kr./md)<input name="monthlyBudgetDkk" type="number" min="0" max="100000" step="1" inputmode="numeric"></label>
                 <label class="check"><input type="checkbox" name="active"> Aktiv</label>
                 <button type="submit" class="secondary">Gem</button>
               </div>
@@ -416,7 +416,7 @@
         <section class="section" id="section-api" aria-labelledby="api-title" hidden>
           <header class="section-head">
             <h1 id="api-title">API &amp; integrationer</h1>
-            <p>Anthropic API-nøgle, forbindelsen til Claude og hvilke connectors brugerne må bruge.</p>
+            <p>AI-konfigurationen, forbindelsen til Claude og hvilke connectors brugerne må bruge.</p>
           </header>
           <p class="empty-state" data-needs-org>Vælg en organisation øverst til højre.</p>
           <div data-org-content>
@@ -431,23 +431,10 @@
 
             <section class="card" aria-labelledby="ai-config-title">
               <h2 id="ai-config-title">AI-konfiguration</h2>
-              <p class="hint" id="ai-config-hint">Tomme felter bruger platformens standard (Haiku 4.5, 4096 tokens og platformens API-nøgle).</p>
+              <p class="hint" id="ai-config-hint">Tomme felter bruger platformens standard (Haiku 5.5 og 8192 tokens).</p>
               <form id="ai-config" class="form-stack" novalidate>
-                <fieldset class="toggles">
-                  <legend class="field-label">Tier</legend>
-                  <label class="toggle"><input type="radio" name="tier" value="hosted"><span><strong>Hosted</strong><small>Vi administrerer</small></span></label>
-                  <label class="toggle"><input type="radio" name="tier" value="byo"><span><strong>BYO</strong><small>Kundens egen nøgle</small></span></label>
-                </fieldset>
-                <div class="field">
-                  <span>Anthropic API-nøgle · <strong class="mono" id="ai-key-status">Ikke sat</strong></span>
-                  <div class="copy-row" data-platform-only hidden>
-                    <input name="apiKey" type="password" placeholder="sk-ant-..." aria-label="Ny API-nøgle" autocomplete="new-password">
-                    <button type="button" class="secondary" id="ai-key-update">Opdater nøgle</button>
-                  </div>
-                  <small class="muted">Nøglen vises aldrig i fuld længde.</small>
-                </div>
-                <p class="hint">Platformen vælger modellen til hver opgave. Uden egen API-nøgle kører kun Haiku-opgaver (chat, titler og klassificering af mails); salgsagentens udtræk, tilbud og mailudkast bruger Sonnet og kræver organisationens egen nøgle.</p>
-                <label class="field">Maks. tokens<input name="maxTokens" type="number" min="1024" max="8192" step="1" placeholder="4096"></label>
+                <p class="hint">Platformen vælger modellen til hver opgave: chat, titler og klassificering af mails bruger Haiku 5.5; salgsagentens udtræk, tilbud og mailudkast bruger Sonnet 5.5. Forbruget tæller i brugernes månedlige AI-budget.</p>
+                <label class="field">Maks. tokens<input name="maxTokens" type="number" min="1024" max="8192" step="1" placeholder="8192"></label>
                 <div class="actions" data-platform-only hidden><button type="submit" class="secondary">Gem</button></div>
               </form>
             </section>
@@ -475,54 +462,18 @@
           </div>
         </section>
 
-        <!-- ===== Forbrug (org admin+) ===== -->
+        <!-- ===== Forbrug (alle brugere: andel af eget AI-budget i procent; ingen kroner, tokens, USD eller modeller) ===== -->
         <section class="section" id="section-usage" aria-labelledby="usage-title" hidden>
           <header class="section-head">
             <h1 id="usage-title">Forbrug</h1>
             <p id="usage-hint">Henter…</p>
           </header>
-          <p class="empty-state" data-needs-org>Vælg en organisation øverst til højre.</p>
-          <div data-org-content>
-            <section class="card" aria-labelledby="usage-month-title">
-              <h2 id="usage-month-title">Denne måned</h2>
-              <div class="stats" id="usage-stats"></div>
-              <h3 class="subhead">Mest brugte tools denne måned</h3>
-              <ol class="usage-tools" id="usage-tools"></ol>
-            </section>
-
-            <section class="card" aria-labelledby="usage-chart-title">
-              <div class="card-head">
-                <h2 id="usage-chart-title">Tokens per dag</h2>
-                <label class="inline-select">Periode
-                  <select id="usage-period">
-                    <option value="month">Denne måned</option>
-                    <option value="week">Sidste 7 dage</option>
-                    <option value="day">I dag</option>
-                  </select>
-                </label>
-              </div>
-              <div class="bars" id="usage-bars" role="list" aria-labelledby="usage-chart-title"></div>
-              <div class="bars-axis" id="usage-axis"></div>
-            </section>
-
-            <section class="card flush" aria-labelledby="usage-users-title">
-              <h2 class="card-title-pad" id="usage-users-title">Per bruger i perioden</h2>
-              <div class="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th scope="col">Bruger</th>
-                      <th scope="col" class="num">Tokens</th>
-                      <th scope="col" class="num">AI-kald</th>
-                      <th scope="col" class="num">Tool-kald</th>
-                      <th scope="col" class="num">Est. pris</th>
-                    </tr>
-                  </thead>
-                  <tbody id="usage-users"></tbody>
-                </table>
-              </div>
-            </section>
-          </div>
+          <section class="card" aria-labelledby="usage-month-title">
+            <h2 id="usage-month-title">Denne måned</h2>
+            <p class="usage-meter-label" id="usage-budget-text"></p>
+            <div class="usage-meter" id="usage-budget-bar" role="progressbar" aria-labelledby="usage-budget-text" aria-valuemin="0" hidden><i></i></div>
+            <p class="usage-meter-label" id="usage-quotes-text" hidden></p>
+          </section>
         </section>
 
         <!-- ===== Alle organisationer (platform admin) ===== -->
@@ -539,9 +490,8 @@
               <label class="field">Slug<input name="slug" required maxlength="100" autocomplete="off" placeholder="firma" pattern="[a-z0-9]+(-[a-z0-9]+)*"></label>
               <label class="field">Plan
                 <select name="plan">
-                  <option value="trial">Trial</option>
                   <option value="starter">Starter</option>
-                  <option value="professional">Professional</option>
+                  <option value="pro">Pro</option>
                   <option value="enterprise">Enterprise</option>
                 </select>
               </label>

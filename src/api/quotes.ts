@@ -89,7 +89,7 @@ quotesRouter.post("/api/quotes", requireQuotesOrg, async (req, res, next) => {
   const body = createQuoteBody.safeParse(req.body ?? {});
   if (!body.success) return void res.status(400).json({ error: z.prettifyError(body.error) });
   try {
-    res.status(201).json(await createManualQuote(res.locals.orgId as string, body.data));
+    res.status(201).json(await createManualQuote(res.locals.orgId as string, body.data, (res.locals.user as User).email));
   } catch (err) {
     if (!sendError(res, err)) next(err);
   }
@@ -100,7 +100,7 @@ quotesRouter.post("/api/projects/:id/quotes", requireQuotesOrg, async (req, res,
   const id = z.uuid().safeParse(req.params.id);
   if (!id.success) return void res.status(404).json({ error: "Sagen findes ikke." });
   try {
-    res.status(201).json(await createQuoteForProject(res.locals.orgId as string, id.data));
+    res.status(201).json(await createQuoteForProject(res.locals.orgId as string, id.data, (res.locals.user as User).email));
   } catch (err) {
     if (!sendError(res, err)) next(err);
   }

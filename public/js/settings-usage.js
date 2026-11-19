@@ -1,76 +1,46 @@
-// Forbrug for organisationen og platform-statistik.
+// Brugerens eget forbrug (kroner mod planens budget, tilbud på starter) og platform-statistik (kun platform admin).
 
-import { $, api, dayFormat, el, emptyRow, skeletonRows, skeletonStats, formatTokens, formatUsd, notify, numberFormat, orgPath, orgQuery, stat, state, toolList, userCell } from "./settings-common.js";
+import { $, api, el, emptyRow, skeletonRows, skeletonStats, formatTokens, formatUsd, numberFormat, stat, toolList } from "./settings-common.js";
 // =====================================================================
-// Forbrug
+// Forbrug: kun procent af budgettet og tilbud; ingen kroner, tokens, USD eller modeller. GET /api/usage/me sender de rå tal
+// i kroner, men siden viser kun andelen.
 // =====================================================================
+
+// Grøn under 70 %, gul fra 70 til 90 %, rød over 90 %.
+const meterLevel = (percent) => (percent > 90 ? "high" : percent >= 70 ? "medium" : "low");
 
 export async function loadUsage() {
-  const orgId = state.contextOrgId;
-  skeletonStats("usage-stats");
-  skeletonRows("usage-users", 5);
-  const period = $("usage-period").value;
-  const [data, { users }] = await Promise.all([
-    api(orgPath(`/usage?period=${period}`)),
-    api(`/api/org/users?${orgQuery()}`),
-  ]);
-  if (orgId !== state.contextOrgId) return;
-  renderUsage(data, users);
+  $("usage-hint").textContent = "Henter…";
+  renderUsage(await api("/api/usage/me"));
 }
 
-function renderUsage({ summary, usage }, users) {
-  $("usage-hint").textContent = "Tal i UTC. Prisen er estimeret ud fra Anthropics listepriser per model.";
-  $("usage-stats").replaceChildren(
-    stat("Tokens i alt", formatTokens(summary.totalTokens), `${formatTokens(summary.inputTokens)} input · ${formatTokens(summary.outputTokens)} output`),
-    stat("Estimeret pris", formatUsd(summary.estimatedCostUsd)),
-    stat("AI-kald", numberFormat.format(summary.apiCalls)),
-  );
-  toolList($("usage-tools"), summary.topTools);
-
-  const days = usage.daily;
-  const peak = Math.max(0, ...days.map((d) => d.totalTokens));
-  $("usage-bars").replaceChildren(
-    ...days.map((d) => {
-      const label = `${dayFormat.format(new Date(d.date))}: ${numberFormat.format(d.totalTokens)} tokens, ${numberFormat.format(d.apiCalls)} kald`;
-      const height = d.totalTokens ? Math.max(2, (d.totalTokens / peak) * 100) : 0;
-      const bar = el("div", { className: "bar", tabIndex: 0 }, el("i", { style: `height: ${height}%` }), el("span", { className: "tip", textContent: label }));
-      bar.setAttribute("role", "listitem");
-      bar.setAttribute("aria-label", label);
-      bar.lastChild.setAttribute("aria-hidden", "true");
-      return bar;
-    }),
-  );
-  $("usage-axis").replaceChildren(
-    el("span", { textContent: days.length ? dayFormat.format(new Date(days[0].date)) : "" }),
-    el("span", { textContent: `Maks ${formatTokens(peak)} tokens/dag` }),
-    el("span", { textContent: days.length > 1 ? dayFormat.format(new Date(days.at(-1).date)) : "" }),
-  );
-
-  // Forbrug logges på email; brugere uden forbrug vises også, så listen er komplet.
-  const byEmail = new Map((usage.users || []).map((u) => [u.userId, u]));
-  const names = new Map(users.map((u) => [u.email, u]));
-  const emails = [...new Set([...byEmail.keys(), ...users.map((u) => u.email)])];
-  emails.sort((a, b) => (byEmail.get(b)?.totalTokens ?? 0) - (byEmail.get(a)?.totalTokens ?? 0) || a.localeCompare(b));
-  $("usage-users").replaceChildren(
-    ...(emails.length
-      ? emails.map((email) => {
-          const u = byEmail.get(email);
-          const user = names.get(email) || { email, displayName: null };
-          return el(
-            "tr",
-            {},
-            userCell(user),
-            el("td", { className: "num", textContent: formatTokens(u?.totalTokens ?? 0) }),
-            el("td", { className: "num", textContent: numberFormat.format(u?.apiCalls ?? 0) }),
-            el("td", { className: "num", textContent: numberFormat.format(u?.toolCalls ?? 0) }),
-            el("td", { className: "num", textContent: formatUsd(u?.estimatedCostUsd ?? 0) }),
-          );
-        })
-      : [emptyRow(5, { icon: "chart", title: "Intet forbrug i perioden", text: "Når brugerne chatter med assistenten, ser du forbruget pr. bruger her." })]),
-  );
+function renderUsage({ budget, quotes }) {
+  const bar = $("usage-budget-bar");
+  if (!budget) {
+    $("usage-hint").textContent = "Du er ikke tilknyttet en organisation, så der er intet forbrug at vise.";
+    $("usage-budget-text").textContent = "";
+    bar.hidden = true;
+    $("usage-quotes-text").hidden = true;
+    return;
+  }
+  $("usage-hint").textContent = "Dit forbrug af AI-assistenten og agenterne i denne kalendermåned. Det nulstilles den 1. i hver måned.";
+  if (budget.limitDkk === null) {
+    $("usage-budget-text").textContent = "Jeres plan har ingen grænse for AI-forbrug.";
+    bar.hidden = true;
+  } else {
+    const raw = budget.limitDkk > 0 ? (budget.usedDkk / budget.limitDkk) * 100 : 100;
+    // Kan gå lidt over 100 % inden for budgettets cache-minut; der vises højst 100 %.
+    const percent = Math.min(100, Math.round(raw));
+    $("usage-budget-text").textContent = `${percent}% brugt denne måned`;
+    bar.hidden = false;
+    bar.setAttribute("aria-valuemax", "100");
+    bar.setAttribute("aria-valuenow", String(percent));
+    bar.dataset.level = meterLevel(raw);
+    bar.firstElementChild.style.width = `${percent}%`;
+  }
+  $("usage-quotes-text").hidden = !quotes;
+  if (quotes) $("usage-quotes-text").textContent = `Du har brugt ${numberFormat.format(quotes.used)} af dine ${numberFormat.format(quotes.limit)} tilbud denne måned`;
 }
-
-$("usage-period").addEventListener("change", () => loadUsage().catch((err) => notify(err.message)));
 
 export async function loadPlatformStats() {
   skeletonStats("platform-stats");

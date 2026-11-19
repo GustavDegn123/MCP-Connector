@@ -101,8 +101,11 @@ describe("costUsd", () => {
 
   it("finder prisen for daterede snapshots og prissætter cache-læsning og -skrivning", () => {
     expect(costUsd("claude-haiku-4-5-20251001", { inputTokens: 1000, outputTokens: 200, cacheReadTokens: 0, cacheCreationTokens: 0 })).toBe(0.002);
-    // 10.000 cache-læste (0,1×) + 1.000 cache-skrevne (1,25×) tokens på Sonnet ($2/MTok input).
-    expect(costUsd("claude-sonnet-5-5", { inputTokens: 0, outputTokens: 0, cacheReadTokens: 10_000, cacheCreationTokens: 1000 })).toBe(0.0045);
+    // 10.000 cache-læste ($0.10/MTok på Sonnet 5.5, 0,05× input) + 1.000 cache-skrevne (1,25× af $2/MTok) tokens.
+    expect(costUsd("claude-sonnet-5-5", { inputTokens: 0, outputTokens: 0, cacheReadTokens: 10_000, cacheCreationTokens: 1000 })).toBe(0.0035);
+    // Haiku 5.5: $0.10 input, $0.50 output, $0.01 cache-læsning pr. MTok (10× billigere end Haiku 4.5 på input).
+    expect(costUsd("claude-haiku-5-5", { inputTokens: 1_000_000, outputTokens: 200_000, cacheReadTokens: 0, cacheCreationTokens: 0 })).toBe(0.2);
+    expect(costUsd("claude-haiku-5-5", { inputTokens: 2000, outputTokens: 500, cacheReadTokens: 30_000, cacheCreationTokens: 0 })).toBe(0.00075);
   });
 
   it("giver null for en ukendt model", () => {
@@ -144,19 +147,19 @@ describe("logAiUsage", () => {
 });
 
 describe("alle Anthropic-kald logges", () => {
-  it("agentens kald (askForJson) med opgavetype og nøglekilde, uden bruger", async () => {
+  it("agentens kald (askForJson) med opgavetype og nøglekilde, på postkassens ejer", async () => {
     expect(await askForJson("classification", "prompt", 200, { orgId: ORG_A, userId: USER })).toEqual({ ok: true });
     await settle();
-    expect(logs()).toEqual([expect.objectContaining({ org_id: ORG_A, user_id: null, task_type: "classification", key_source: "platform", input_tokens: 1000, output_tokens: 200, cost_usd: 0.002 })]);
+    expect(logs()).toEqual([expect.objectContaining({ org_id: ORG_A, user_id: expect.any(String), task_type: "classification", key_source: "platform", input_tokens: 1000, output_tokens: 200, cost_usd: 0.002 })]);
     expect(logs()[0]!.duration_ms).toEqual(expect.any(Number));
   });
 
-  it("Sonnet-opgaver på organisationens egen nøgle logges som key_source org", async () => {
+  it("Sonnet-opgaver kører også på platformens nøgle, selvom organisationen har gemt sin egen", async () => {
     await setAiConfig(ORG_B, { apiKey: "sk-ant-api03-firmabsegennoegle" });
     fake.response = { ...fake.response, model: "claude-sonnet-5-5" };
     await askForJson("email_draft", "prompt", 1200, { orgId: ORG_B, userId: USER });
     await settle();
-    expect(logs()).toEqual([expect.objectContaining({ org_id: ORG_B, task_type: "email_draft", model: "claude-sonnet-5-5", key_source: "org" })]);
+    expect(logs()).toEqual([expect.objectContaining({ org_id: ORG_B, task_type: "email_draft", model: "claude-sonnet-5-5", key_source: "platform" })]);
   });
 
   it("agentens kald returnerer normalt, selvom logningen fejler", async () => {
@@ -171,6 +174,19 @@ describe("alle Anthropic-kald logges", () => {
     await streamConversation((e) => void sent.push(e), { userId: USER, accessToken: async () => "t", channel: "chat" }, [{ role: "user", content: "Hej" }], new AbortController().signal, settings);
     await settle();
     expect(logs()).toEqual([expect.objectContaining({ task_type: "chat", org_id: ORG_A, user_id: expect.any(String), cache_read_tokens: 20_000, key_source: "platform" })]);
+  });
+
+  it("systemprompten: emnebegrænsningen først, så organisationens instruktioner, så standard-promptet", async () => {
+    fake.response = { ...fake.response, content: [{ type: "text", text: "Hej" }] };
+    let request: { system: { text: string }[] } | undefined;
+    const client = { messages: { stream: (params: typeof request) => ((request = params), claude.messages.stream()) } };
+    const settings = { client: client as never, tools: [], model: "claude-haiku-5-5", params: {}, keySource: "platform" as const, maxTokens: 1000, orgPrompt: "Svar altid kort.", orgId: ORG_A };
+    await streamConversation(() => undefined, { userId: USER, accessToken: async () => "t", channel: "chat" }, [{ role: "user", content: "Hej" }], new AbortController().signal, settings);
+    const text = request!.system[0]!.text;
+    expect(text.startsWith("Du er Absalo, en AI-assistent specialiseret i den danske bygge- og håndværkerbranche.")).toBe(true);
+    const org = text.indexOf("Svar altid kort.");
+    expect(org).toBeGreaterThan(text.indexOf("Stil mig gerne et spørgsmål om din forretning"));
+    expect(org).toBeLessThan(text.indexOf("Du er en AI-assistent for håndværkervirksomheder."));
   });
 
   it("samtaletitler logges som title_generation på platformens nøgle", async () => {

@@ -10,6 +10,7 @@ import { lastAccountingSync, isSyncRunning } from "../../jobs/sync-all.js";
 import { approvalThreshold } from "../quotes/quote-page.js";
 import { amountFormat } from "../inbox/quote-email.js";
 import { runSummary } from "../inbox/agents.js";
+import { checkAgentLimit, TierLimitError } from "../../services/index.js";
 
 // Agenter-siden (/agents og /agents/:slug, api/agents-page.ts): agenterne fra config/agents.ts med status, hvor de er aktive,
 // ventende godkendelser, seneste aktivitet, aktivitetslog og indstillinger. Alt, der vises om aktivitet, kommer fra
@@ -398,6 +399,15 @@ export async function updateAgentSettings(orgId: string, slug: AgentSlug, patch:
   const invalid = (Object.keys(patch) as (keyof AgentSettingsPatch)[]).filter((key) => !allowed(def, key));
   if (invalid.length) throw new AgentPageError(`${def.name} har ikke indstillingen ${invalid.join(", ")}.`, 400);
   const current = await getAgentSettings(orgId);
+  // En pauset agent, der sættes aktiv, tæller mod planens grænse for aktive agenter (services/tier-gating.ts).
+  if (patch.active && isPaused(current, slug)) {
+    try {
+      await checkAgentLimit(orgId);
+    } catch (err) {
+      if (err instanceof TierLimitError) throw new AgentPageError(err.message, err.status);
+      throw err;
+    }
+  }
   const next: AgentSettings = { ...current, paused: { ...current.paused } };
   if (patch.active !== undefined) {
     if (patch.active) delete next.paused[slug];

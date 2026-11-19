@@ -3,7 +3,9 @@ import * as z from "zod/v4";
 import { requirePlatformAdmin, requireSession } from "../auth/session.js";
 import { encryptSecret, testConnectionConfig } from "../connectors/sql/connection.js";
 import { testEconomicTokens } from "../connectors/economic/auth.js";
-import { connectorBlocked } from "../services/index.js";
+import { checkUserBudget, connectorBlocked, countUserQuotesThisMonth } from "../services/index.js";
+import { getOrgTier } from "../db/organizations.js";
+import type { User } from "../db/users.js";
 import {
   deleteEconomicConnection,
   deleteSqlConnection,
@@ -132,5 +134,29 @@ settingsRouter.delete("/api/economic-connection", requirePlatformAdmin, async (_
   } catch (err) {
     console.error("Fejl i DELETE /api/economic-connection:", err);
     res.status(500).json({ success: false, error: "Kunne ikke slette e-conomic-forbindelsen." });
+  }
+});
+
+// Forbrug-siden i indstillingerne: brugerens eget AI-forbrug i kroner mod planens budget og, på starter, tilbuddene denne måned.
+// Kunderne ser hverken tokens, USD eller modeller; det detaljerede forbrug står kun på platform admins AI Usage-side.
+// budget.limitDkk og quotes er null, når planen ikke har en grænse (enterprise og platformens egen organisation).
+settingsRouter.get("/api/usage/me", requireSession, async (_req, res, next) => {
+  try {
+    res.set("Cache-Control", "private, no-store");
+    const user = res.locals.user as User;
+    const tier = user.orgId ? await getOrgTier(user.orgId) : null;
+    if (!user.orgId || !tier) return void res.json({ plan: null, budget: null, quotes: null });
+    const { tilbudLimit } = tier.features;
+    const [budget, quotesUsed] = await Promise.all([
+      checkUserBudget(user.email, user.orgId),
+      tilbudLimit === null ? null : countUserQuotesThisMonth(user.email, user.orgId),
+    ]);
+    res.json({
+      plan: tier.plan,
+      budget: { usedDkk: budget.usedDkk, limitDkk: budget.limitDkk },
+      quotes: tilbudLimit === null ? null : { used: quotesUsed, limit: tilbudLimit },
+    });
+  } catch (err) {
+    next(err);
   }
 });

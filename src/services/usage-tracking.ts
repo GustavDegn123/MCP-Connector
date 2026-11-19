@@ -21,7 +21,7 @@ export interface AiUsageParams {
 // email → users.id. Id'er ændres ikke, så opslaget gemmes for processens levetid (også "ingen bruger").
 const userIds = new Map<string, string | null>();
 
-async function userIdFor(email: string): Promise<string | null> {
+export async function userIdFor(email: string): Promise<string | null> {
   const known = userIds.get(email);
   if (known !== undefined) return known;
   const id = (await getUserByEmail(email))?.id ?? null;

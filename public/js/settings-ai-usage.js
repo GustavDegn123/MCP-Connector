@@ -24,7 +24,7 @@ const TASK_NAMES = {
   email_draft: "Mailudkast",
   complex_analysis: "Analyse",
 };
-const MODEL_NAMES = { "claude-haiku-4-5": "Haiku 4.5", "claude-sonnet-5-5": "Sonnet 5.5", "claude-opus-5-5": "Opus 5.5" };
+const MODEL_NAMES = { "claude-haiku-5-5": "Haiku 5.5", "claude-haiku-4-5": "Haiku 4.5", "claude-sonnet-5-5": "Sonnet 5.5", "claude-opus-5-5": "Opus 5.5" };
 const modelName = (id) => MODEL_NAMES[id] ?? MODEL_NAMES[Object.keys(MODEL_NAMES).find((k) => id.startsWith(`${k}-`))] ?? id;
 const BACKGROUND = "Baggrundsjobs (agenter)";
 

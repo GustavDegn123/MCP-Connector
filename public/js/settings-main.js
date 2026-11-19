@@ -28,10 +28,11 @@ const SECTIONS = {
   security: { role: "user", load: loadSecurity },
   plan: { role: "user", load: async () => {} },
   subscription: { role: "user", load: loadSubscription },
-  usage: { role: "admin", org: true, load: loadUsage },
+  // Brugerens eget forbrug i kroner (og tilbud på starter); ingen tokens eller USD. Alle brugere ser deres eget.
+  usage: { role: "user", load: loadUsage },
   support: { role: "user", load: async () => {} },
   connections: { role: "user", load: loadConnections },
-  // Org admins ser brugere (read-only) og forbrug; connectors, MCP og AI-konfiguration styres af platform admin.
+  // Org admins ser brugere (read-only); connectors, MCP og AI-konfiguration styres af platform admin.
   api: { role: "platform", org: true, load: loadApi },
   "all-orgs": { role: "platform", load: loadOrganizations },
   "all-users": { role: "platform", load: loadAllUsers },
@@ -189,7 +190,7 @@ $("org-context-select").addEventListener("change", (event) => {
   for (const node of document.querySelectorAll("[data-platform-only]")) node.hidden = !isPlatformAdmin();
   if (!isPlatformAdmin()) {
     for (const field of $("ai-config").elements) field.disabled = true;
-    $("ai-config-hint").textContent = "Administreres af platformen. Kontakt os for at ændre API-nøglen.";
+    $("ai-config-hint").textContent = "Administreres af platformen. Kontakt os for ændringer.";
     $("shared-hint").textContent = "Delte forbindelser administreres af platformen. Kontakt os for ændringer.";
   }
 

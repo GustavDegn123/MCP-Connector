@@ -550,3 +550,10 @@ input[type="range"] { height: 28px; padding: 0; border: 0; background: none; acc
   .settings-app > .topbar { display: none; }
   .band-back { display: inline-flex; }
 }
+
+/* Forbrug: brugerens andel af AI-budgettet (grøn < 70 %, gul 70-90 %, rød > 90 %) */
+.usage-meter-label { margin: 0 0 8px; }
+.usage-meter { height: 10px; margin-bottom: 16px; border-radius: 5px; background: var(--hover); overflow: hidden; }
+.usage-meter i { display: block; width: 0; height: 100%; border-radius: 5px; background: var(--success); transition: width .3s, background-color .3s; }
+.usage-meter[data-level="medium"] i { background: var(--warning); }
+.usage-meter[data-level="high"] i { background: var(--danger); }

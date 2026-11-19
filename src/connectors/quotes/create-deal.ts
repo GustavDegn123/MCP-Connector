@@ -99,6 +99,8 @@ export interface DealInput {
   source: ProjectSource;
   // Allerede beregnet estimat (fx til linjens pris), så berigelsen ikke beregner det igen.
   estimate?: Estimate | null;
+  // Brugeren (email), tilbuddet oprettes for; tæller i brugerens månedlige tilbud (db/quotes.ts: createdBy).
+  createdBy?: string | null;
 }
 
 export interface Deal {
@@ -139,7 +141,7 @@ export async function createDeal(orgId: string, input: DealInput): Promise<Deal>
   try {
     const project = await createProject(orgId, { ...input.project, customerId: customer.id }, input.source);
     undo.push(() => deleteProject(orgId, project.id));
-    const quote = await createQuote(orgId, { projectId: project.id, notes: input.quoteNotes ?? null });
+    const quote = await createQuote(orgId, { projectId: project.id, notes: input.quoteNotes ?? null, createdBy: input.createdBy });
     // Eksplicit, selvom sagen sletter sine tilbud (cascade): oprydningen afhænger så ikke af fremmednøglen.
     undo.push(() => deleteQuote(orgId, quote.id));
     const items = await createQuoteItems(orgId, quote.id, input.lines);
@@ -178,7 +180,7 @@ export interface CreatedQuote {
 }
 
 // Et tilbud uden henvendelse: kunde (valgt eller ny), sag (source "manual") og et udkast med én linje.
-export async function createManualQuote(orgId: string, input: ManualQuoteInput): Promise<CreatedQuote> {
+export async function createManualQuote(orgId: string, input: ManualQuoteInput, createdBy?: string | null): Promise<CreatedQuote> {
   const customer: DealCustomer =
     "customerId" in input.customer
       ? { id: input.customer.customerId }
@@ -205,17 +207,18 @@ export async function createManualQuote(orgId: string, input: ManualQuoteInput):
     lines: [line],
     source: "manual",
     estimate,
+    createdBy,
   });
   return { quoteId: deal.quote.id, projectId: deal.project.id, customerId: deal.customer.id, customerExisting: deal.customerExisting, amountExclVat: line.fixedPrice ?? null };
 }
 
 // En ny tilbudsversion på en eksisterende sag (fx tillægstilbud). Prisen som for et nyt tilbud ud fra sagens type og areal.
-export async function createQuoteForProject(orgId: string, projectId: string): Promise<CreatedQuote> {
+export async function createQuoteForProject(orgId: string, projectId: string, createdBy?: string | null): Promise<CreatedQuote> {
   const project = await getProject(orgId, projectId);
   if (!project) throw new DealError("Sagen findes ikke.", 404);
   if (!project.customerId) throw new DealError("Sagen har ingen kunde. Tilknyt en kunde, før der laves et tilbud.", 409);
   const { line } = await priceLine(orgId, project.type, project.squareMeters, clean(project.notes)?.split("\n")[0] ?? NO_PRICE_LINE);
-  const quote = await createQuote(orgId, { projectId: project.id });
+  const quote = await createQuote(orgId, { projectId: project.id, createdBy });
   try {
     await createQuoteItems(orgId, quote.id, [line]);
   } catch (err) {

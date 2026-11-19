@@ -10,6 +10,8 @@ import { consumeLoginLink, createLoginLink } from "./login-link.js";
 import { completeLogin, forgetDevice } from "./device.js";
 import { sendMagicLinkEmail } from "../lib/email.js";
 import { upsertTokens } from "../db/supabase.js";
+import { hasPersonalConnection } from "../db/connections.js";
+import { checkMailboxLimit, TierLimitError } from "../services/index.js";
 import { requireEnv, SERVER_URL } from "../lib/env.js";
 import { errorMessage } from "../lib/log.js";
 import { clearSessionCookie, getSessionUser } from "./session.js";
@@ -313,6 +315,17 @@ authRouter.get("/callback", async (req, res, next) => {
     if (!hasAccess(user) || !connectorAllowed(user, "outlook")) {
       res.status(403).type("text").send(personalConnectorDisabledMessage("outlook"));
       return;
+    }
+
+    // En ny postkasse tæller mod planens grænse (services/tier-gating.ts); at forbinde den samme igen gør ikke.
+    if (user.orgId && !(await hasPersonalConnection(user.email, "outlook"))) {
+      try {
+        await checkMailboxLimit(user.orgId);
+      } catch (err) {
+        if (!(err instanceof TierLimitError)) throw err;
+        res.status(err.status).type("text").send(err.message);
+        return;
+      }
     }
 
     const msal = createMsalClient();

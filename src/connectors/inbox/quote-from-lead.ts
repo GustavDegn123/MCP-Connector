@@ -133,7 +133,8 @@ export function leadPlanDetails(plan: LeadPlan) {
 // Opretter (eller genbruger) kunden, sagen og tilbuddet og markerer henvendelsen som behandlet. lines erstatter planens ene
 // samlede linje (indbakke-agenten fordeler prisen på flere poster, jobs/process-lead.ts); kun kode kan angive dem, ikke AI'en.
 // priceSource er prisgrundlaget for den samlede linje (salgsagentens estimat); en price_override uden grundlag er brugerens pris.
-export async function createQuoteFromLead(orgId: string, input: CreateQuoteFromLeadInput, lines?: QuoteItemInput[], priceSource?: PriceSource | null) {
+// createdBy: brugeren eller postkassens ejer (email), tilbuddet tæller hos (db/quotes.ts).
+export async function createQuoteFromLead(orgId: string, input: CreateQuoteFromLeadInput, lines?: QuoteItemInput[], priceSource?: PriceSource | null, createdBy?: string | null) {
   const plan = await planQuoteFromLead(orgId, input);
   const lineSource = priceSource ?? (plan.line.fixedPrice ? manualPriceSource("Prisen er angivet af brugeren ved oprettelse fra henvendelsen.") : null);
   const quoteLines = lines?.length ? lines : [{ ...plan.line, priceSource: lineSource }];
@@ -143,6 +144,7 @@ export async function createQuoteFromLead(orgId: string, input: CreateQuoteFromL
     lines: quoteLines,
     quoteNotes: plan.quoteNotes,
     source: "inbox",
+    createdBy,
   });
   await markProcessed(orgId, plan.item.id, deal.project.id, deal.quote.id);
   const { customer, project, bbr, estimate } = deal;

@@ -1,16 +1,81 @@
 import { supabase } from "./supabase.js";
 import { decryptSecret, encryptSecret } from "../lib/encryption.js";
 
-export type Plan = "trial" | "starter" | "professional" | "enterprise";
+// De tre prisplaner. En ukendt værdi i databasen (fx de udgåede trial og professional, før supabase/034_plans.sql er kørt)
+// behandles som starter.
+export const PLANS = ["starter", "pro", "enterprise"] as const;
+export type Plan = (typeof PLANS)[number];
+export const DEFAULT_PLAN: Plan = "starter";
 
-// Månedlig AI-kvote i tokens, som en ny organisation eller et planskift får (organizations.monthly_token_limit; NULL =
-// ubegrænset). Samme tal som i supabase/032_monthly_token_limit.sql. Håndhæves af services/token-budget.ts.
-export const PLAN_TOKEN_LIMITS: Record<Plan, number> = {
-  trial: 500_000,
-  starter: 2_000_000,
-  professional: 5_000_000,
-  enterprise: 10_000_000,
+export function toPlan(value: unknown): Plan {
+  return PLANS.includes(value as Plan) ? (value as Plan) : DEFAULT_PLAN;
+}
+
+// Prisplanerne: månedspris og grænser. null = ubegrænset (priceDkk null: "kontakt os"). monthlyBudgetDkk er AI-budgettet og
+// tilbudLimit tilbud pr. kalendermåned, begge pr. bruger (services/user-budget.ts, services/tier-gating.ts); mailboxLimit er
+// forbundne Outlook-postkasser og agentLimit aktive agenter pr. organisation (services/tier-gating.ts). AI-budgettet kan
+// overskrives pr. organisation i admin (organizations.monthly_budget_dkk, supabase/036_monthly_budget_override.sql).
+export interface PlanFeatures {
+  priceDkk: number | null;
+  monthlyBudgetDkk: number | null;
+  tilbudLimit: number | null;
+  mailboxLimit: number | null;
+  agentLimit: number | null;
+}
+
+export const PLAN_FEATURES: Record<Plan, PlanFeatures> = {
+  starter: { priceDkk: 349, monthlyBudgetDkk: 87, tilbudLimit: 20, mailboxLimit: 1, agentLimit: 3 },
+  pro: { priceDkk: 599, monthlyBudgetDkk: 150, tilbudLimit: null, mailboxLimit: 3, agentLimit: null },
+  enterprise: { priceDkk: null, monthlyBudgetDkk: 500, tilbudLimit: null, mailboxLimit: null, agentLimit: null },
 };
+
+export const MAX_BUDGET_OVERRIDE_DKK = 100_000;
+
+// Platformens egen organisation (demo-kontoen) har enterprise og er undtaget fra alle grænser: budget, tilbud, postkasser,
+// agenter og token-kvoten. Slug'en bruges, fordi navnet kan ændres i admin og slug'en ikke kan (api/admin.ts: updateOrgSchema).
+export const UNLIMITED_ORG_SLUG = "absalo";
+const UNLIMITED: PlanFeatures = { priceDkk: null, monthlyBudgetDkk: null, tilbudLimit: null, mailboxLimit: null, agentLimit: null };
+
+export function planFeatures(plan: unknown): PlanFeatures {
+  return PLAN_FEATURES[toPlan(plan)];
+}
+
+export interface OrgTier {
+  plan: Plan;
+  features: PlanFeatures;
+  // Platformens egen organisation: ingen grænser.
+  exempt: boolean;
+}
+
+const UNDEFINED_COLUMN = "42703";
+
+// Organisationens eget AI-budget pr. bruger i kr./md, der erstatter planens; null: planens budget. Findes kolonnen ikke endnu
+// (migration 036 er ikke kørt), er der ingen overskrivning.
+export async function getBudgetOverrideDkk(orgId: string): Promise<number | null> {
+  const { data, error } = await supabase().from("organizations").select("monthly_budget_dkk").eq("id", orgId).maybeSingle();
+  if (error?.code === UNDEFINED_COLUMN) return null;
+  if (error) throw new Error(`Kunne ikke hente organisationens AI-budget: ${error.message}`);
+  const value = data?.monthly_budget_dkk;
+  return value === null || value === undefined ? null : Number(value);
+}
+
+export async function setBudgetOverrideDkk(orgId: string, value: number | null): Promise<void> {
+  const { error } = await supabase().from("organizations").update({ monthly_budget_dkk: value }).eq("id", orgId);
+  if (error?.code === UNDEFINED_COLUMN) throw new Error("AI-budgettet kan ikke overskrives endnu: databasen mangler kolonnen organizations.monthly_budget_dkk.");
+  if (error) throw new Error(`Kunne ikke gemme organisationens AI-budget: ${error.message}`);
+}
+
+// Organisationens plan og grænser, eller null hvis organisationen ikke findes. Kaster ved databasefejl.
+export async function getOrgTier(orgId: string): Promise<OrgTier | null> {
+  const { data, error } = await supabase().from("organizations").select("plan, slug").eq("id", orgId).maybeSingle();
+  if (error) throw new Error(`Kunne ikke hente organisationens plan: ${error.message}`);
+  if (!data) return null;
+  if (data.slug === UNLIMITED_ORG_SLUG) return { plan: "enterprise", features: UNLIMITED, exempt: true };
+  const plan = toPlan(data.plan);
+  const override = await getBudgetOverrideDkk(orgId);
+  const features = override === null ? PLAN_FEATURES[plan] : { ...PLAN_FEATURES[plan], monthlyBudgetDkk: override };
+  return { plan, features, exempt: false };
+}
 export type ConnectorType = "sql_server" | "outlook_shared" | "slack_shared" | "custom_api";
 
 // Connectors som brugerne selv forbinder med deres egen konto; org admin bestemmer hvilke der er tilladt.
@@ -63,7 +128,7 @@ function toOrganization(row: any): Organization {
     id: row.id,
     name: row.name,
     slug: row.slug,
-    plan: row.plan,
+    plan: row.slug === UNLIMITED_ORG_SLUG ? "enterprise" : toPlan(row.plan),
     active: row.active !== false,
     createdBy: row.created_by,
     createdAt: row.created_at ? new Date(row.created_at) : null,
@@ -78,7 +143,7 @@ function decryptConfig(config: Record<string, unknown>): Record<string, unknown>
 export async function createOrganization(name: string, slug: string, plan: Plan, createdBy: string): Promise<Organization> {
   const { data, error } = await supabase()
     .from("organizations")
-    .insert({ name, slug, plan, created_by: createdBy, monthly_token_limit: PLAN_TOKEN_LIMITS[plan] })
+    .insert({ name, slug, plan, created_by: createdBy })
     .select(ORG_COLUMNS)
     .single();
   if (error) throw new Error(`Kunne ikke oprette organisation: ${error.message}`);
@@ -103,10 +168,8 @@ export async function listOrganizations(): Promise<Organization[]> {
   return (data ?? []).map((row: any) => ({ ...toOrganization(row), userCount: row.users?.[0]?.count ?? 0, connectorCount: row.org_connectors?.[0]?.count ?? 0 }));
 }
 
-// Et planskift sætter AI-kvoten til planens grænse (også for en organisation, der var ubegrænset).
 export async function updateOrganization(orgId: string, updates: Partial<Pick<Organization, "name" | "plan" | "active">>): Promise<Organization | null> {
-  const values = updates.plan ? { ...updates, monthly_token_limit: PLAN_TOKEN_LIMITS[updates.plan] } : updates;
-  const { data, error } = await supabase().from("organizations").update(values).eq("id", orgId).select(ORG_COLUMNS).maybeSingle();
+  const { data, error } = await supabase().from("organizations").update(updates).eq("id", orgId).select(ORG_COLUMNS).maybeSingle();
   if (error) throw new Error(`Kunne ikke opdatere organisation: ${error.message}`);
   return data ? toOrganization(data) : null;
 }
@@ -233,6 +296,11 @@ async function getStoredAiConfig(orgId: string): Promise<AiConfig | null> {
   const { data, error } = await supabase().from("organizations").select("ai_config").eq("id", orgId).maybeSingle();
   if (error) throw new Error(`Kunne ikke hente AI-konfiguration: ${error.message}`);
   return data ? readStoredAiConfig(data.ai_config) : null;
+}
+
+// Kun chattens max tokens, uden at dekryptere en gemt nøgle (den bruges ikke: services/ai.ts kalder altid på platformens nøgle).
+export async function getAiMaxTokens(orgId: string): Promise<number | undefined> {
+  return (await getStoredAiConfig(orgId))?.maxTokens;
 }
 
 // Returnerer den dekrypterede konfiguration; tomt objekt hvis intet er sat eller organisationen ikke findes.

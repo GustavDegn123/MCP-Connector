@@ -9,6 +9,7 @@ import { type PriceSource, priceSourceFromEstimate } from "../db/price-sources.j
 import type { QuoteItemInput } from "../db/quote-items.js";
 import { formatDKK } from "../lib/format.js";
 import { buildQuotePdf, quoteSender } from "../lib/quote-pdf.js";
+import { checkTilbudLimit } from "../services/index.js";
 import { type AgentContext, askForJson, type EmailInput, isReply, withSignature } from "./agent-common.js";
 
 // Indbakke-agentens næste skridt efter et nyt lead (kaldes fra jobs/inbox-scan.ts): Claude vurderer, om mailen er nok til et tilbud.
@@ -95,8 +96,10 @@ export async function assessLead(email: EmailInput, lead: ParsedLead | null, rul
   return assessmentSchema.parse(await askForJson("quote_generation", assessmentPrompt(email, lead, rules, companyName), 1500, ctx));
 }
 
+// Kaster TierLimitError, før Claude kaldes, når planens tilbud for måneden er brugt (services/tier-gating.ts).
 export async function processLead(item: InboxItem, email: EmailInput, ctx: AgentContext): Promise<LeadOutcome> {
   const lead = (item.parsedData as ParsedLead | null) ?? null;
+  await checkTilbudLimit(ctx.userId, ctx.orgId);
   const [rules, sender] = await Promise.all([listPricingRules(ctx.orgId), quoteSender(ctx.orgId)]);
   const assessment = await assessLead(email, lead, rules, sender.companyName, ctx);
 
@@ -124,6 +127,7 @@ export async function processLead(item: InboxItem, email: EmailInput, ctx: Agent
     { inbox_item_id: item.id, price_override: lines ? undefined : (total ?? undefined) },
     lines,
     priceSourceFromEstimate(estimate, assessment.quantity),
+    ctx.userId,
   );
   if (!total) return { kind: "needs_price", quoteId: created.quoteId };
 

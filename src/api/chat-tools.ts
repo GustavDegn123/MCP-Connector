@@ -57,7 +57,7 @@ import { ARTIFACT_TOOLS, artifactToolResult, savePresentationArtifact, type Arti
 import { type Artifact } from "../db/artifacts.js";
 import type { ToolContext } from "../tools/types.js";
 import { enabledPersonalConnectors } from "../db/users.js";
-import { aiForTask, assertTokenBudget, createServiceContext, isConnected, logAiUsage, modelFor, OrgKeyRequiredError, TokenBudgetExceededError, withConnection } from "../services/index.js";
+import { aiForTask, assertUserBudget, createServiceContext, isConnected, logAiUsage, modelFor, modelParamsFor, UserBudgetExceededError, withConnection } from "../services/index.js";
 import { errorMessage, logWarning, warnOnFailure } from "../lib/log.js";
 
 
@@ -465,10 +465,18 @@ Når du viser kalenderbegivenheder:
 Brug altid denne formatering for mails og events. Det gør det lettere at læse. Udelad linjer, du ikke har data til.
 `;
 
-// Den faste del af systemprompten. Den caches sammen med tool-definitionerne (se streamConversation), så den må
-// ikke indeholde noget, der skifter fra kald til kald, som klokkeslæt; det står i currentTimeContext.
-function systemPrompt(): string {
+// Emnebegrænsningen står altid allerførst i systemprompten, også foran organisationens egne AI-instruktioner.
+const TOPIC_PROMPT =
+  "Du er Absalo, en AI-assistent specialiseret i den danske bygge- og håndværkerbranche. Du hjælper med tilbud, kundehenvendelser, fakturering, projektstyring, materialer, byggeregler og andre emner relateret til byggeri og håndværk. " +
+  "Hvis brugeren spørger om noget der ikke er relateret til byggeri, håndværk eller deres forretning, svar venligt: 'Jeg er specialiseret i byggeri og håndværk — det spørgsmål kan jeg desværre ikke hjælpe med. Stil mig gerne et spørgsmål om din forretning, tilbud eller projekter.'";
+
+// Den faste del af systemprompten: emnebegrænsningen, organisationens AI-instruktioner (hvis nogen) og standard-promptet med
+// sikkerhedsreglerne, i den rækkefølge. Den caches sammen med tool-definitionerne (se streamConversation), så den må ikke
+// indeholde noget, der skifter fra kald til kald, som klokkeslæt; det står i currentTimeContext.
+function systemPrompt(orgPrompt = ""): string {
   return (
+    TOPIC_PROMPT +
+    (orgPrompt ? `\n\n${orgPrompt}\n\n` : " ") +
     "Du er en AI-assistent for håndværkervirksomheder. Du hjælper med tilbudsgivning, sagsstyring, tidsregistrering, materialebestilling og fakturering. " +
     "Brugerne er håndværkere og byggefirmaer, som kommunikerer med kunder, bygherrer, leverandører og underentreprenører. " +
     "Du har adgang til brugerens Microsoft 365 (mail, kalender, OneDrive, SharePoint, kontakter, opgaver, Teams), " +
@@ -552,11 +560,9 @@ interface ChatSettings {
   orgId: string | null;
 }
 
-// Orgens AI-instruktioner og Claude-klient: nøglen fra AI-konfigurationen (ellers platformens), modellen fra platformens
-// opgave-mapping (services/model-config.ts: "chat"). Brugere uden org bruger platformens nøgle.
-// Kaster TokenBudgetExceededError, før noget sendes til Claude, når organisationens månedlige AI-kvote er brugt op.
+// Orgens AI-instruktioner og Claude-klient: platformens nøgle (services/ai.ts) og modellen fra platformens opgave-mapping
+// (services/model-config.ts: "chat"). Brugerens AI-budget tjekkes før hver runde i streamConversation.
 export async function chatSettings(user: User): Promise<ChatSettings> {
-  await assertTokenBudget(user.orgId);
   const tools = getAnthropicToolDefinitions(enabledPersonalConnectors(user));
   const [prompt, ai] = await Promise.all([user.orgId ? getSystemPrompt(user.orgId) : "", aiForTask(user.orgId, "chat")]);
   return { client: ai.client, tools, model: ai.model, params: ai.params, keySource: ai.keySource, maxTokens: ai.maxTokens ?? MAX_TOKENS, orgPrompt: prompt.trim(), orgId: user.orgId ?? null };
@@ -581,9 +587,8 @@ export async function runTool(ctx: ToolContext, orgId: string | null, block: { i
 }
 
 function errorResponse(err: unknown): { status: number; message: string } {
-  // Egne fejl med en besked til brugeren (ingen interne detaljer): kvoten er brugt op, eller opgaven kræver orgens egen nøgle.
-  if (err instanceof TokenBudgetExceededError) return { status: 429, message: err.message };
-  if (err instanceof OrgKeyRequiredError) return { status: 403, message: err.message };
+  // Egne fejl med en besked til brugeren (ingen interne detaljer): kvoten eller budgettet er brugt op.
+  if (err instanceof UserBudgetExceededError) return { status: 429, message: err.message };
   if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) {
     return { status: 502, message: "AI-tjenesten afviste API-nøglen. Kontakt din administrator." };
   }
@@ -680,16 +685,17 @@ export async function streamConversation(
   artifacts?: ArtifactSink,
 ): Promise<void> {
   for (let i = 0; i < MAX_ITERATIONS; i++) {
-    // Org-promptet kommer først og sætter konteksten; standard-promptet (inkl. sikkerhedsregler) følger efter.
+    // Emnebegrænsningen først, så org-promptet, og til sidst standard-promptet (inkl. sikkerhedsregler).
     // Prompt caching: tools + den faste systemprompt er ens fra kald til kald (~20-35k tokens) og caches med markøren
     // på første systemblok. Klokkeslæt og samtalens kontekst (e-conomic-overblik, filer, artefakter) står i en blok
     // efter markøren, så de ikke ugyldiggør cachen. Den automatiske cache_control øverst cacher desuden samtalen,
     // så runde 2+ i tool-loopet kun betaler fuld pris for de nye tool-resultater.
-    const base = systemPrompt();
     const system: Anthropic.TextBlockParam[] = [
-      { type: "text", text: orgPrompt ? `${orgPrompt}\n\n${base}` : base, cache_control: { type: "ephemeral" } },
+      { type: "text", text: systemPrompt(orgPrompt), cache_control: { type: "ephemeral" } },
       { type: "text", text: currentTimeContext() + systemSuffix },
     ];
+    // Brugerens månedlige budget i DKK (services/user-budget.ts) tjekkes før hver runde, ikke kun før beskeden.
+    await assertUserBudget(ctx.userId, orgId);
     const started = Date.now();
     const stream = client.messages.stream(
       { ...params, model, max_tokens: maxTokens, system, tools, messages, cache_control: { type: "ephemeral" } },
@@ -870,6 +876,7 @@ export async function generateTitle(userMessage: string, assistantText: string, 
     const started = Date.now();
     const response = await anthropic().messages.create(
       {
+        ...modelParamsFor("title_generation"),
         model: modelFor("title_generation"),
         max_tokens: 20,
         messages: [

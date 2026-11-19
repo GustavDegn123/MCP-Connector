@@ -365,7 +365,7 @@ export async function submitQuoteForApproval(user: User, orgId: string, id: stri
     await createQuoteItems(orgId, quoteId, items);
     for (const old of deal.quote.items) await deleteQuoteItem(orgId, old.id);
   } else if (deal.lead && !deal.lead.processed) {
-    const created = await createQuoteFromLead(orgId, { inbox_item_id: deal.lead.id }, items);
+    const created = await createQuoteFromLead(orgId, { inbox_item_id: deal.lead.id }, items, undefined, user.email);
     quoteId = created.quoteId;
     projectId = created.projectId;
     customerId = created.customer.id;

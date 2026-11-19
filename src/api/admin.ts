@@ -4,7 +4,7 @@ import * as z from "zod/v4";
 import { sendMagicLinkEmail } from "../lib/email.js";
 import { createMagicLink } from "../auth/magic-link.js";
 import { requireAdmin, requirePlatformAdmin } from "../auth/session.js";
-import { addOrgConnector, createOrganization, getAiConfig, getSystemPrompt, setAiConfig, validateAiConfig, type AiConfig, getTheme, MAX_SYSTEM_PROMPT_CHARS, PERSONAL_CONNECTORS, setEnabledPersonalConnectors, setSystemPrompt, setTheme, getOrgConnector, getOrgConnectors, getOrganization, getOrganizationBySlug, listOrganizations, removeOrgConnector, updateOrganization } from "../db/organizations.js";
+import { addOrgConnector, createOrganization, getAiConfig, getSystemPrompt, setAiConfig, validateAiConfig, type AiConfig, getTheme, MAX_SYSTEM_PROMPT_CHARS, PERSONAL_CONNECTORS, PLANS, DEFAULT_PLAN, PLAN_FEATURES, MAX_BUDGET_OVERRIDE_DKK, getBudgetOverrideDkk, setBudgetOverrideDkk, setEnabledPersonalConnectors, setSystemPrompt, setTheme, getOrgConnector, getOrgConnectors, getOrganization, getOrganizationBySlug, listOrganizations, removeOrgConnector, updateOrganization } from "../db/organizations.js";
 import { currentMonthRange, getOrgUsage, getOrgUsageSummary, getPlatformUsageSummary } from "../db/usage.js";
 import { getAiUsageReport, listOrganizationNames } from "../db/ai-usage.js";
 import { deleteOrgFavicon, deleteOrgLogo, isLogoMimeType, logoContentMatches, MAX_LOGO_BYTES, uploadOrgFavicon, uploadOrgLogo } from "../db/logos.js";
@@ -14,8 +14,14 @@ import { countConversations } from "../db/conversations.js";
 import { deletePersonalConnection } from "../db/connections.js";
 
 const idSchema = z.uuid();
-const orgSchema = z.object({ name: z.string().trim().min(1).max(200), slug: z.string().trim().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(100), plan: z.enum(["trial", "starter", "professional", "enterprise"]).default("trial") });
-const updateOrgSchema = z.object({ name: z.string().trim().min(1).max(200).optional(), plan: z.enum(["trial", "starter", "professional", "enterprise"]).optional(), active: z.boolean().optional() });
+const orgSchema = z.object({ name: z.string().trim().min(1).max(200), slug: z.string().trim().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(100), plan: z.enum(PLANS).default(DEFAULT_PLAN) });
+// monthlyBudgetDkk: organisationens eget AI-budget pr. bruger i kr./md; null fjerner overskrivningen (planens budget gælder).
+const updateOrgSchema = z.object({
+  name: z.string().trim().min(1).max(200).optional(),
+  plan: z.enum(PLANS).optional(),
+  active: z.boolean().optional(),
+  monthlyBudgetDkk: z.number().min(0).max(MAX_BUDGET_OVERRIDE_DKK).nullable().optional(),
+});
 const inviteSchema = z.object({ email: z.email().max(320), displayName: z.string().trim().max(200).optional(), role: z.enum(["org_admin", "user"]).default("user") });
 const sqlConfigSchema = z.object({ host: z.string().trim().min(1).max(255), port: z.number().int().min(1).max(65535).default(1433), database: z.string().trim().min(1).max(128), username: z.string().trim().min(1).max(128), password: z.string().min(1).max(1024), encrypt: z.boolean().default(true) });
 const connectorSchema = z.object({ connectorType: z.enum(["sql_server", "outlook_shared", "slack_shared", "custom_api"]), displayName: z.string().trim().min(1).max(200), config: z.record(z.string(), z.unknown()) });
@@ -35,9 +41,11 @@ export function canAccessOrg(user: User, orgId: string): boolean {
 async function orgDetails(orgId: string) {
   const organization = await getOrganization(orgId);
   if (!organization) return null;
-  const [users, connectors, systemPrompt, theme] = await Promise.all([getUsersByOrg(orgId), getOrgConnectors(orgId), getSystemPrompt(orgId), getTheme(orgId)]);
+  const [users, connectors, systemPrompt, theme, overrideDkk] = await Promise.all([getUsersByOrg(orgId), getOrgConnectors(orgId), getSystemPrompt(orgId), getTheme(orgId), getBudgetOverrideDkk(orgId)]);
   const status = await getConnectorStatus(users.map((user) => user.email));
-  return { organization, users: users.map((user) => ({ ...publicUser(user), connectors: status.get(user.email) })), connectors, systemPrompt, theme };
+  // AI-budgettet pr. bruger: planens standard og organisationens eventuelle overskrivning (kr./md).
+  const budget = { planDefaultDkk: PLAN_FEATURES[organization.plan].monthlyBudgetDkk, overrideDkk };
+  return { organization, users: users.map((user) => ({ ...publicUser(user), connectors: status.get(user.email) })), connectors, systemPrompt, theme, budget };
 }
 
 export const adminRouter = Router();
@@ -163,8 +171,8 @@ function usageRange(period: (typeof USAGE_PERIODS)[number], now = new Date()): {
   return { start, end: now };
 }
 
-// Org admin ser kun egen org; platform admin alle.
-adminRouter.get("/api/admin/organizations/:id/usage", async (req, res, next) => {
+// Tokens og USD pr. organisation: kun platform admin. Kunderne ser deres forbrug i kroner på Forbrug-siden (GET /api/usage/me).
+adminRouter.get("/api/admin/organizations/:id/usage", requirePlatformAdmin, async (req, res, next) => {
   try {
     const admin = res.locals.user as User;
     const id = param(req.params.id);
@@ -313,7 +321,10 @@ adminRouter.put("/api/admin/organizations/:id", requirePlatformAdmin, async (req
   try {
     const parsed = updateOrgSchema.safeParse(req.body);
     if (!idSchema.safeParse(req.params.id).success || !parsed.success) return void res.status(400).json({ error: "Ugyldige data." });
-    const organization = await updateOrganization(param(req.params.id), parsed.data);
+    const { monthlyBudgetDkk, ...updates } = parsed.data;
+    const id = param(req.params.id);
+    const organization = Object.keys(updates).length ? await updateOrganization(id, updates) : await getOrganization(id);
+    if (organization && monthlyBudgetDkk !== undefined) await setBudgetOverrideDkk(organization.id, monthlyBudgetDkk);
     res.status(organization ? 200 : 404).json(organization ? { organization } : { error: "Organisationen findes ikke." });
   } catch (err) { next(err); }
 });

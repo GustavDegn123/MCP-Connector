@@ -340,7 +340,7 @@ async function resolveItemSources<T extends { priceSource: z.output<typeof price
 }
 
 // Tilbud og linjer oprettes i to trin; fejler linjerne, slettes tilbuddet igen, så der ikke ligger et tomt tilbud.
-async function createQuoteTool(orgId: string, { projectId, items: input, notes }: z.output<typeof createQuoteSchema>): Promise<string> {
+async function createQuoteTool({ orgId, userId }: OrgUser, { projectId, items: input, notes }: z.output<typeof createQuoteSchema>): Promise<string> {
   let items: (Omit<(typeof input)[number], "priceSource"> & { priceSource: PriceSource })[];
   try {
     items = await resolveItemSources(orgId, input);
@@ -348,7 +348,7 @@ async function createQuoteTool(orgId: string, { projectId, items: input, notes }
     if (err instanceof PriceSourceError) return `Tilbuddet blev ikke oprettet: ${err.message}`;
     throw err;
   }
-  const quote = await createQuote(orgId, { projectId, notes });
+  const quote = await createQuote(orgId, { projectId, notes, createdBy: userId });
   try {
     await createQuoteItems(orgId, quote.id, items);
   } catch (err) {
@@ -764,7 +764,7 @@ export const constructionTools: ConnectorTool[] = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     run: createProjectCustomer,
   }),
-  defineConstructionTool({
+  defineOrgUserTool({
     name: "create_quote",
     auditAction: "quote.create",
     description:

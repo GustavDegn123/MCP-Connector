@@ -21,7 +21,7 @@ vi.mock("../connectors/microsoft/auth.js", async (importOriginal) => ({
 
 vi.mock("../lib/anthropic.js", () => ({ anthropic: () => fake.platformClient, anthropicForKey: (apiKey: string) => ({ orgKey: apiKey }) }));
 
-const { aiForTask, AI_TASKS, ConnectorBlockedError, defineConnectorTool, MODELS, OrgKeyRequiredError, isConnected, recordAudit, runTool, withConnection, waitForRateLimitSlot } = await import(
+const { aiForTask, AI_TASKS, ConnectorBlockedError, defineConnectorTool, MODELS, isConnected, recordAudit, runTool, withConnection, waitForRateLimitSlot } = await import(
   "../services/index.js"
 );
 const { setAiConfig } = await import("../db/organizations.js");
@@ -115,33 +115,23 @@ describe("recordAudit", () => {
 
 describe("aiForTask (model pr. opgavetype)", () => {
   it("vælger modellen ud fra opgaven, ikke organisationen", async () => {
-    await setAiConfig(ORG_OUTLOOK, { apiKey: "sk-ant-api03-organisationsnoegle" });
-    expect(await aiForTask(ORG_OUTLOOK, "classification")).toMatchObject({ model: MODELS.haiku, keySource: "org" });
-    expect(await aiForTask(ORG_OUTLOOK, "title_generation")).toMatchObject({ model: "claude-haiku-4-5" });
-    expect(await aiForTask(ORG_OUTLOOK, "email_draft")).toMatchObject({ model: MODELS.sonnet, keySource: "org" });
+    expect(await aiForTask(ORG_OUTLOOK, "classification")).toMatchObject({ model: MODELS.haiku });
+    expect(await aiForTask(ORG_OUTLOOK, "title_generation")).toMatchObject({ model: "claude-haiku-5-5" });
+    expect(await aiForTask(ORG_OUTLOOK, "email_draft")).toMatchObject({ model: MODELS.sonnet });
     expect(MODELS.sonnet).toBe("claude-sonnet-5-5");
   });
 
-  it("bruger organisationens egen nøgle (krypteret i databasen) til både Haiku- og Sonnet-opgaver", async () => {
+  it("alle opgaver, også Sonnet, kører på platformens nøgle, selvom organisationen har gemt sin egen", async () => {
     await setAiConfig(ORG_OUTLOOK, { apiKey: "sk-ant-api03-organisationsnoegle" });
-    expect(JSON.stringify(fake.db.rows("organizations")[0]!.ai_config)).not.toContain("organisationsnoegle");
-    expect((await aiForTask(ORG_OUTLOOK, "quote_generation")).client).toEqual({ orgKey: "sk-ant-api03-organisationsnoegle" });
-    expect((await aiForTask(ORG_OUTLOOK, "chat")).client).toEqual({ orgKey: "sk-ant-api03-organisationsnoegle" });
-  });
-
-  it("Sonnet slår thinking fra (between_tools), Haiku sender ingen ekstra parametre", async () => {
-    await setAiConfig(ORG_OUTLOOK, { apiKey: "sk-ant-api03-organisationsnoegle" });
-    expect((await aiForTask(ORG_OUTLOOK, "inbox_scan")).params).toEqual({ thinking: { type: "between_tools" } });
-    expect((await aiForTask(ORG_OUTLOOK, "classification")).params).toEqual({});
-  });
-
-  it("uden egen nøgle: platformens nøgle til Haiku-opgaver, og Sonnet-opgaver afvises uden kald", async () => {
-    expect(await aiForTask(ORG_NO_OUTLOOK, "classification")).toMatchObject({ keySource: "platform", model: MODELS.haiku, client: fake.platformClient });
-    expect(await aiForTask(null, "chat")).toMatchObject({ keySource: "platform", model: MODELS.haiku });
-    for (const task of ["inbox_scan", "quote_generation", "email_draft", "complex_analysis"] as const) {
-      await expect(aiForTask(ORG_NO_OUTLOOK, task)).rejects.toBeInstanceOf(OrgKeyRequiredError);
-      await expect(aiForTask(null, task)).rejects.toBeInstanceOf(OrgKeyRequiredError);
+    for (const task of Object.keys(AI_TASKS) as (keyof typeof AI_TASKS)[]) {
+      expect(await aiForTask(ORG_OUTLOOK, task)).toMatchObject({ keySource: "platform", client: fake.platformClient });
+      expect(await aiForTask(null, task)).toMatchObject({ keySource: "platform", client: fake.platformClient });
     }
+  });
+
+  it("Sonnet slår thinking fra (between_tools), Haiku 5.5 slår thinking fra (disabled)", async () => {
+    expect((await aiForTask(ORG_OUTLOOK, "inbox_scan")).params).toEqual({ thinking: { type: "between_tools" } });
+    expect((await aiForTask(ORG_OUTLOOK, "classification")).params).toEqual({ thinking: { type: "disabled" } });
   });
 
   it("alle opgavetyper er Haiku eller Sonnet", () => {

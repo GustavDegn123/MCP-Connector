@@ -226,7 +226,7 @@ export async function handleThreadReply(item: InboxItem, thread: LeadThread, ass
   // Prisgrundlaget: estimatets prisregel eller historik, ellers Claudes skøn med dens egen begrundelse.
   const source = (share = 1) => (estimate?.total ? priceSourceFromEstimate(estimate, quantity, share) : total ? aiEstimatePriceSource(assessment.price_reasoning, share) : null);
   const lines = total ? withPriceSources(allocateLines(total, assessment.line_items), total, source) : undefined;
-  const created = await createQuoteFromLead(ctx.orgId, { inbox_item_id: item.id, price_override: lines ? undefined : (total ?? undefined) }, lines, source());
+  const created = await createQuoteFromLead(ctx.orgId, { inbox_item_id: item.id, price_override: lines ? undefined : (total ?? undefined) }, lines, source(), ctx.userId);
   // Den oprindelige henvendelse kobles også til sagen, så hele samtalen står på sagen.
   await markProcessed(ctx.orgId, thread.lead.id, created.projectId, created.quoteId).catch((err: unknown) => logWarning(`[Salgsagent] Henvendelse ${thread.lead.id} kunne ikke kobles til sag ${created.projectId}`, err));
   if (!total || !priceSource) return { kind: "needs_price", quoteId: created.quoteId };
